@@ -1,0 +1,8 @@
+sync-output*
+snapshots*
+etl-output
+.ipynb_checkpoints
+__pycache__/
+.DS_Store
+config.json
+.venv
