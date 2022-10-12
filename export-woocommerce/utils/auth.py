@@ -16,7 +16,7 @@ class OptiplyAuthenticator:
         if self.last_refreshed: 
             date = self.last_refreshed
 
-            if date + datetime.timedelta(hours=23) > datetime.datetime.utcnow():
+            if date + datetime.timedelta(minutes=55) > datetime.datetime.utcnow():
                 return True
 
         return False
