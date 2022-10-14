@@ -10,11 +10,13 @@ def snapshot_records(stream_data, stream, snapshot_dir, pk="id", return_full = F
 
     if os.path.isfile(f"{snapshot_dir}/{stream}.snapshot.csv"):
         snapshot = pd.read_csv(f"{snapshot_dir}/{stream}.snapshot.csv")
+        snapshot[pk] = snapshot[pk].astype(str)
     else:
         snapshot = None
 
     if snapshot is not None:
         # If snapshot is present, drop any duplicats from the return data
+        stream_data[pk] = stream_data[pk].astype(str)
         stream_data = pd.concat([snapshot, stream_data])
         return_data = stream_data.drop_duplicates(pk, keep=False)
         # Save the updated snapshot
