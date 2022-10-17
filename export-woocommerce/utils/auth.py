@@ -18,8 +18,42 @@ class OptiplyAuthenticator:
 
             if date + datetime.timedelta(minutes=55) > datetime.datetime.utcnow():
                 return True
+        else: 
+            self.get_access()
 
-        return False
+    def get_access(self):
+
+        url = "https://dashboard.optiply.nl/api/auth/oauth/token?grant_type=password"
+
+        data = {
+            "password":self.config.get("username"),
+            "username":self.config.get("password")
+        }
+        
+        client_id = self.config.get("client_id")
+        client_secret = self.config.get("client_secret")
+
+        resp = requests.post(url,data = data,auth=(client_id,client_secret))
+
+        self.validate_and_update(resp)
+
+    def validate_and_update(self,resp):
+
+
+        if (500 <= resp.status_code < 600):
+            msg = resp.text
+            raise Exception(msg)
+        elif 400 <= resp.status_code < 500:
+            msg = resp.text
+            raise Exception(msg)
+
+        resp = resp.json()
+
+        self.last_refreshed = datetime.datetime.utcnow()
+
+        self.config["access_token"] = resp["access_token"]
+        self.config["refresh_token"] = resp["refresh_token"]
+
         
     def update_token(self) -> None:
 
@@ -32,18 +66,7 @@ class OptiplyAuthenticator:
 
         resp = requests.post(url,auth=(self.config["client_id"],self.config["client_secret"]),params=params)
 
-        self.response = resp.json()
-
-        if (500 <= resp.status_code < 600):
-            msg = resp.text
-            raise Exception(msg)
-        elif 400 <= resp.status_code < 500:
-            msg = resp.text
-            raise Exception(msg)
-
-        self.last_refreshed = datetime.datetime.utcnow()
-
-        self.config["access_token"] = self.response["access_token"]
+        self.validate_and_update(resp)
 
     def access_token(self):
 
