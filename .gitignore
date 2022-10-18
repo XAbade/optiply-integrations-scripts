@@ -1,6 +1,7 @@
 sync-output*
 snapshots*
 etl-output
+.tests
 .ipynb_checkpoints
 __pycache__/
 .DS_Store
