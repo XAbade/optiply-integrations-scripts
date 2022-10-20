@@ -2,6 +2,15 @@ import os
 import pandas as pd
 import requests
 
+
+def get_snaphot(stream,snapshot_dir):
+    if os.path.isfile(f"{snapshot_dir}/{stream}.snapshot.csv"):
+        snapshot = pd.read_csv(f"{snapshot_dir}/{stream}.snapshot.csv")
+    else:
+        snapshot = None
+
+    return snapshot
+
 def snapshot_records(stream_data, stream, snapshot_dir, pk="id", return_full = False):
     if stream_data is None:
         return None
