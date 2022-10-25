@@ -6,3 +6,6 @@ etl-output
 __pycache__/
 .DS_Store
 .venv
+.hotgluerc
+job-details.json
+state.json
