@@ -11,6 +11,20 @@ def get_snaphot(stream,snapshot_dir):
 
     return snapshot
 
+def delete_from_snapshot(delete_items,stream,snapshot_dir,pk='id'):
+
+    if os.path.isfile(f"{snapshot_dir}/{stream}.snapshot.csv"):
+        snapshot = pd.read_csv(f"{snapshot_dir}/{stream}.snapshot.csv")
+        snapshot[pk] = snapshot[pk].astype(str)
+    else:
+        return None
+    delete_items[pk] = delete_items[pk].astype(str)
+    delete_items = pd.concat([snapshot, delete_items])
+    delete_items = delete_items.drop_duplicates(pk, keep=False)
+    delete_items.to_csv(f"{snapshot_dir}/{stream}.snapshot.csv", index=False)
+
+    return delete_items
+
 
 def snapshot_records(stream_data, stream, snapshot_dir, pk="id", return_full = False):
     if stream_data is None:
