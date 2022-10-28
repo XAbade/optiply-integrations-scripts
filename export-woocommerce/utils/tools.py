@@ -1,7 +1,7 @@
 import os
 import pandas as pd
 import requests
-
+import hashlib 
 
 def get_snaphot(stream,snapshot_dir):
     if os.path.isfile(f"{snapshot_dir}/{stream}.snapshot.csv"):
@@ -10,6 +10,21 @@ def get_snaphot(stream,snapshot_dir):
         snapshot = None
 
     return snapshot
+
+def delete_from_snapshot(delete_items,stream,snapshot_dir,pk='id'):
+
+    if os.path.isfile(f"{snapshot_dir}/{stream}.snapshot.csv"):
+        snapshot = pd.read_csv(f"{snapshot_dir}/{stream}.snapshot.csv")
+        snapshot[pk] = snapshot[pk].astype(str)
+    else:
+        return None
+    delete_items[pk] = delete_items[pk].astype(str)
+    delete_items = pd.concat([snapshot, delete_items])
+    delete_items = delete_items.drop_duplicates(pk, keep=False)
+    delete_items.to_csv(f"{snapshot_dir}/{stream}.snapshot.csv", index=False)
+
+    return delete_items
+
 
 def snapshot_records(stream_data, stream, snapshot_dir, pk="id", return_full = False):
     if stream_data is None:
@@ -83,3 +98,52 @@ def get_data(url,token):
             raise Exception(response.text)
 
     return data
+
+
+def update_and_snapshot(stream_data:pd.DataFrame, stream, snapshot_dir, pk="id") -> list:
+    """
+    Snapshotting logic suitable for incremental sync in the case that we DO NOT want the 
+    old data to be sent toguether along with the new data. 
+
+    stream_data : pd.DataFrame containing the data from the sync.
+    stream : stream name to be written on the snapshot csv file 
+    snapshot_dir : snapshot folder 
+    pk : primary key to check for duplicates and updated
+
+    """
+    if stream_data is None:
+        return None
+
+    # Return data [new_records,updated_records]
+    updated_records = None 
+    new_records = None 
+
+
+    if os.path.isfile(f"{snapshot_dir}/{stream}.snapshot.csv"):
+        snapshot = pd.read_csv(f"{snapshot_dir}/{stream}.snapshot.csv")
+    else:
+        snapshot = None
+
+    if snapshot is not None:
+        # If snapshot is present:
+        
+        # The stream data that is present in the snapshot 
+        mask = stream_data[pk].isin(list(snapshot[pk]))
+        
+        # New records are not in the snapshot 
+        new_records = stream_data[~mask]
+        # Updated records are in the snapshot but appeared again 
+        updated_records = stream_data[mask]
+
+
+        # Snapshot the data
+        stream_data = pd.concat([snapshot, stream_data])
+        stream_data = stream_data.drop_duplicates(pk, keep="last")
+        stream_data.to_csv(f"{snapshot_dir}/{stream}.snapshot.csv", index=False)
+    else:
+        # Otherwise, snapshot and use stream_data as the return
+        stream_data.to_csv(f"{snapshot_dir}/{stream}.snapshot.csv", index=False)
+        new_records = stream_data
+
+    return_data = new_records,updated_records
+    return return_data
