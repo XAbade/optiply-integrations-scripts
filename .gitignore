@@ -8,3 +8,4 @@ __pycache__/
 .venv
 job-details.json
 state.json
+.vscode
