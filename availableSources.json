@@ -1,0 +1,111 @@
+[
+  {
+    "tap": "woocommerce",
+    "tags": [
+      "ecommerce",
+      "featured"
+    ],
+    "domain": "woocommerce.com",
+    "label": "WooCommerce",
+    "type": "api",
+    "icon": "https://s3.amazonaws.com/cdn.hotglue.xyz/images/logos/woocommerce.svg",
+    "auto_support": true,
+    "validation_supported": true,
+    "connect_ui_params": {
+      "site_url": {
+        "label": "URL",
+        "description": "WooCommerce Shop URL (ie. https://example.com)"
+      },
+      "consumer_key": {
+        "label": "Consumer Key",
+        "description": "WooCommerce API Consumer Key",
+        "type": "password"
+      },
+      "consumer_secret": {
+        "label": "Consumer Secret",
+        "description": "WooCommerce API Consumer Secret",
+        "type": "password"
+      },
+      "pullAllOrders": {
+        "label": "Pull all sell orders?",
+        "description": "Import all sell orders or just completed ones. Defaults to completed only.",
+        "type": "boolean",
+        "required": false
+      },
+      "updateProductStock": {
+        "label": "Update product stock automatically?",
+        "description": "Update product stuck automatically based on receipt lines in Optiply.",
+        "type": "boolean",
+        "required": false
+      }
+    },
+    "config": {
+      "start_date": "2000-01-01T00:00:00.000Z"
+    }
+  },
+
+  {
+    "tap": "shopify",
+    "tags": ["ecommerce", "featured"],
+    "domain": "shopify.com",
+    "label": "Shopify",
+    "type": "api",
+    "icon": "https://s3.amazonaws.com/cdn.hotglue.xyz/images/logos/shopify.svg",
+    "auto_support": true,
+    "has_triggers": true,
+    "validation_supported": true,
+    "connect_ui_params": {
+        "api_key": {
+          "label": "API Password",
+          "description": "Shopify API Password",
+          "type": "password"
+        },
+        "api_key_id": {
+          "label": "API Key",
+          "description": "Shopify API Key",
+          "type": "password",
+          "required": false
+        },
+        "shop": {
+          "label": "Shop",
+          "description": "Shopify shop name (ie. the value test_shop in the string https://test_shop.myshopify.com)",
+          "adornment": {
+              "start": "https://",
+              "end": ".myshopify.com"
+          }
+        },
+        "pullAllOrders": {
+          "label": "Pull all sell orders?",
+          "description": "Import all sell orders or just completed ones. Defaults to completed only.",
+          "type": "boolean",
+          "required": false
+        },
+        "pull_suppliers": {
+          "label": "Pull suppliers and supplier_products?",
+          "description": "Import all suppliers and supplier_products. Defaults to false.",
+          "type": "boolean",
+          "required": false
+        },
+        "half_stock": {
+          "label": "Divide the stock by 2?",
+          "description": "Divide the stock by 2? Defaults to false.",
+          "type": "boolean",
+          "required": false
+        },
+        "updateProductStock": {
+          "label": "Update product stock automatically?",
+          "description": "Update product stuck automatically based on receipt lines in Optiply.",
+          "type": "boolean",
+          "required": false
+        }
+    },
+    "config": {
+      "start_date": "2015-01-01T00:00:00.000Z",
+      "date_window_size": 365
+    },
+    "schemaTables": [
+      "Products",
+      "SalesOrders"
+    ]
+  }
+]
