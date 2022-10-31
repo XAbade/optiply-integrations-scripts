@@ -64,15 +64,13 @@ config_path = f'./config.json'
 if os.path.exists(config_path):
     with open(config_path) as f:
         configjs = json.load(f)
-    pullAllOrders = configjs.get("pullAllOrders",True)   # Only completed orders? No as default
-    pull_suppliers = configjs.get("pull_suppliers",True) # Pull suppliers and supplier_products? No as default 
+    pullAllOrders = configjs.get("pullAllOrders",False)   # Only completed orders? No as default
+    pull_suppliers = configjs.get("pull_suppliers",False) # Pull suppliers and supplier_products? No as default 
     half_stock = configjs.get("half_stock",False)         # Divide the stock by 2? No as default
-    receipt_lines = configjs.get("receipt_lines",False)   # No as default
 else:
-    pullAllOrders = True  # temporaraly set as true to not mess up our current testings
-    pull_suppliers = True # temporaraly set as true to not mess up our current testings
+    pullAllOrders = False 
+    pull_suppliers = False
     half_stock = False 
-    receipt_lines = False # Does nothing
 
 # Importing products information
 
