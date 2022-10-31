@@ -1,0 +1,4 @@
+env: production.hotglue.optiply.nl
+flow: nfeL_OU1k
+tap: file
+tenant: default
