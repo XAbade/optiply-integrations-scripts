@@ -1,6 +1,6 @@
 import requests
 import datetime
-
+import backoff
 
 class OptiplyAuthenticator:
     def __init__(self, credentials, dir_path) -> None:
@@ -84,3 +84,10 @@ class OptiplyAuthenticator:
         # Otherwise, we need to generate access_token and refresh_token
         self.get_access()
         return self.config["access_token"]
+    
+    @backoff.on_exception(backoff.expo, Exception, max_tries=2, factor=3)
+    def _request(self, method, **kwargs):
+        response = requests.request(method, **kwargs)
+        if response.status_code>404:
+            response.raise_for_status()
+        return response
