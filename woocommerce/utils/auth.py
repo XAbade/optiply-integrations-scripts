@@ -88,6 +88,8 @@ class OptiplyAuthenticator:
     @backoff.on_exception(backoff.expo, Exception, max_tries=2, factor=3)
     def _request(self, method, **kwargs):
         response = requests.request(method, **kwargs)
+        if response.status_code == 401:
+            self.get_access()
         if response.status_code>404:
             response.raise_for_status()
         return response
