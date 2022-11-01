@@ -69,7 +69,7 @@ if os.path.exists(config_path):
     half_stock = configjs.get("half_stock",False)         # Divide the stock by 2? No as default
 else:
     pullAllOrders = False 
-    pull_suppliers = False
+    pull_suppliers = True
     half_stock = False 
 
 # Importing products information
@@ -708,7 +708,7 @@ if pull_suppliers and inventory_items is not None and products is not None and v
     
     inventory_items = inventory_items[['id','cost','sku','updated_at']].rename(columns = {"updated_at": "updated_at_ii"})
 
-    inventory_items['cost'][inventory_items['cost'].isna()] = 0.0
+    inventory_items['cost'] = inventory_items['cost'].fillna(0.0)
     inventory_items['sku'] = inventory_items['sku'].fillna(' ')
 
     # merging inventory items with products (optiply's) information 
