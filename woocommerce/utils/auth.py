@@ -30,7 +30,8 @@ class OptiplyAuthenticator:
         client_id = self.config.get("client_id")
         client_secret = self.config.get("client_secret")
 
-        resp = requests.post(url, data=data, auth=(client_id, client_secret))
+        resp = self._request("POST",
+            url = url, data=data, auth=(client_id, client_secret))
 
         self.validate_and_update(resp)
 
@@ -59,8 +60,8 @@ class OptiplyAuthenticator:
             "refresh_token": self.config["refresh_token"],
         }
 
-        resp = requests.post(
-            url,
+        resp = self._request("POST",
+            url = url,
             auth=(self.config["client_id"], self.config["client_secret"]),
             params=params,
         )
