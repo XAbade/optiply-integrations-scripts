@@ -348,7 +348,7 @@ if state_json is not None and products_snapshot is not None:
 orders = input_data.get("orders")
 
 if orders is not None:
-    orders = orders[['total_price','created_at','closed_at','updated_at','id','line_items','financial_status','cancelled_at']]
+    orders = orders[['total_price','created_at','closed_at','updated_at','id','line_items','fulfillment_status','cancelled_at']]
 
     order_lines = gs.explode_json_to_rows(orders,"line_items")
     order_lines = order_lines[~order_lines['line_items.variant_id'].isna()]
@@ -373,7 +373,7 @@ if orders is not None:
     cancelled_mask = ~orders['cancelled_at'].isna()
 
     orders['status'] = "other"
-    orders['status'][orders['financial_status'] == 'paid'] = "approved"
+    orders['status'][~orders['closed_at'].isna()] = "approved"
     orders['status'][cancelled_mask] = "cancelled"
 
     orders = orders[orders['status'] != "cancelled"]
@@ -823,7 +823,10 @@ if pull_suppliers and inventory_items_snap is not None and inventory_items is no
         update_inventory_items = None
 else: 
     update_inventory_items = None
-    new_inventory_items = inventory_items.copy()
+    if inventory_items is not None:
+        new_inventory_items = inventory_items.copy()
+    else: 
+        new_inventory_items = None
 
 # Uploading Suppliers Products
 
