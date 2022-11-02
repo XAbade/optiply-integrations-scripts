@@ -497,59 +497,59 @@ if update_orders is not None:
     if not pullAllOrders: 
         update_orders = update_orders[update_orders['status'] == "completed"]
 
-        update_orders = update_orders.reset_index()
+    update_orders = update_orders.reset_index()
 
-        for i,row in update_orders.iterrows():
+    for i,row in update_orders.iterrows():
 
-            url = f"https://api.optiply.com/v1/sellOrders/{int(row['optiply_id'])}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+        url = f"https://api.optiply.com/v1/sellOrders/{int(row['optiply_id'])}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
-            order_lines_dummy = order_lines[order_lines['id'] == row['id']]
-            # order_lines_dummy = order_lines_dummy[~order_lines_dummy['productId'].isna()]
+        order_lines_dummy = order_lines[order_lines['id'] == row['id']]
+        # order_lines_dummy = order_lines_dummy[~order_lines_dummy['productId'].isna()]
 
-            if not order_lines_dummy.empty:
-            # Checks if the order lines has valid product ids
+        if not order_lines_dummy.empty:
+        # Checks if the order lines has valid product ids
 
-                lines = []
+            lines = []
 
-                for j,row2 in order_lines_dummy.iterrows():
-                
-                    lines.append(
-                    {
-                        "quantity":row2['line_items.quantity'],
-                        "subtotalValue":row2['line_items.price'],
-                        "productId":int(row2['optiply_id'])
-                    })
+            for j,row2 in order_lines_dummy.iterrows():
+            
+                lines.append(
+                {
+                    "quantity":row2['line_items.quantity'],
+                    "subtotalValue":row2['line_items.price'],
+                    "productId":int(row2['optiply_id'])
+                })
 
-                payload = json.dumps({
-                    "data": {
-                    "type": "sellOrders",
-                    "attributes": {
-                        "orderLines": lines,
-                        "remoteId": row['id'],
-                        "completed": row['closed_at'],
-                        "placed": row['created_at'],
-                        "totalValue": row['total_price'],
-                        "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
-                    }
-                    }})
+            payload = json.dumps({
+                "data": {
+                "type": "sellOrders",
+                "attributes": {
+                    "orderLines": lines,
+                    "remoteId": row['id'],
+                    "completed": row['closed_at'],
+                    "placed": row['created_at'],
+                    "totalValue": row['total_price'],
+                    "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
+                }
+                }})
 
-            else: 
-                continue
+        else: 
+            continue
 
-            headers = {
-            'Content-Type': 'application/vnd.api+json',
-            'Authorization': f'Bearer {auth.access_token()}'
-            }
-            response = requests.request("PATCH", url, headers=headers, data=payload)
-            print(f"PATCH \nPAYLOAD: {payload}")
+        headers = {
+        'Content-Type': 'application/vnd.api+json',
+        'Authorization': f'Bearer {auth.access_token()}'
+        }
+        response = requests.request("PATCH", url, headers=headers, data=payload)
+        print(f"PATCH \nPAYLOAD: {payload}")
 
-            if response.status_code in [200,201]:
-                print(f"STATUS CODE {response.status_code}")
-                update_orders.loc[i,'optiply_id'] = str(response.json()['data']['id'])
-                # print(response.text)
-            else:
-                print(f"STATUS CODE {response.status_code}")
-                raise Exception(response.text)
+        if response.status_code in [200,201]:
+            print(f"STATUS CODE {response.status_code}")
+            update_orders.loc[i,'optiply_id'] = str(response.json()['data']['id'])
+            # print(response.text)
+        else:
+            print(f"STATUS CODE {response.status_code}")
+            raise Exception(response.text)
 
 # Snapshotting orders 
 orders = snapshot_records(update_orders,"orders",SNAPSHOT_DIR,pk='id')
@@ -582,6 +582,7 @@ orders_snapshot = get_snaphot("orders",SNAPSHOT_DIR)
 
 if state_json is not None and orders_snapshot is not None: 
 
+    orders_snapshot = orders_snapshot[~orders_snapshot['id'].isna()]
     orders_snapshot['id'] = orders_snapshot['id'].astype('int64')
     orders_snapshot = orders_snapshot[~orders_snapshot['optiply_id'].isna()]
 
