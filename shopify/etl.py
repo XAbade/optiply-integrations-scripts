@@ -183,6 +183,7 @@ if new_products is not None:
                     "unlimitedStock": row["UnlimitedStock"],
                     "status": row["status"],
                     "articleCode":row["articleCode"],
+                    "eanCode": row["eanCode"],
                     "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
                 },
                 }
@@ -238,6 +239,7 @@ if update_products is not None:
             "status": row["status"],
             "remoteId": row['remoteID'],
             "articleCode":row["articleCode"],
+            "eanCode": row["eanCode"],
             "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
             },
         }
