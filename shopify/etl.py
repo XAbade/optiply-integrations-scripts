@@ -366,7 +366,7 @@ if orders is not None:
         products_snapshot['remoteID'] = products_snapshot['remoteID'].astype(str)
 
         # Merging line items products with the already sent products 
-        order_lines = order_lines.merge(products[['remoteID','optiply_id']],how='left',left_on='line_items.variant_id',right_on='remoteID')
+        order_lines = order_lines.merge(products_snapshot[['remoteID','optiply_id']],how='left',left_on='line_items.variant_id',right_on='remoteID')
         # order_lines = order_lines[~order_lines['optiply_id'].isna()]
 
         # Filtering out empty orders 
