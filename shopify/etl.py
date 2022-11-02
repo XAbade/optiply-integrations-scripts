@@ -540,13 +540,13 @@ if update_orders is not None:
             response = requests.request("PATCH", url, headers=headers, data=payload)
             print(f"PATCH \nPAYLOAD: {payload}")
 
-        if response.status_code in [200,201]:
-            print(f"STATUS CODE {response.status_code}")
-            update_orders.loc[i,'optiply_id'] = str(response.json()['data']['id'])
-            # print(response.text)
-        else:
-            print(f"STATUS CODE {response.status_code}")
-            raise Exception(response.text)
+            if response.status_code in [200,201]:
+                print(f"STATUS CODE {response.status_code}")
+                update_orders.loc[i,'optiply_id'] = str(response.json()['data']['id'])
+                # print(response.text)
+            else:
+                print(f"STATUS CODE {response.status_code}")
+                raise Exception(response.text)
 
 # Snapshotting orders 
 orders = snapshot_records(update_orders,"orders",SNAPSHOT_DIR,pk='id')
@@ -693,9 +693,14 @@ if pull_suppliers and update_products is not None and inventory_items_snap is no
     update_products = update_products.rename(columns={'inventory_item_id':'id','skuCode':'sku'})
     update_products['updated_at_old'] = None
     
-    # getting the 'supplier_product_id'
-    update_products = update_products.merge(inventory_items_snap[['id','cost','supplier_product_id']],how='left',on='id')
-    
+    ii = input_data.get('inventory_items')
+    if ii is not None :
+        update_products = update_products.merge(ii[['id','cost']],how='left',on='id')
+        update_products = update_products.merge(inventory_items_snap[['id','supplier_product_id']],how='left',on='id')
+    else:
+        # getting the 'supplier_product_id'
+        update_products = update_products.merge(inventory_items_snap[['id','cost','supplier_product_id']],how='left',on='id')
+        
     if inventory_items is not None:
         inventory_items = pd.concat([inventory_items,update_products])
     else:
