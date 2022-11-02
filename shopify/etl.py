@@ -348,6 +348,7 @@ if state_json is not None and products_snapshot is not None:
 
 # Importing ordersr information
 orders = input_data.get("orders")
+products_snapshot = get_snaphot("products",SNAPSHOT_DIR)
 
 if orders is not None:
     orders = orders[['total_price','created_at','closed_at','updated_at','id','line_items','fulfillment_status','cancelled_at']]
@@ -355,14 +356,14 @@ if orders is not None:
     order_lines = gs.explode_json_to_rows(orders,"line_items")
     order_lines = order_lines[~order_lines['line_items.variant_id'].isna()]
 
-    if not order_lines.empty: 
+    if not order_lines.empty and products_snapshot is not None: 
         # Filtering out the none type product_ids (This means that the product was deleted in shopify)
         order_lines['line_items.variant_id'] = order_lines['line_items.variant_id'].astype('int64').astype(str)
         order_lines['line_items.product_id'] = order_lines['line_items.product_id'].astype('int64').astype(str)
 
         order_lines = order_lines[['id','line_items.variant_id','line_items.product_id','line_items.quantity','line_items.price']]
 
-        products['remoteID'] = products['remoteID'].astype(str)
+        products_snapshot['remoteID'] = products_snapshot['remoteID'].astype(str)
 
         # Merging line items products with the already sent products 
         order_lines = order_lines.merge(products[['remoteID','optiply_id']],how='left',left_on='line_items.variant_id',right_on='remoteID')
