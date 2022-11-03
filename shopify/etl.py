@@ -99,7 +99,7 @@ if products is not None:
     products['UnlimitedStock'] = products['UnlimitedStock'].isna()
 
     if half_stock:
-        products['stockLevel'] = int(products['variants.inventory_quantity']/2)
+        products['stockLevel'] = products['variants.inventory_quantity']/2
     else:
         products['stockLevel'] = products['variants.inventory_quantity']
         
@@ -178,7 +178,7 @@ if new_products is not None:
                     "price": row["price"],
                     "name": row["name"],
                     "skuCode": row["skuCode"],
-                    "stockLevel": row["stockLevel"],
+                    "stockLevel": int(row["stockLevel"]),
                     "remoteId": row['remoteID'],
                     "unlimitedStock": row["UnlimitedStock"],
                     "status": row["status"],
