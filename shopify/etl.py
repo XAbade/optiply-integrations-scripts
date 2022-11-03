@@ -70,7 +70,7 @@ if os.path.exists(config_path):
 else:
     pullAllOrders = False 
     pull_suppliers = True
-    half_stock = False 
+    half_stock = True
 
 # Importing products information
 
@@ -99,8 +99,8 @@ if products is not None:
     products['UnlimitedStock'] = products['UnlimitedStock'].isna()
 
     if half_stock:
-        products['stockLevel'] = products['variants.inventory_quantity']/2
-    else: 
+        products['stockLevel'] = int(products['variants.inventory_quantity']/2)
+    else:
         products['stockLevel'] = products['variants.inventory_quantity']
         
     products['inventory_item_id'] = products['variants.inventory_item_id']
