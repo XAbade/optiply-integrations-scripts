@@ -420,6 +420,9 @@ if snapshoted_orders is not None and orders is not None :
 else:
     new_orders = orders 
 
+if state_json is not None and new_orders is not None and new_orders['id'].isin([state_json.get('id')]).sum() > 0:
+    state_json = None
+
 if new_orders is not None:
 
     # Get only completed as default (pullAllOrders == True)
