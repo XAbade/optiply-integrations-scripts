@@ -100,6 +100,8 @@ if products is not None:
 
     if half_stock:
         products['stockLevel'] = products['variants.inventory_quantity']/2
+        products['stockLevel'] = products['stockLevel'].round()
+        products['stockLevel'] = products['stockLevel'].astype('int64')
     else:
         products['stockLevel'] = products['variants.inventory_quantity']
         
@@ -234,7 +236,7 @@ if update_products is not None:
             "price": row["price"],
             "name": row["name"],
             "skuCode": row["skuCode"],
-            "stockLevel": row["stockLevel"],
+            "stockLevel": int(row["stockLevel"]),
             "unlimitedStock": row["UnlimitedStock"],
             "status": row["status"],
             "remoteId": row['remoteID'],
