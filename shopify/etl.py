@@ -689,7 +689,7 @@ if pull_suppliers and new_products is not None and inventory_items is not None a
     # print(f"DEBUG INVENTORY ITEMS COLUMNS {new_products.columns}")
     # Refactoring new_products table to be simital to update_inventory_items table
     new_products = new_products.merge(vendors[['vendors','supplier_id']],how='left',left_on='vendor',right_on='vendors')
-    new_products = new_products[['inventory_item_id','name','status','skuCode','updated_at','eanCode','supplier_id','remoteID']]
+    new_products = new_products[['inventory_item_id','name','status','skuCode','updated_at','eanCode','supplier_id','remoteID','optiply_id']]
     new_products = new_products.rename(columns={'inventory_item_id':'id','skuCode':'sku'})
 
     inventory_items = new_products.merge(inventory_items[['id','cost']],how='left',on='id') # Here the id refers to  
@@ -724,7 +724,7 @@ vendors = get_snaphot('vendors',SNAPSHOT_DIR)
 
 if pull_suppliers and inventory_items is not None and products is not None and vendors is not None: 
     
-    inventory_items = inventory_items[['id','cost','sku','updated_at','remoteID']].rename(columns = {"updated_at": "updated_at_ii"})
+    inventory_items = inventory_items[['id','cost','sku','updated_at','remoteID','optiply_id']].rename(columns = {"updated_at": "updated_at_ii"})
 
     inventory_items['cost'] = inventory_items['cost'].fillna(0.0)
     inventory_items['sku'] = inventory_items['sku'].fillna(' ')
@@ -799,7 +799,7 @@ if pull_suppliers and inventory_items_snap is not None and inventory_items is no
         disable = disable.drop(columns=['supplier_id','supplier_product_id']).rename(columns={"supplier_id_old":"supplier_id"}).merge(ii_suppliers,how='left',on=['remoteID','supplier_id'])
         disable['status'] = 'disabled'
         # Concatenate New Inventory item (with changed supplier id) in inventory_items (to be created)
-        new_inventory_items = pd.concat([new_inventory_items,create_product[['id', 'name', 'cost', 'sku', 'updated_at', 'supplier_id','eanCode', 'status','remoteID']] ])
+        new_inventory_items = pd.concat([new_inventory_items,create_product[['id', 'name', 'cost', 'sku', 'updated_at', 'supplier_id','eanCode', 'status','remoteID','optiply_id']] ])
         # Concatenate update_inventory_items 
         update_inventory_items = pd.concat([update_inventory_items,disable])
 
@@ -892,7 +892,7 @@ if pull_suppliers and update_inventory_items is not None:
             print(f"STATUS CODE {response.status_code}")
             raise Exception(response.text)
     snapshot_records(update_inventory_items[['remoteID','supplier_id','supplier_product_id']],'ii_suppliers',SNAPSHOT_DIR,pk=['remoteID','supplier_id'])
-    inventory_items = snapshot_records(update_inventory_items[['id','cost','supplier_id','supplier_product_id','updated_at','optiply_id','remoteID']],"inventory_items",SNAPSHOT_DIR,pk='remoteID')
+    inventory_items = snapshot_records(update_inventory_items[['id','cost','supplier_id','supplier_product_id','updated_at','remoteID']],"inventory_items",SNAPSHOT_DIR,pk='remoteID')
 
 # Uploading Suppliers Products
 
@@ -947,4 +947,4 @@ if pull_suppliers and new_inventory_items is not None and not new_inventory_item
     finally: 
         new_inventory_items =new_inventory_items[~new_inventory_items['supplier_product_id'].isna()]
         snapshot_records(new_inventory_items[['remoteID','supplier_id','supplier_product_id']],'ii_suppliers',SNAPSHOT_DIR,pk=['remoteID','supplier_id'])
-        new_inventory_items = snapshot_records(new_inventory_items[['id','cost','supplier_id','supplier_product_id','updated_at','optiply_id','remoteID']],"inventory_items",SNAPSHOT_DIR,pk='remoteID')
+        new_inventory_items = snapshot_records(new_inventory_items[['id','cost','supplier_id','supplier_product_id','updated_at','remoteID']],"inventory_items",SNAPSHOT_DIR,pk='remoteID')
