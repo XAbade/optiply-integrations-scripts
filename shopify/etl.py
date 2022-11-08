@@ -684,11 +684,13 @@ if pull_suppliers and vendors is not None:
 inventory_items = input_data.get('inventory_items')
 inventory_items_snap = get_snaphot('inventory_items',SNAPSHOT_DIR)
 vendors = get_snaphot('vendors',SNAPSHOT_DIR)
+products_snapshot = get_snaphot('products',SNAPSHOT_DIR)
 
 if pull_suppliers and new_products is not None and inventory_items is not None and vendors is not None: 
     # print(f"DEBUG INVENTORY ITEMS COLUMNS {new_products.columns}")
     # Refactoring new_products table to be simital to update_inventory_items table
     new_products = new_products.merge(vendors[['vendors','supplier_id']],how='left',left_on='vendor',right_on='vendors')
+    new_products = new_products.merge(products[['remoteID','optiply_id']],how='left',left_on='remoteID',right_on='remoteID')
     new_products = new_products[['inventory_item_id','name','status','skuCode','updated_at','eanCode','supplier_id','remoteID','optiply_id']]
     new_products = new_products.rename(columns={'inventory_item_id':'id','skuCode':'sku'})
 
@@ -733,6 +735,7 @@ if pull_suppliers and inventory_items is not None and products is not None and v
     products['remoteID'] = products['remoteID'].astype('int64')
 
     # merging inventory items with products (optiply's) information 
+    inventory_items = inventory_items.drop(columns=['optiply_id'])
     inventory_items = inventory_items.merge(products[['name','inventory_item_id',"optiply_id",'eanCode','vendor','updated_at','status','remoteID']],how='left',on='remoteID')  
 
     inventory_items['updated_at'] = pd.to_datetime(inventory_items['updated_at'],utc=True)
