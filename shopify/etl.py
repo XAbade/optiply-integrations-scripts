@@ -690,7 +690,9 @@ if pull_suppliers and new_products is not None and inventory_items is not None a
     # print(f"DEBUG INVENTORY ITEMS COLUMNS {new_products.columns}")
     # Refactoring new_products table to be simital to update_inventory_items table
     new_products = new_products.merge(vendors[['vendors','supplier_id']],how='left',left_on='vendor',right_on='vendors')
-    new_products = new_products.merge(products[['remoteID','optiply_id']],how='left',left_on='remoteID',right_on='remoteID')
+    new_products['remoteID'] = new_products['remoteID'].astype('int64')
+    products['remoteID'] = products['remoteID'].astype('int64')
+    new_products = new_products.merge(products[['remoteID','optiply_id']],how='left',on='remoteID')
     new_products = new_products[['inventory_item_id','name','status','skuCode','updated_at','eanCode','supplier_id','remoteID','optiply_id']]
     new_products = new_products.rename(columns={'inventory_item_id':'id','skuCode':'sku'})
 
