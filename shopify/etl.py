@@ -799,7 +799,7 @@ if pull_suppliers and inventory_items_snap is not None and inventory_items is no
         disable = disable.drop(columns=['supplier_id','supplier_product_id']).rename(columns={"supplier_id_old":"supplier_id"}).merge(ii_suppliers,how='left',on=['remoteID','supplier_id'])
         disable['status'] = 'disabled'
         # Concatenate New Inventory item (with changed supplier id) in inventory_items (to be created)
-        new_inventory_items = pd.concat([new_inventory_items,create_product[['id', 'name', 'cost', 'sku', 'updated_at', 'supplier_id', 'optiply_id','eanCode', 'status','remoteID']] ])
+        new_inventory_items = pd.concat([new_inventory_items,create_product[['id', 'name', 'cost', 'sku', 'updated_at', 'supplier_id','eanCode', 'status','remoteID']] ])
         # Concatenate update_inventory_items 
         update_inventory_items = pd.concat([update_inventory_items,disable])
 
