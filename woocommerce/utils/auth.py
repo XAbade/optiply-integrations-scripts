@@ -18,7 +18,7 @@ class OptiplyAuthenticator:
         # If there is, check if it's valid 
         # If it is -> use it!
         # If it is not -> Create new token! 
-        if self.check_access(self.config.get("access_token")):
+        if self.check_access():
             return True 
         return False
 
@@ -100,12 +100,11 @@ class OptiplyAuthenticator:
         json.dump(data,json_f)
         print("DEBUG -- new access_token written in tenant_config.json")
 
-    def check_access(self,access_token):
+    def check_access(self):
         ''' Returns True if the token is valid, false if it's not '''
         # Dummy endpoit to check access
         url = 'https://api.optiply.com/v1/products?page[limit]=1&page[offset]=0'
-        headers = {'Authorization': f'Bearer {access_token}'}
-        response = self._request("GET",dummy=True,url=url,headers=headers)
+        response = self._request("GET",url=url)
 
         if response.status_code == 200:
             print("DEBUG -- access_token in tenant_config.json is valid!")
