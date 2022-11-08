@@ -18,7 +18,7 @@ class OptiplyAuthenticator:
         # If there is, check if it's valid 
         # If it is -> use it!
         # If it is not -> Create new token! 
-        if self.check_access(self.config.get("access_token")):
+        if self.check_access():
             return True 
         return False
 
@@ -32,7 +32,7 @@ class OptiplyAuthenticator:
         client_id = self.config.get("client_id")
         client_secret = self.config.get("client_secret")
 
-        resp = self._request("POST",
+        resp = self._request("POST",dummy=True,
             url = url, data=data, auth=(client_id, client_secret))
 
         self.validate_and_update(resp)
@@ -56,35 +56,10 @@ class OptiplyAuthenticator:
         # Updating the tenant-config 
         self.update_tenant_config(self.config["access_token"])
 
-    def update_token(self) -> None:
-
-        url = "https://dashboard.optiply.nl/api/auth/oauth/token"
-
-        params = {
-            "grant_type": "refresh_token",
-            "refresh_token": self.config["refresh_token"],
-        }
-
-        resp = self._request("POST",
-            url = url,
-            auth=(self.config["client_id"], self.config["client_secret"]),
-            params=params,
-        )
-
-        self.validate_and_update(resp)
-
     def access_token(self):
         # Check if access token is valid
         if self.is_token_valid():
             # If it is, return it
-            return self.config["access_token"]
-
-        # If it isn't, we need to refresh
-
-        # Check if refresh_token is present
-        if "refresh_token" in self.config:
-            # Use it to refresh
-            self.update_token()
             return self.config["access_token"]
 
         # Otherwise, we need to generate access_token and refresh_token
@@ -92,11 +67,22 @@ class OptiplyAuthenticator:
         return self.config["access_token"]
     
     @backoff.on_exception(backoff.expo, Exception, max_tries=4, factor=3)
-    def _request(self, method, **kwargs):
+    def _request(self, method,dummy=False, **kwargs):
+        
+        # uptade the headers to use the latest access_token 
+        if not dummy: 
+            kwargs.update({
+                "headers":{
+                    'Content-Type': 'application/vnd.api+json',
+                    'Authorization':f'Bearer {self.config["access_token"]}'
+                    }
+                })
+        
         response = requests.request(method, **kwargs)
         if response.status_code == 401:
+            print("DEBUG -- Getting new access_token")
             self.get_access()
-        if response.status_code>404:
+        if response.status_code>400 and response.status_code not in [404]:
             response.raise_for_status()
         return response
 
@@ -114,12 +100,11 @@ class OptiplyAuthenticator:
         json.dump(data,json_f)
         print("DEBUG -- new access_token written in tenant_config.json")
 
-    def check_access(self,access_token):
+    def check_access(self):
         ''' Returns True if the token is valid, false if it's not '''
         # Dummy endpoit to check access
         url = 'https://api.optiply.com/v1/products?page[limit]=1&page[offset]=0'
-        headers = {'Authorization': f'Bearer {access_token}'}
-        response = self._request("GET",url=url,headers=headers)
+        response = self._request("GET",url=url)
 
         if response.status_code == 200:
             print("DEBUG -- access_token in tenant_config.json is valid!")
