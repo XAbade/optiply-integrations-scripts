@@ -726,7 +726,7 @@ vendors = get_snaphot('vendors',SNAPSHOT_DIR)
 
 if pull_suppliers and inventory_items is not None and products is not None and vendors is not None: 
     
-    inventory_items = inventory_items[['id','cost','sku','updated_at','remoteID','optiply_id']].rename(columns = {"updated_at": "updated_at_ii"})
+    inventory_items = inventory_items[['id','cost','sku','updated_at','remoteID']].rename(columns = {"updated_at": "updated_at_ii"})
 
     inventory_items['cost'] = inventory_items['cost'].fillna(0.0)
     inventory_items['sku'] = inventory_items['sku'].fillna(' ')
@@ -735,7 +735,7 @@ if pull_suppliers and inventory_items is not None and products is not None and v
     products['remoteID'] = products['remoteID'].astype('int64')
 
     # merging inventory items with products (optiply's) information 
-    inventory_items = inventory_items.drop(columns=['optiply_id'])
+    # inventory_items = inventory_items.drop(columns=['optiply_id'])
     inventory_items = inventory_items.merge(products[['name','inventory_item_id',"optiply_id",'eanCode','vendor','updated_at','status','remoteID']],how='left',on='remoteID')  
 
     inventory_items['updated_at'] = pd.to_datetime(inventory_items['updated_at'],utc=True)
@@ -793,7 +793,7 @@ if pull_suppliers and inventory_items_snap is not None and inventory_items is no
         ii_suppliers['supplier_id'] = ii_suppliers['supplier_id'].astype('int64')
         
         # Merge enable products with the ii_suppliers to see which ones were already sent (supplier_product_id != Nan)
-        create_disable = enable_product.merge(ii_suppliers,how='left',on=['remoteID','supplier_id'])
+        create_disable = enable_product.merge(ii_suppliers[["supplier_product_id","supplier_id","remoteID"]],how='left',on=['remoteID','supplier_id'])
         # mask for the items that were not sent (Create new)
         mask = create_disable['supplier_product_id'].isna()
         create_product = create_disable[mask]
