@@ -6,6 +6,8 @@ import json
 from utils.auth import OptiplyAuthenticator
 from utils.tools import snapshot_records, get_data, get_snaphot, update_and_snapshot, delete_from_snapshot
 import datetime
+import numpy as np
+from ast import literal_eval
 
 # standard directory for hotglue
 ROOT_DIR = os.environ.get("ROOT_DIR", ".")
@@ -78,36 +80,40 @@ products = input_data.get("products")
 vendors = None
 if products is not None:
     # Keeping only relevant columns
-    products = products[["status","updated_at","options","variants","title","id","vendor"]]
+    products = products[["status","updated_at","variants","title","id","vendor"]]
 
     # Getting only existing vendors
     vendors = products[~products['vendor'].isna()][['vendor']]
 
     # Exploding nested rows
-    products = gs.explode_json_to_rows(products,"options")
     products = gs.explode_json_to_rows(products,"variants")
-
-    products['variants.title'] = products['variants.title'].str.replace('Default Title','')
-    products['name'] = products['title'] +' '+ products['variants.title']
-    products['skuCode'] = products['variants.sku']
-    products['price'] = products['variants.price']
-
-    products['articleCode'] = products['id'] 
-
-    products['UnlimitedStock'] = products['variants.inventory_management']
+    products = products[["status","updated_at","title","id","vendor",'variants.title','variants.sku','variants.price'
+    ,'variants.inventory_management','variants.inventory_quantity','variants.inventory_item_id','variants.id','variants.barcode']]
+    products = products.rename(columns={
+        'variants.title' : 'name',
+        'variants.sku' : 'skuCode',
+        'variants.price' : 'price',
+        'id':'articleCode',
+        'variants.inventory_management':'UnlimitedStock',
+        'variants.inventory_quantity' : 'stockLevel',
+        'variants.inventory_item_id' : 'inventory_item_id',
+        'variants.id' : 'remoteID',
+        'variants.barcode' : 'eanCode',
+    })
+    products['name'] = products['name'].str.replace('Default Title','')
+    products['name'] = products['title'] +' '+ products['name']
+    products = products.drop(columns='title')
     # True if null, False else 
     products['UnlimitedStock'] = products['UnlimitedStock'].isna()
 
     if half_stock:
-        products['stockLevel'] = products['variants.inventory_quantity']/2
+        products['stockLevel'] = products['stockLevel']/2
         products['stockLevel'] = products['stockLevel'].round()
         products['stockLevel'] = products['stockLevel'].astype('int64')
     else:
-        products['stockLevel'] = products['variants.inventory_quantity']
+        products['stockLevel'] = products['stockLevel']
         
-    products['inventory_item_id'] = products['variants.inventory_item_id']
-    products['remoteID'] = products['variants.id'].astype(str)
-    products['eanCode'] = products['variants.barcode']
+    products['remoteID'] = products['remoteID'].astype(str)
 
     products['status'] = products['status'].str.contains('active').map({ True:"enabled",False:"disabled" })
 
@@ -129,6 +135,8 @@ if products_snapshot is not None and products is not None:
     # Applying the Mask 
     new_products = products[~mask]
     update_products = products[mask]
+
+    del mask 
 
     # If there are updatable products check the date modified
     # and filter it by it  
@@ -208,9 +216,9 @@ if new_products is not None:
     finally:
         # Filter out products without 'optiply_id' (Non posted records)
         new_products_ = new_products_[~new_products_['optiply_id'].isna()]
-        products = snapshot_records(new_products_,"products",SNAPSHOT_DIR,pk="remoteID")
-        if products is None: 
-            products = get_snaphot("products",SNAPSHOT_DIR)
+        snapshot_records(new_products_,"products",SNAPSHOT_DIR,pk="remoteID")
+        del new_products_
+        products = get_snaphot("products",SNAPSHOT_DIR)
 
 if update_products is not None: 
 
@@ -352,18 +360,33 @@ if state_json is not None and products_snapshot is not None:
 orders = input_data.get("orders")
 products_snapshot = get_snaphot("products",SNAPSHOT_DIR)
 
+def filter_line_items(row):
+    row = literal_eval(row)
+    if not row:
+        return np.nan
+    output = []
+    for r in row:
+        columns = ["variant_id","price","quantity"]
+        output.append({i: r.get(i) for i in columns})
+    return output
+
 if orders is not None:
     orders = orders[['total_price','created_at','closed_at','updated_at','id','line_items','fulfillment_status','cancelled_at']]
 
-    order_lines = gs.explode_json_to_rows(orders,"line_items")
+    order_lines = orders[['id','line_items']]
+    orders = orders[['total_price','created_at','closed_at','updated_at','id','fulfillment_status','cancelled_at']]
+
+    order_lines = order_lines[order_lines['line_items'] != '[]']
+    order_lines['line_items'] = order_lines['line_items'].apply(filter_line_items)
+    order_lines = order_lines.explode("line_items")
+    order_lines = gs.explode_json_to_cols(order_lines,'line_items')
     order_lines = order_lines[~order_lines['line_items.variant_id'].isna()]
 
     if not order_lines.empty and products_snapshot is not None: 
         # Filtering out the none type product_ids (This means that the product was deleted in shopify)
         order_lines['line_items.variant_id'] = order_lines['line_items.variant_id'].astype('int64').astype(str)
-        order_lines['line_items.product_id'] = order_lines['line_items.product_id'].astype('int64').astype(str)
 
-        order_lines = order_lines[['id','line_items.variant_id','line_items.product_id','line_items.quantity','line_items.price']]
+        order_lines = order_lines[['id','line_items.variant_id','line_items.quantity','line_items.price']]
 
         products_snapshot['remoteID'] = products_snapshot['remoteID'].astype(str)
 
