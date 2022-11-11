@@ -1,4 +1,4 @@
-env: production.hotglue.optiply.nl
+env: dev.hotglue.optiply.nl
 flow: p6BFCREDz
 tap: woocommerce
 tenant: default

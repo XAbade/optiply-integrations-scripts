@@ -70,7 +70,7 @@ class OptiplyAuthenticator:
     def _request(self, method,dummy=False, **kwargs):
         
         # uptade the headers to use the latest access_token 
-        if not dummy: 
+        if not dummy and not self.config.get("access_token",None): 
             kwargs.update({
                 "headers":{
                     'Content-Type': 'application/vnd.api+json',
@@ -80,6 +80,8 @@ class OptiplyAuthenticator:
         
         response = requests.request(method, **kwargs)
         if response.status_code == 401:
+            # if "UserDetailsService returned null, which is an interface contract violation" in response.text:
+            #     raise Exception("CREDENTIALS ARE WRONG")
             print("DEBUG -- Getting new access_token")
             self.get_access()
         if response.status_code>400 and response.status_code not in [404]:
