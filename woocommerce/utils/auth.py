@@ -23,6 +23,9 @@ class OptiplyAuthenticator:
         return False
 
     def get_access(self):
+
+        print(self.config)
+
         url = "https://dashboard.optiply.nl/api/auth/oauth/token?grant_type=password"
 
         data = {
@@ -32,8 +35,11 @@ class OptiplyAuthenticator:
         client_id = self.config.get("client_id")
         client_secret = self.config.get("client_secret")
 
-        resp = self._request("POST",dummy=True,
-            url = url, data=data, auth=(client_id, client_secret))
+        if client_id and client_secret:
+            resp = self._request("POST",dummy=True,
+                url = url, data=data, auth=(client_id, client_secret))
+        else: 
+            raise Exception("MISSING CONFIG -- client_id or client_secret")
 
         self.validate_and_update(resp)
 
@@ -70,7 +76,7 @@ class OptiplyAuthenticator:
     def _request(self, method,dummy=False, **kwargs):
         
         # uptade the headers to use the latest access_token 
-        if not dummy and not self.config.get("access_token",None): 
+        if not dummy and self.config.get("access_token",None): 
             kwargs.update({
                 "headers":{
                     'Content-Type': 'application/vnd.api+json',

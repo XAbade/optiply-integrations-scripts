@@ -23,6 +23,8 @@ class OptiplyAuthenticator:
         return False
 
     def get_access(self):
+
+        print(self.config)
         url = "https://dashboard.optiply.nl/api/auth/oauth/token?grant_type=password"
 
         data = {
@@ -32,8 +34,11 @@ class OptiplyAuthenticator:
         client_id = self.config.get("client_id")
         client_secret = self.config.get("client_secret")
 
-        resp = self._request("POST",dummy=True,
-            url = url, data=data, auth=(client_id, client_secret))
+        if client_id and client_secret:
+            resp = self._request("POST",dummy=True,
+                url = url, data=data, auth=(client_id, client_secret))
+        else: 
+            raise Exception("MISSING CONFIG -- client_id/client_secret")
 
         self.validate_and_update(resp)
 
@@ -70,7 +75,7 @@ class OptiplyAuthenticator:
     def _request(self, method,dummy=False, **kwargs):
         
         # uptade the headers to use the latest access_token 
-        if not dummy: 
+        if not dummy and self.config.get("access_token",None): 
             kwargs.update({
                 "headers":{
                     'Content-Type': 'application/vnd.api+json',
@@ -80,8 +85,11 @@ class OptiplyAuthenticator:
         
         response = requests.request(method, **kwargs)
         if response.status_code == 401:
-            print("DEBUG -- Getting new access_token")
-            self.get_access()
+            if "UserDetailsService returned null, which is an interface contract violation" in response.text:
+                raise Exception("CREDENTIALS ARE WRONG")
+            else:
+                print("DEBUG -- Getting new access_token")
+                self.get_access()
         if response.status_code>400 and response.status_code not in [404]:
             response.raise_for_status()
         return response
