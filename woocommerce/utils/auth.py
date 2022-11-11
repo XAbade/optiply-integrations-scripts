@@ -86,10 +86,11 @@ class OptiplyAuthenticator:
         
         response = requests.request(method, **kwargs)
         if response.status_code == 401:
-            # if "UserDetailsService returned null, which is an interface contract violation" in response.text:
-            #     raise Exception("CREDENTIALS ARE WRONG")
-            print("DEBUG -- Getting new access_token")
-            self.get_access()
+            if "UserDetailsService returned null, which is an interface contract violation" in response.text:
+                raise Exception("CREDENTIALS ARE WRONG -- update client_secret and client_id")
+            else: 
+                print("DEBUG -- Getting new access_token")
+                self.get_access()
         if response.status_code>400 and response.status_code not in [404]:
             response.raise_for_status()
         return response

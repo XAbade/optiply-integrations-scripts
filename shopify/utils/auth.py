@@ -38,7 +38,7 @@ class OptiplyAuthenticator:
             resp = self._request("POST",dummy=True,
                 url = url, data=data, auth=(client_id, client_secret))
         else: 
-            raise Exception("MISSING CONFIG -- client_id/client_secret")
+            raise Exception("MISSING CONFIG -- client_id or client_secret")
 
         self.validate_and_update(resp)
 
@@ -86,8 +86,8 @@ class OptiplyAuthenticator:
         response = requests.request(method, **kwargs)
         if response.status_code == 401:
             if "UserDetailsService returned null, which is an interface contract violation" in response.text:
-                raise Exception("CREDENTIALS ARE WRONG")
-            else:
+                raise Exception("CREDENTIALS ARE WRONG -- update client_secret and client_id")
+            else: 
                 print("DEBUG -- Getting new access_token")
                 self.get_access()
         if response.status_code>400 and response.status_code not in [404]:
