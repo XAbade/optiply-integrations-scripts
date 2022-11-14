@@ -147,3 +147,54 @@ def update_and_snapshot(stream_data:pd.DataFrame, stream, snapshot_dir, pk="id")
 
     return_data = new_records,updated_records
     return return_data
+
+def read_csv_folder_(path, converters={}, index_cols={}, ignore=[],ensure_type = {}):
+    """
+    Convenience method to read a set of CSV files in a folder, based on the read_csv(). This method assumes that the
+    files are being pulled in a stream and follow a naming convention with the stream/ entity / table name is the first
+    word in the file name for example; Account-20200811T121507.csv is for an entity called "Account".
+
+    :param path: the folder directory
+    :param converters: a dictionary with an array of converters that are passed to
+    read_csv, the key of the dictionary is the name of the entity.
+    :param index_cols: a dictionary with an array of
+    index_cols, the key of the dictionary is the name of the entity.
+
+    ignore = [...] -> List of files to ignore
+
+    :return: a dict of pandas.DataFrames. the keys of which are the entity names
+
+    Examples
+    --------
+    IN[31]: entity_data = read_csv_folder(CSV_FOLDER_PATH, index_cols={'Invoice': 'DocNumber'},
+                        converters={'Invoice': {'Line': ast.literal_eval, 'CustomField': ast.literal_eval,
+                                                'Categories': ast.literal_eval}})
+    IN[32]: df = entity_data['Account']
+    """
+
+    is_directory = os.path.isdir(path)
+    all_files = []
+    results = {}
+    if is_directory:
+        for entry in os.listdir(path):
+            if os.path.isfile(os.path.join(path, entry)) and os.path.join(path, entry).endswith('.csv'):
+                all_files.append(os.path.join(path, entry))
+
+    else:
+        all_files.append(path)
+
+    #print(f"Collecting data for {all_files}")
+
+    for file in all_files:
+        split_path = file.split('/')
+        entity_type = split_path[len(split_path) - 1].split('.csv')[0]
+
+        if '-' in entity_type:
+            entity_type = entity_type.split('-')[0]
+
+        if entity_type not in results and entity_type not in ignore:
+            #print(f"Reading file of type {entity_type} in the data file {file}")
+            results[entity_type] = pd.read_csv(file, index_col=index_cols.get(entity_type),
+                                               converters=converters.get(entity_type),dtype=ensure_type.get(entity_type))
+
+    return results
