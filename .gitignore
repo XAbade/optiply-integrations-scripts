@@ -9,3 +9,4 @@ __pycache__/
 job-details.json
 state.json
 .vscode
+*.csv
