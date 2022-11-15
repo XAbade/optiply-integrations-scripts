@@ -91,7 +91,7 @@ class OptiplyAuthenticator:
             else: 
                 print("DEBUG -- Getting new access_token")
                 self.get_access()
-        if response.status_code>400 and response.status_code not in [404]:
+        if ( response.status_code > 400 or response.status_code < 200  )  and response.status_code not in [404]:
             response.raise_for_status()
         return response
 
