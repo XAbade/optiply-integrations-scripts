@@ -339,9 +339,8 @@ if new_products is not None:
             #             'Content-Type': 'application/vnd.api+json',
             #             'Authorization': f'Bearer {auth.access_token()}'
             #           }
-
+            print(f"POST {url} payload: [{payload}]")
             response = auth._request("POST", url=url, data=payload)
-            print(f"Payload: {payload}")
             if response.status_code in [200, 201]:
                 print(f"POST SUCCESSFUL")
                 print(f"STATUS CODE {response.status_code}")
@@ -402,8 +401,8 @@ if update_products is not None:
             }
         )
 
+        print(f"PATCH {url} payload: [{payload}]")
         response = auth._request("PATCH", url=url, data=payload)
-        print(f"Payload: {payload}")
         if response.status_code in [200, 201]:
             print(f"PATCH SUCCESSFUL")
             print(f"STATUS CODE {response.status_code}")
@@ -477,8 +476,8 @@ if state_json is not None and products_snapshot is not None:
                 }
             )
 
+            print(f"PATCH {url} payload: [{payload}]")
             response = auth._request("PATCH", url=url, data=payload)
-            print(f"Payload: {payload}")
 
             if response.status_code in [200, 201, 204]:
                 print(f"PATCH SUCCESSFUL")
@@ -682,8 +681,8 @@ if update_orders is not None:
             "Content-Type": "application/vnd.api+json",
             "Authorization": f"Bearer {auth.access_token()}",
         }
+        print(f"PATCH {url} payload: [{payload}]")
         response = auth._request("PATCH", url=url, headers=headers, data=payload)
-        print(f"Payload: {payload}")
 
         if response.status_code in [200, 201, 204]:
             print(f"PATCH SUCCESSFUL")
@@ -775,8 +774,8 @@ if new_orders is not None:
                 "Authorization": f"Bearer {auth.access_token()}",
             }
 
+            print(f"POST {url} payload: [{payload}]")
             response = auth._request("POST", url=url, headers=headers, data=payload)
-            print(f"Payload: {payload}")
 
             if response.status_code in [200, 201]:
                 print(f"POST SUCCESSFUL")
@@ -813,6 +812,7 @@ if update_orders is not None:
             "Authorization": f"Bearer {auth.access_token()}",
         }
 
+        print(f"DELETE {url}")
         response = auth._request("DELETE", url=url, headers=headers)
 
         if response.status_code in [200, 201, 204]:
@@ -858,6 +858,7 @@ if state_json is not None and orders_snapshot is not None:
                 "Authorization": f"Bearer {auth.access_token()}",
             }
 
+            print(f"DELETE {url}")
             response = auth._request("DELETE", url=url, headers=headers)
             if response.status_code in [200, 201, 204]:
                 print(f"DELETE SUCCESSFUL")
