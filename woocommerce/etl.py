@@ -140,6 +140,7 @@ if products is not None:
         products_with_variants = products_with_variants.explode("variations").rename(
             columns={"variations": "id"}
         )
+        products_with_variants["id"] = products_with_variants["id"].astype(str)
 
         variants = variants.merge(products_with_variants, how="left", on="id")
         variants = gs.explode_json_to_rows(variants, "attributes")
