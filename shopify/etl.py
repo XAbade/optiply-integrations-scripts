@@ -722,6 +722,8 @@ if pull_suppliers and products_snapshot is not None and inventory_items is not N
     if inventory_items_snap is not None:
         products_snapshot = products_snapshot[~products_snapshot["id"].isin(inventory_items_snap["id"])]
 
+    products_snapshot = products_snapshot.drop_duplicates("id")
+
     inventory_items = products_snapshot.merge(inventory_items[['id','cost']],how='left',on='id') # Here the id refers to  
     print(f"DEBUG INVENTORY ITEMS COLUMNS {inventory_items.columns}")
 
@@ -976,6 +978,6 @@ if pull_suppliers and new_inventory_items is not None and not new_inventory_item
     except: 
         raise Exception(f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS")
     finally: 
-        new_inventory_items =new_inventory_items[~new_inventory_items['supplier_product_id'].isna()]
+        new_inventory_items = new_inventory_items[~new_inventory_items['supplier_product_id'].isna()]
         snapshot_records(new_inventory_items[['remoteID','supplier_id','supplier_product_id']],'ii_suppliers',SNAPSHOT_DIR,pk=['remoteID','supplier_id'])
         new_inventory_items = snapshot_records(new_inventory_items[['id','cost','supplier_id','supplier_product_id','updated_at','remoteID']],"inventory_items",SNAPSHOT_DIR,pk='remoteID')
