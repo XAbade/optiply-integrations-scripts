@@ -709,20 +709,23 @@ inventory_items_snap = get_snaphot('inventory_items',SNAPSHOT_DIR)
 vendors = get_snaphot('vendors',SNAPSHOT_DIR)
 products_snapshot = get_snaphot('products',SNAPSHOT_DIR)
 
-if pull_suppliers and new_products is not None and inventory_items is not None and vendors is not None: 
+if pull_suppliers and products_snapshot is not None and inventory_items is not None and vendors is not None: 
     # print(f"DEBUG INVENTORY ITEMS COLUMNS {new_products.columns}")
     # Refactoring new_products table to be simital to update_inventory_items table
-    new_products = new_products.merge(vendors[['vendors','supplier_id']],how='left',left_on='vendor',right_on='vendors')
-    new_products['remoteID'] = new_products['remoteID'].astype('int64')
+    products_snapshot = products_snapshot.merge(vendors[['vendors','supplier_id']],how='left',left_on='vendor',right_on='vendors')
+    products_snapshot['remoteID'] = products_snapshot['remoteID'].astype('int64')
     products['remoteID'] = products['remoteID'].astype('int64')
-    new_products = new_products.merge(products[['remoteID','optiply_id']],how='left',on='remoteID')
-    new_products = new_products[['inventory_item_id','name','status','skuCode','updated_at','eanCode','supplier_id','remoteID','optiply_id']]
-    new_products = new_products.rename(columns={'inventory_item_id':'id','skuCode':'sku'})
+    # products_snapshot = products_snapshot.merge(products[['remoteID','optiply_id']],how='left',on='remoteID')
+    products_snapshot = products_snapshot[['inventory_item_id','name','status','skuCode','updated_at','eanCode','supplier_id','remoteID','optiply_id']]
+    products_snapshot = products_snapshot.rename(columns={'inventory_item_id':'id','skuCode':'sku'})
 
-    inventory_items = new_products.merge(inventory_items[['id','cost']],how='left',on='id') # Here the id refers to  
+    if inventory_items_snap is not None:
+        products_snapshot = products_snapshot[~products_snapshot["id"].isin(inventory_items_snap["id"])]
+
+    inventory_items = products_snapshot.merge(inventory_items[['id','cost']],how='left',on='id') # Here the id refers to  
     print(f"DEBUG INVENTORY ITEMS COLUMNS {inventory_items.columns}")
-if pull_suppliers and update_products is not None and inventory_items_snap is not None and vendors is not None and not update_products.empty:
 
+if pull_suppliers and update_products is not None and inventory_items_snap is not None and vendors is not None and not update_products.empty:
     # Refactoring update_products table to be simital to update_inventory_items table
     update_products = update_products.merge(vendors[['vendors','supplier_id']],how='left',left_on='vendor',right_on='vendors')
     update_products = update_products[['inventory_item_id','name','status','skuCode','updated_at','optiply_id','eanCode','supplier_id','remoteID']]
