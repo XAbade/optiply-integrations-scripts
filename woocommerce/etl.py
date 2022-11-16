@@ -518,15 +518,23 @@ if order_lines is not None and not order_lines.empty:
         [
             "id",
             "line_items.product_id",
+            "line_items.variation_id",
             "line_items.quantity",
             "line_items.subtotal",
             "status",
         ]
     ]
 
+    # Force types to str
     order_lines["line_items.product_id"] = (
         order_lines["line_items.product_id"].astype("Int64").astype(str)
     )
+    order_lines["line_items.variation_id"] = (
+        order_lines["line_items.variation_id"].astype("Int64").astype(str)
+    )
+
+    order_lines["article_id"] = order_lines[order_lines["line_items.variation_id"] == "0"]['line_items.product_id']
+    order_lines["article_id"] = order_lines["article_id"].fillna(order_lines["line_items.variation_id"])
 
     if products_snapshot is None:
         raise Exception("No Products / Snapshot Products Available")
@@ -537,7 +545,7 @@ if order_lines is not None and not order_lines.empty:
     order_lines = order_lines.merge(
         products_snapshot[["articleCode", "optiply_id"]],
         how="left",
-        left_on="line_items.product_id",
+        left_on="article_id",
         right_on="articleCode",
     )
 
