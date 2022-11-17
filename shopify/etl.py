@@ -169,13 +169,6 @@ if new_products is not None:
     url = f"https://api.optiply.com/v1/products?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
     new_products_['optiply_id'] = None
-
-    # Preparing Auth Headers
-    headers = {
-    'Content-Type': 'application/vnd.api+json',
-    'Authorization': f'Bearer {auth.access_token()}'
-    }
-
     # Iterating produtcs
     try:
         for i,row in new_products_.iterrows():
@@ -200,7 +193,7 @@ if new_products is not None:
             })
 
             # Request to create the product 
-            response = requests.request("POST", url, headers=headers, data=payload)
+            response = auth._request("POST", url=url, data=payload)
             print(f"POST \nPAYLOAD: {payload}")
             if response.status_code in [200,201]:
                 print(f"POST SUCCESSFULL")
@@ -229,12 +222,6 @@ if update_products is not None:
 
         # Preparing the URL
         url = f"https://api.optiply.com/v1/products/{int(row['optiply_id'])}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
-
-        # Preparing Auth Headers
-        headers = {
-        'Content-Type': 'application/vnd.api+json',
-        'Authorization': f'Bearer {auth.access_token()}'
-        }
         
         # preparing payload
         payload = json.dumps({
@@ -255,7 +242,7 @@ if update_products is not None:
         }
         })
 
-        response = requests.request("PATCH", url, headers=headers, data=payload)
+        response = auth._request("PATCH", url=url, data=payload)
         print(f"PATCH \nPAYLOAD: {payload}")
         if response.status_code in [200,201]:
             print(f"PATCH SUCCESSFULL")
@@ -306,13 +293,7 @@ if state_json is not None and products_snapshot is not None:
             url = f"https://api.optiply.com/v1/supplierProducts/{int(row['supplier_product_id'])}?accountId={api_creds['account_id']}"
             print(f"DEBUG: Deleting Supplier Product: id = {int(row['inventory_item_id'])}")
 
-            # Preparing Auth Headers
-            headers = {
-            'Content-Type': 'application/vnd.api+json',
-            'Authorization': f'Bearer {auth.access_token()}'
-            }
-
-            response = requests.request("DELETE", url, headers=headers)
+            response = auth._request("DELETE", url=url)
             print(f"DELETE SUPPLIER PRODUCT")
 
             if response.status_code in [200,201,204]:
@@ -337,14 +318,8 @@ if state_json is not None and products_snapshot is not None:
             # Preparing the URL for products 
             url = f"https://api.optiply.com/v1/products/{int(row['optiply_id'])}?accountId={api_creds['account_id']}"
 
-            # Preparing Auth Headers
-            headers = {
-            'Content-Type': 'application/vnd.api+json',
-            'Authorization': f'Bearer {auth.access_token()}'
-            }
-
             print(f"DEBUG: Deleting Product: id = {int(row['optiply_id'])}")
-            response = requests.request("DELETE", url, headers=headers)
+            response = auth._request("DELETE", url=url)
             print("DELETE PRODUCT")
             if response.status_code in [200,201,204]:
                 print(f"STATUS CODE {response.status_code}")
@@ -494,12 +469,8 @@ if new_orders is not None:
                 # If there are no lines the order is not sent
             else: 
                 continue
-            headers = {
-                'Content-Type': 'application/vnd.api+json',
-                'Authorization': f'Bearer {auth.access_token()}'
-            }
             
-            response = requests.request("POST", url, headers=headers, data=payload)
+            response = auth._request("POST", url=url, data=payload)
             print(f"POST \nPAYLOAD: {payload}")
 
             if response.status_code in [200,201]:
@@ -564,11 +535,7 @@ if update_orders is not None:
         else: 
             continue
 
-        headers = {
-        'Content-Type': 'application/vnd.api+json',
-        'Authorization': f'Bearer {auth.access_token()}'
-        }
-        response = requests.request("PATCH", url, headers=headers, data=payload)
+        response = auth._request("PATCH", url=url, data=payload)
         print(f"PATCH \nPAYLOAD: {payload}")
 
         if response.status_code in [200,201]:
@@ -591,12 +558,7 @@ if update_orders is not None:
 
         url = f"https://api.optiply.com/v1/sellOrders/{int(row['optiply_id'])}?accountId={api_creds['account_id']}"
 
-        headers = {
-            'Content-Type': 'application/vnd.api+json',
-            'Authorization': f'Bearer {auth.access_token()}'
-        }
-
-        response = requests.request("DELETE", url, headers=headers)
+        response = auth._request("DELETE", url=url)
         print(f"DELETE")
 
         if response.status_code in [200,201,204]:
@@ -629,13 +591,7 @@ if state_json is not None and orders_snapshot is not None:
             # Preparing the URL
             url = f"https://api.optiply.com/v1/sellOrders/{int(row['optiply_id'])}?accountId={api_creds['account_id']}"
 
-            # Preparing Auth Headers
-            headers = {
-            'Content-Type': 'application/vnd.api+json',
-            'Authorization': f'Bearer {auth.access_token()}'
-            }
-
-            response = requests.request("DELETE", url, headers=headers)
+            response = auth._request("DELETE", url=url)
             print(f"DELETE")
 
             if response.status_code in [200,201,204]:
@@ -674,11 +630,6 @@ if pull_suppliers and vendors is not None:
 
             url = f"https://api.optiply.com/v1/suppliers?accountId={api_creds['account_id']}"
 
-            headers = {
-                'Content-Type': 'application/vnd.api+json',
-                'Authorization': f'Bearer {auth.access_token()}'
-            }
-
             payload = json.dumps({
                 "data" : {
                     "type" : "suppliers",
@@ -689,7 +640,7 @@ if pull_suppliers and vendors is not None:
                 }
             })
 
-            response = requests.request("POST", url, data=payload,headers=headers)
+            response = auth._request("POST", url=url, data=payload)
             print(f"POST \nPAYLOAD: {payload}")
 
             if response.status_code in [200,201,204]:
@@ -887,19 +838,26 @@ else:
     else: 
         new_inventory_items = None
 
+
+def integer_converter(row):
+    if pd.isna(row):
+        return np.nan
+    if isinstance(row, float):
+        return str(int(row))
+    if isinstance(row, int):
+        return str(row)
+    return str(row)
+
 # Uploading Suppliers Products
 
 if pull_suppliers and update_inventory_items is not None:
     update_inventory_items = update_inventory_items.reset_index()
 
+    update_inventory_items["eanCode"] = update_inventory_items["eanCode"].apply(integer_converter)
+
     for i,row in update_inventory_items.iterrows():
 
         url = f"https://api.optiply.com/v1/supplierProducts/{int(row['supplier_product_id'])}?accountId={api_creds['account_id']}"
-
-        headers = {
-            'Content-Type': 'application/vnd.api+json',
-            'Authorization': f'Bearer {auth.access_token()}'
-        }
 
         payload = json.dumps({
             "data" : {
@@ -915,7 +873,7 @@ if pull_suppliers and update_inventory_items is not None:
             }
         })
 
-        response = requests.request("PATCH", url, data=payload,headers=headers)
+        response = auth._request("PATCH", url=url, data=payload)
         print(f"PATCH \nPAYLOAD: {payload}")
 
         if response.status_code in [200,201,204]:
@@ -934,6 +892,7 @@ if pull_suppliers and new_inventory_items is not None and not new_inventory_item
     new_inventory_items = new_inventory_items.reset_index()
 
     new_inventory_items['supplier_product_id'] = None
+    new_inventory_items["eanCode"] = new_inventory_items["eanCode"].apply(integer_converter)
 
     print(new_inventory_items.columns)
     print(new_inventory_items)
@@ -942,11 +901,6 @@ if pull_suppliers and new_inventory_items is not None and not new_inventory_item
         for i,row in new_inventory_items.iterrows():
 
             url = f"https://api.optiply.com/v1/supplierProducts?accountId={api_creds['account_id']}"
-
-            headers = {
-                'Content-Type': 'application/vnd.api+json',
-                'Authorization': f'Bearer {auth.access_token()}'
-            }
 
             payload = json.dumps({
                 "data" : {
@@ -965,7 +919,7 @@ if pull_suppliers and new_inventory_items is not None and not new_inventory_item
             })
 
             print(payload)
-            response = requests.request("POST", url, data=payload,headers=headers)
+            response = auth._request("POST", url=url, data=payload)
             print(f"POST \nPAYLOAD: {payload}")
 
             if response.status_code in [200,201,204]:
