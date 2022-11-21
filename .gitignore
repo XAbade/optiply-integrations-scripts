@@ -10,3 +10,4 @@ job-details.json
 state.json
 .vscode
 *.csv
+config.json
