@@ -436,6 +436,9 @@ if state_json is not None and products_snapshot is not None:
         products_snapshot["articleCode"].isin([product_id])
     ]
 
+    # if the sku is NaN -> ""
+    delete_products['skuCode'] = delete_products['skuCode'].fillna('')
+
     # if the list is not empty (there is a match in products)
     # then delete all the optiply products related to the one deleted
     if not delete_products.empty:
@@ -464,7 +467,7 @@ if state_json is not None and products_snapshot is not None:
                             # "notBeingBought": row["notBeingBought"],
                             "price": row["price"],
                             "name": row["name"],
-                            "skuCode": row["skuCode"] if row["skuCode"] else "",
+                            "skuCode": row["skuCode"] if row["skuCode"] else "", # This piece was not working for some reason
                             "stockLevel": row["stockLevel"],
                             "unlimitedStock": row["unlimitedStock"],
                             "status": row["status"],
