@@ -536,8 +536,7 @@ if order_lines is not None and not order_lines.empty:
         order_lines["line_items.variation_id"].astype("Int64").astype(str)
     )
 
-    order_lines["article_id"] = order_lines[order_lines["line_items.variation_id"] == "0"]['line_items.product_id']
-    order_lines["article_id"] = order_lines["article_id"].fillna(order_lines["line_items.variation_id"])
+    order_lines["article_id"] = order_lines.apply(lambda x: x['line_items.product_id'] if x['line_items.variation_id'] == '0' else x['line_items.variation_id'],axis=1)
 
     if products_snapshot is None:
         raise Exception("No Products / Snapshot Products Available")
