@@ -436,10 +436,10 @@ if new_orders is not None:
         for i,row in new_orders.iterrows():
 
             order_lines_dummy = order_lines[order_lines['id'] == row['id']]
-            order_lines_dummy = order_lines_dummy[~order_lines_dummy['optiply_id'].isna()]
-
             if not order_lines_dummy.empty:
                 # Checks if the order lines has valid product ids
+                
+                order_lines_dummy = order_lines_dummy[~order_lines_dummy['optiply_id'].isna()]
 
                 lines = []
 
@@ -671,7 +671,7 @@ if pull_suppliers and products_snapshot is not None and inventory_items is not N
     products_snapshot = products_snapshot.rename(columns={'inventory_item_id':'id','skuCode':'sku'})
 
     if inventory_items_snap is not None:
-        products_snapshot = products_snapshot[~products_snapshot["id"].isin(inventory_items_snap["id"])]
+        products_snapshot = products_snapshot[~products_snapshot["optiply_id"].isin(inventory_items_snap["optiply_id"])]
 
     products_snapshot = products_snapshot.drop_duplicates("id")
 
