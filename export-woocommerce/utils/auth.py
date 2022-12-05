@@ -71,6 +71,44 @@ class OptiplyAuthenticator:
         self.get_access()
         return self.config["access_token"]
     
+    def get_data(self,url):
+
+        # Preparing Parameters
+        parameters = {
+            "page[limit]" : 100,
+            "page[offset]": 0
+        }
+
+        # Array to save the data
+        data = []
+
+        # Looping on pages
+        paginate = 0
+        while paginate is not None:
+
+            # Getting the repsonse from the endpoint
+            # print(parameters) # ancient loop debugging method
+            response = self._request("GET", url=url,params=parameters)
+            paginate += 1 
+
+            if response.status_code == 200:
+                
+                # parsing the repsonse 
+                resp = response.json()
+                data += resp['data']
+
+                # Stop paginating if the endpoint returns empty array
+                if len(response.json()['data']) < 1:
+                    paginate = None
+                else:
+                    parameters.update({"page[offset]": (paginate)*parameters['page[limit]']})
+                
+            else:
+                raise Exception(response.text)
+
+        return data
+
+    
     @backoff.on_exception(backoff.expo, Exception, max_tries=4, factor=3)
     def _request(self, method,dummy=False, **kwargs):
         
