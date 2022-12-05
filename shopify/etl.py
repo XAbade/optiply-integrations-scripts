@@ -194,6 +194,7 @@ if new_products is not None:
 
             # Request to create the product 
             response = auth._request("POST", url=url, data=payload)
+            print(f"POST \nURL: {url}")
             print(f"POST \nPAYLOAD: {payload}")
             if response.status_code in [200,201]:
                 print(f"POST SUCCESSFULL")
@@ -243,6 +244,7 @@ if update_products is not None:
         })
 
         response = auth._request("PATCH", url=url, data=payload)
+        print(f"PATCH \nURL: {url}")
         print(f"PATCH \nPAYLOAD: {payload}")
         if response.status_code in [200,201]:
             print(f"PATCH SUCCESSFULL")
@@ -294,6 +296,7 @@ if state_json is not None and products_snapshot is not None:
             print(f"DEBUG: Deleting Supplier Product: id = {int(row['inventory_item_id'])}")
 
             response = auth._request("DELETE", url=url)
+            print(f"DELETE \nURL: {url}")
             print(f"DELETE SUPPLIER PRODUCT")
 
             if response.status_code in [200,201,204]:
@@ -320,6 +323,7 @@ if state_json is not None and products_snapshot is not None:
 
             print(f"DEBUG: Deleting Product: id = {int(row['optiply_id'])}")
             response = auth._request("DELETE", url=url)
+            print(f"DELETE \nURL: {url}")
             print("DELETE PRODUCT")
             if response.status_code in [200,201,204]:
                 print(f"STATUS CODE {response.status_code}")
@@ -471,6 +475,7 @@ if new_orders is not None:
                 continue
             
             response = auth._request("POST", url=url, data=payload)
+            print(f"POST \nURL: {url}")
             print(f"POST \nPAYLOAD: {payload}")
 
             if response.status_code in [200,201]:
@@ -536,6 +541,7 @@ if update_orders is not None:
             continue
 
         response = auth._request("PATCH", url=url, data=payload)
+        print(f"PATCH \nURL: {url}")
         print(f"PATCH \nPAYLOAD: {payload}")
 
         if response.status_code in [200,201]:
@@ -559,6 +565,7 @@ if update_orders is not None:
         url = f"https://api.optiply.com/v1/sellOrders/{int(row['optiply_id'])}?accountId={api_creds['account_id']}"
 
         response = auth._request("DELETE", url=url)
+        print(f"DELETE \nURL: {url}")
         print(f"DELETE")
 
         if response.status_code in [200,201,204]:
@@ -592,6 +599,7 @@ if state_json is not None and orders_snapshot is not None:
             url = f"https://api.optiply.com/v1/sellOrders/{int(row['optiply_id'])}?accountId={api_creds['account_id']}"
 
             response = auth._request("DELETE", url=url)
+            print(f"DELETE \nURL: {url}")
             print(f"DELETE")
 
             if response.status_code in [200,201,204]:
@@ -641,6 +649,7 @@ if pull_suppliers and vendors is not None:
             })
 
             response = auth._request("POST", url=url, data=payload)
+            print(f"POST \nURL: {url}")
             print(f"POST \nPAYLOAD: {payload}")
 
             if response.status_code in [200,201,204]:
@@ -874,6 +883,7 @@ if pull_suppliers and update_inventory_items is not None:
         })
 
         response = auth._request("PATCH", url=url, data=payload)
+        print(f"PATCH \nURL: {url}")
         print(f"PATCH \nPAYLOAD: {payload}")
 
         if response.status_code in [200,201,204]:
@@ -920,6 +930,7 @@ if pull_suppliers and new_inventory_items is not None and not new_inventory_item
 
             print(payload)
             response = auth._request("POST", url=url, data=payload)
+            print(f"POST \nURL: {url}")
             print(f"POST \nPAYLOAD: {payload}")
 
             if response.status_code in [200,201,204]:
