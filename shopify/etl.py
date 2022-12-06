@@ -508,7 +508,8 @@ if update_orders is not None:
         url = f"https://api.optiply.com/v1/sellOrders/{int(row['optiply_id'])}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
         order_lines_dummy = order_lines[order_lines['id'] == row['id']]
-        order_lines_dummy = order_lines_dummy[~order_lines_dummy['productId'].isna()]
+        # Changed productId for optiply_id, it will work the same as in line 446
+        order_lines_dummy = order_lines_dummy[~order_lines_dummy['optiply_id'].isna()]
 
         if not order_lines_dummy.empty:
         # Checks if the order lines has valid product ids
