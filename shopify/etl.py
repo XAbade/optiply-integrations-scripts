@@ -508,8 +508,7 @@ if update_orders is not None:
         url = f"https://api.optiply.com/v1/sellOrders/{int(row['optiply_id'])}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
         order_lines_dummy = order_lines[order_lines['id'] == row['id']]
-        # This part is used to filter out the products that don't have the optiply_id
-        order_lines_dummy = order_lines_dummy[~order_lines_dummy['optiply_id'].isna()]
+        order_lines_dummy = order_lines_dummy[~order_lines_dummy['productId'].isna()]
 
         if not order_lines_dummy.empty:
         # Checks if the order lines has valid product ids
@@ -685,7 +684,7 @@ if pull_suppliers and products_snapshot is not None and inventory_items is not N
 
     products_snapshot = products_snapshot.drop_duplicates("id")
 
-    inventory_items = products_snapshot.merge(inventory_items[['id','cost']],how='left',on='id') # Here the id refers to  
+    inventory_items = products_snapshot.merge(inventory_items[['id','cost']],how='right',on='id') # Here the id refers to
     print(f"DEBUG INVENTORY ITEMS COLUMNS {inventory_items.columns}")
 
 if pull_suppliers and update_products is not None and inventory_items_snap is not None and vendors is not None and not update_products.empty:
