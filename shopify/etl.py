@@ -685,7 +685,7 @@ if pull_suppliers and products_snapshot is not None and inventory_items is not N
 
     products_snapshot = products_snapshot.drop_duplicates("id")
 
-    inventory_items = products_snapshot.merge(inventory_items[['id','cost']],how='left',on='id') # Here the id refers to  
+    inventory_items = products_snapshot.merge(inventory_items[['id','cost']],how='right',on='id') # Here the id refers to
     print(f"DEBUG INVENTORY ITEMS COLUMNS {inventory_items.columns}")
 
 if pull_suppliers and update_products is not None and inventory_items_snap is not None and vendors is not None and not update_products.empty:
