@@ -856,7 +856,7 @@ def integer_converter(row):
         return str(int(row))
     if isinstance(row, int):
         return str(row)
-    return str(row)
+    return str(row).strip().zfill(13).replace('0'*13,'') # For default, shopify's `variant.barcode` is 13 characters long
 
 # Uploading Suppliers Products
 
