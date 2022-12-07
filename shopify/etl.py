@@ -900,6 +900,7 @@ if pull_suppliers and update_inventory_items is not None:
 if pull_suppliers and new_inventory_items is not None and not new_inventory_items.empty:
 
     new_inventory_items = new_inventory_items.reset_index()
+    new_inventory_items = new_inventory_items.drop_duplicates(subset=['supplier_id','optiply_id'])
 
     new_inventory_items['supplier_product_id'] = None
     new_inventory_items["eanCode"] = new_inventory_items["eanCode"].apply(integer_converter)
