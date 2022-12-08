@@ -161,7 +161,7 @@ if products is not None:
             "vendor",
         ]
     ]
-    products['eanCode'] = products['eanCode'].apply(integer_converter)
+    products['eanCode'] = products['eanCode'].apply(integer_converter).fillna('')
     products = products[~products["inventory_item_id"].duplicated()]
 
 
