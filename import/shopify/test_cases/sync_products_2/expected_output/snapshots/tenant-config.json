@@ -1,0 +1,11 @@
+{
+    "apiCredentials": {
+        "client_id": "123",
+        "client_secret": "123",
+        "username": "123",
+        "account_id": 123,
+        "password": "123",
+        "couplingId": 123,
+        "access_token": "123"
+    }
+}
