@@ -1,0 +1,12 @@
+{
+    "apiCredentials": {
+        "client_id": "FAKECLIENT",
+        "client_secret": "FAKESECRET",
+        "username": "FAKEUSER",
+        "account_id": 999,
+        "password": "FAKEPASSWORD",
+        "couplingId": 999,
+        "access_token": "FAKETOKEN",
+        "hotglue_test":true
+    }
+}
