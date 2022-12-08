@@ -1192,7 +1192,7 @@ if pull_suppliers and new_inventory_items is not None and not new_inventory_item
     new_inventory_items["supplier_product_id"] = None
     new_inventory_items["eanCode"] = new_inventory_items["eanCode"].apply(
         integer_converter
-    )
+    ).fillna('')
 
     try:
         for i, row in new_inventory_items.iterrows():
