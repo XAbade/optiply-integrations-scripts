@@ -742,11 +742,11 @@ if new_orders is not None:
         for i, row in new_orders.iterrows():
 
             order_lines_dummy = order_lines[order_lines["id"] == row["id"]]
-            order_lines_dummy["productId"] = order_lines_dummy["productId"].astype(
-                "int64"
-            )
 
             if not order_lines_dummy.empty:
+                order_lines_dummy["productId"] = order_lines_dummy["productId"].astype(
+                    "int64"
+                )
                 # Checks if the order lines has valid product ids
                 lines = []
 
