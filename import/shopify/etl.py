@@ -9,7 +9,11 @@ import datetime
 from ast import literal_eval
 
 from utils.auth import OptiplyAuthenticator
-from utils.tools import snapshot_records, get_snapshot, delete_from_snapshot, integer_converter
+from utils.tools import (
+    snapshot_records,
+    get_snapshot,
+    delete_from_snapshot,
+)
 
 # standard directory for hotglue
 ROOT_DIR = os.environ.get("ROOT_DIR", ".")
@@ -161,7 +165,6 @@ if products is not None:
             "vendor",
         ]
     ]
-    products['eanCode'] = products['eanCode'].apply(integer_converter).fillna('')
     products = products[~products["inventory_item_id"].duplicated()]
 
 
@@ -197,10 +200,10 @@ if products_snapshot is not None and products is not None:
             on="remoteID",
         )
 
-        update_products = update_products[
-            update_products["updated_at"] > update_products["updated_at_old"]
-        ]
-        update_products = update_products
+        # TODO: Uncomment this (currently treating all products as updated)
+        # update_products = update_products[
+        #     update_products["updated_at"] > update_products["updated_at_old"]
+        # ]
     else:
         # If no updateble products are given, then this should be none
         update_products = None
@@ -869,7 +872,7 @@ if (
     else:
         inventory_items = update_products
 
-products = get_snapshot("products", SNAPSHOT_DIR)
+products = get_snapshot("products", SNAPSHOT_DIR, converters={"eanCode": str})
 vendors = get_snapshot("vendors", SNAPSHOT_DIR)
 
 if (
@@ -925,7 +928,7 @@ if (
         vendors, how="left", left_on="vendor", right_on="vendors"
     )
 
-    inventory_items["eanCode"] = inventory_items["eanCode"].fillna(" ")
+    inventory_items["eanCode"] = inventory_items["eanCode"].fillna("")
     inventory_items = inventory_items[
         [
             "id",
@@ -1124,9 +1127,8 @@ else:
 
 if pull_suppliers and update_inventory_items is not None:
     update_inventory_items = update_inventory_items.reset_index()
-
-    update_inventory_items["eanCode"] = update_inventory_items["eanCode"].apply(
-        integer_converter
+    update_inventory_items = update_inventory_items.drop_duplicates(
+        subset=["supplier_id", "optiply_id"]
     )
 
     for i, row in update_inventory_items.iterrows():
@@ -1190,9 +1192,6 @@ if pull_suppliers and new_inventory_items is not None and not new_inventory_item
     )
 
     new_inventory_items["supplier_product_id"] = None
-    new_inventory_items["eanCode"] = new_inventory_items["eanCode"].apply(
-        integer_converter
-    ).fillna('')
 
     try:
         for i, row in new_inventory_items.iterrows():
