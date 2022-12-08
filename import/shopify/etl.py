@@ -9,7 +9,7 @@ import datetime
 from ast import literal_eval
 
 from utils.auth import OptiplyAuthenticator
-from utils.tools import snapshot_records, get_snapshot, delete_from_snapshot
+from utils.tools import snapshot_records, get_snapshot, delete_from_snapshot, integer_converter
 
 # standard directory for hotglue
 ROOT_DIR = os.environ.get("ROOT_DIR", ".")
@@ -161,7 +161,7 @@ if products is not None:
             "vendor",
         ]
     ]
-
+    products['eanCode'] = products['eanCode'].apply(integer_converter)
     products = products[~products["inventory_item_id"].duplicated()]
 
 
@@ -1118,18 +1118,6 @@ else:
         new_inventory_items = inventory_items.copy()
     else:
         new_inventory_items = None
-
-
-def integer_converter(row):
-    if pd.isna(row):
-        return np.nan
-    if isinstance(row, float):
-        return str(int(row))
-    if isinstance(row, int):
-        return str(row)
-    return (
-        str(row).strip().zfill(13).replace("0" * 13, "")
-    )  # For default, shopify's `variant.barcode` is 13 characters long
 
 
 # Uploading Suppliers Products

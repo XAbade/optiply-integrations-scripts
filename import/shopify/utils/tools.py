@@ -1,5 +1,6 @@
 import os
 import pandas as pd
+import numpy as np
 
 
 def get_snapshot(stream, snapshot_dir):
@@ -53,3 +54,14 @@ def snapshot_records(stream_data, stream, snapshot_dir, pk="id", return_full=Fal
         return_data = stream_data
 
     return return_data
+
+def integer_converter(row):
+    if pd.isna(row):
+        return np.nan
+    if isinstance(row, float):
+        return str(int(row)).strip().zfill(13).replace("0" * 13, "")
+    if isinstance(row, int):
+        return str(row).strip().zfill(13).replace("0" * 13, "")
+    return (
+        str(row).strip().zfill(13).replace("0" * 13, "")
+    )  # For default, shopify's `variant.barcode` is 13 characters long
