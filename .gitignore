@@ -1,17 +1,17 @@
-!input/
-!expected_output/
+!input/*
+!expected_output/*
 
 output/
 
 sync-output/*
-!input/sync-output
+!input/sync-output/*
 
 etl-output/*
-!expected_output/etl-output
+!expected_output/etl-output/*
 
 snapshots/*
-!input/snapshots
-!expected_output/snapshots
+!input/snapshots/*
+!expected_output/snapshots/*
 
 job-details.json
 

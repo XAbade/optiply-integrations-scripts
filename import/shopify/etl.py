@@ -128,6 +128,7 @@ if products is not None:
             "variants.barcode": "eanCode",
         }
     )
+    products["eanCode"] = products["eanCode"].fillna("")
     products["name"] = products["name"].str.replace("Default Title", "")
     products["name"] = products["title"] + " " + products["name"]
     products = products.drop(columns="title")
