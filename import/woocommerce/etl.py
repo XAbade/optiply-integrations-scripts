@@ -7,9 +7,7 @@ import json
 from utils.auth import OptiplyAuthenticator
 from utils.tools import (
     snapshot_records,
-    get_data,
-    get_snaphot,
-    update_and_snapshot,
+    get_snapshot,
     delete_from_snapshot,
 )
 import datetime
@@ -34,7 +32,7 @@ input_data = gs.read_csv_folder(
 
 state_path = "./state.json"
 
-products_snapshot = get_snaphot("products", SNAPSHOT_DIR)
+products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
 
 if os.path.exists(state_path):
     with open(state_path) as f:
@@ -70,7 +68,7 @@ else:
 
 api_creds = config["apiCredentials"]
 
-auth = OptiplyAuthenticator(api_creds, config_path)
+auth = OptiplyAuthenticator(api_creds, config_path, OUTPUT_DIR)
 
 # Get config
 config_path = f"./config.json"
@@ -227,7 +225,7 @@ if products is not None:
 #### Separating New and Updateble products
 
 # Getting products snapshot
-products_snapshot = get_snaphot("products", SNAPSHOT_DIR)
+products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
 
 # if there are snapshotted products will check for updates
 # and sort them into update_products and new_products
@@ -270,10 +268,11 @@ if products_snapshot is not None and products is not None:
         )
 
         # Filter by date
-        update_products = update_products[
-            update_products["date_modified_gmt"]
-            > update_products["date_modified_gmt_old"]
-        ]
+        # TODO: Uncomment this line
+        # update_products = update_products[
+        #     update_products["date_modified_gmt"]
+        #     > update_products["date_modified_gmt_old"]
+        # ]
 
         # drop the old column
         update_products = update_products.drop(columns="date_modified_gmt_old")
@@ -415,7 +414,7 @@ if update_products is not None:
 products_snapshot = snapshot_records(
     update_products, "products", SNAPSHOT_DIR, pk="articleCode"
 )
-products_snapshot = get_snaphot("products", SNAPSHOT_DIR)
+products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
 
 ### Trashing Products
 if state_json is not None and products_snapshot is not None:
@@ -584,7 +583,7 @@ if order_lines is not None and not order_lines.empty:
 
 update_orders = None
 
-snapshoted_orders = get_snaphot("orders", SNAPSHOT_DIR)
+snapshoted_orders = get_snapshot("orders", SNAPSHOT_DIR)
 
 if snapshoted_orders is not None and orders is not None:
 
@@ -842,7 +841,7 @@ if update_orders is not None:
     orders = delete_from_snapshot(update_orders_, "orders", SNAPSHOT_DIR, pk="id")
 
 ### Deleting Deleted Orders
-orders_snapshot = get_snaphot("orders", SNAPSHOT_DIR)
+orders_snapshot = get_snapshot("orders", SNAPSHOT_DIR)
 
 if state_json is not None and orders_snapshot is not None:
 
