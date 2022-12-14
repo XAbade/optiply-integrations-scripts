@@ -810,6 +810,8 @@ if (
     inventory_items = products_snapshot.merge(
         inventory_items[["id", "cost"]], how="right", on="id"
     )  # Here the id refers to
+    # Filter out invetory items without the 'remoteID'
+    inventory_items = inventory_items[~inventory_items['remoteID'].isna()]
     print(f"DEBUG INVENTORY ITEMS COLUMNS {inventory_items.columns}")
 
 if (
@@ -868,7 +870,7 @@ if (
             on="remoteID",
         )
 
-    if inventory_items is not None:
+    if inventory_items is not None and not inventory_items.empty:
         inventory_items = pd.concat([inventory_items, update_products])
     else:
         inventory_items = update_products
@@ -1020,7 +1022,7 @@ if pull_suppliers and inventory_items_snap is not None and inventory_items is no
         disable = (
             disable.drop(columns=["supplier_id", "supplier_product_id"])
             .rename(columns={"supplier_id_old": "supplier_id"})
-            .merge(ii_suppliers, how="left", on=["remoteID", "supplier_id"])
+            .merge(ii_suppliers[['supplier_product_id','supplier_id','remoteID']], how="left", on=["remoteID", "supplier_id"])
         )
         disable["status"] = "disabled"
         # Concatenate New Inventory item (with changed supplier id) in inventory_items (to be created)
@@ -1055,13 +1057,13 @@ if pull_suppliers and inventory_items_snap is not None and inventory_items is no
 
         enable = disable_enable.drop(
             columns=["supplier_id_old", "supplier_product_id"]
-        ).merge(ii_suppliers, how="left", on=["remoteID", "supplier_id"])
+        ).merge(ii_suppliers[['supplier_product_id','supplier_id','remoteID']], how="left", on=["remoteID", "supplier_id"])
         enable["status"] = "enabled"
 
         disable = (
             disable_enable.drop(columns=["supplier_id", "supplier_product_id"])
             .rename(columns={"supplier_id_old": "supplier_id"})
-            .merge(ii_suppliers, how="left", on=["remoteID", "supplier_id"])
+            .merge(ii_suppliers[['supplier_product_id','supplier_id','remoteID']], how="left", on=["remoteID", "supplier_id"])
         )
         disable["status"] = "disabled"
 
@@ -1112,7 +1114,7 @@ if pull_suppliers and inventory_items_snap is not None and inventory_items is no
         ].astype("int64")
 
         update_inventory_items = update_inventory_items.merge(
-            ii_suppliers, how="left", on=["remoteID", "supplier_id"]
+            ii_suppliers[['supplier_product_id','supplier_id','remoteID']], how="left", on=["remoteID", "supplier_id"]
         )
     else:
         update_inventory_items = None
