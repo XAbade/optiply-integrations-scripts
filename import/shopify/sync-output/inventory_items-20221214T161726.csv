@@ -1,0 +1,3 @@
+id,updated_at,sku,created_at,requires_shipping,cost,country_code_of_origin,province_code_of_origin,harmonized_system_code,tracked,country_harmonized_system_codes,admin_graphql_api_id,_sdc_shop_id,_sdc_shop_name,_sdc_shop_myshopify_domain
+33603863969870,2020-05-04T13:25:53.000000Z,terminator-pistool,2020-01-28T15:32:48.000000Z,True,6.56,,,,True,[],gid://shopify/InventoryItem/33603863969870,26250149966,BuilDIY,buildiynl.myshopify.com
+41588860125262,2021-10-06T15:20:01.000000Z,kerstkamer,2021-09-20T11:51:18.000000Z,True,,,,,True,[],gid://shopify/InventoryItem/41588860125262,26250149966,BuilDIY,buildiynl.myshopify.com
