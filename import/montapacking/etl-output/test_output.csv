@@ -1,0 +1,4 @@
+uri,method,payload
+https://api.optiply.com/v1/buyOrders,GET,
+https://api.optiply.com/v1/buyOrders,GET,
+https://api.optiply.com/v1/buyOrderLines,GET,
