@@ -92,7 +92,7 @@ class OptiplyAuthenticator:
         self.get_access()
         return self.config["access_token"]
 
-    @backoff.on_exception(backoff.expo, Exception, max_tries=4, factor=3)
+    @backoff.on_exception(backoff.constant, Exception, max_tries=10,interval = 20)
     def _request(self, method, dummy=False, **kwargs):
         # Log the request
         print(f"{method} URL=[{kwargs.get('url')}] Payload=[{kwargs.get('data')}]")

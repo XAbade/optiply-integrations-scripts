@@ -95,10 +95,9 @@ class OptiplyAuthenticator:
         self.get_access()
         return self.config["access_token"]
 
-    @backoff.on_exception(backoff.expo, Exception, max_tries=4, factor=3)
+    @backoff.on_exception(backoff.constant, Exception, max_tries=10,interval = 20)
     def _request(self, method, dummy=False, **kwargs):
         # Log the request
-        print(f"{method} URL=[{kwargs.get('url')}] Payload=[{kwargs.get('data')}]")
 
         if self.test:
             # Create the mock response
@@ -143,6 +142,7 @@ class OptiplyAuthenticator:
                 }
             )
 
+        print(f"{method} URL=[{kwargs.get('url')}] Payload=[{kwargs.get('data')}] kwargs=[{kwargs}]")
         response = requests.request(method, **kwargs)
         # Log the response status code
         print(f"STATUS CODE {response.status_code}")
@@ -181,6 +181,7 @@ class OptiplyAuthenticator:
         # Write it on the tenant_config.json
         json_f = open(self.config_path, "w")
         json.dump(data, json_f)
+        self.config['access_token'] = access_token
         print("DEBUG -- new access_token written in tenant_config.json")
 
     def check_access(self):

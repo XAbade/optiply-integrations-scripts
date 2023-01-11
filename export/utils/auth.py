@@ -109,7 +109,7 @@ class OptiplyAuthenticator:
         return data
 
     
-    @backoff.on_exception(backoff.expo, Exception, max_tries=7, factor=3)
+    @backoff.on_exception(backoff.constant, Exception, max_tries=10,interval = 20)
     def _request(self, method,dummy=False, **kwargs):
         
         # uptade the headers to use the latest access_token 
