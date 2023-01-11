@@ -98,7 +98,7 @@ class OptiplyAuthenticator:
     @backoff.on_exception(backoff.expo, Exception, max_tries=4, factor=3)
     def _request(self, method, dummy=False, **kwargs):
         # Log the request
-        print(f"{method} URL=[{kwargs.get('url')}] Payload=[{kwargs.get('data')}]")
+        print(f"{method} URL=[{kwargs.get('url')}] Payload=[{kwargs.get('data')}] Params=[{kwargs.get('params')}]")
 
         if self.test:
             # Create the mock response
