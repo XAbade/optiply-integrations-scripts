@@ -663,7 +663,6 @@ if update_orders is not None:
 
             # check if all products exist in this account
             products_list = [i['productId'] for i in lines]
-            products_list = [16544099,16657735,16657735,16657735]
 
             # Getting the products
             check_products = auth.get_data(url = f"https://api.optiply.com/v1/products",params={'filter[id]':products_list})
