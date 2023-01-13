@@ -201,7 +201,7 @@ class OptiplyAuthenticator:
         # Preparing Parameters
         parameters = {}
         if pagination:
-            parameters = parameters.update({
+            parameters.update({
                 "page[limit]" : 100,
                 "page[offset]": 0
             })
