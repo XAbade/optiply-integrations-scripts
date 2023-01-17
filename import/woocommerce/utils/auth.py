@@ -193,6 +193,51 @@ class OptiplyAuthenticator:
         return False
 
 
+
+    def get_data(self,url,pagination = True,params = None):
+
+        # Preparing Parameters
+        parameters = {}
+        if pagination:
+            parameters.update({
+                "page[limit]" : 100,
+                "page[offset]": 0
+            })
+
+        if params:
+            parameters.update(params)
+
+        # Array to save the data
+        data = []
+
+        # Looping on pages
+        paginate = 0
+        while paginate is not None:
+
+            # Getting the repsonse from the endpoint
+            # print(parameters) # ancient loop debugging method
+            response = self._request("GET", url=url,params=parameters)
+            paginate += 1 
+
+            if response.status_code == 200:
+                
+                # parsing the repsonse 
+                resp = response.json()
+                data += resp['data']
+
+                if pagination:
+                    # Stop paginating if the endpoint returns empty array
+                    if len(response.json()['data']) < 1:
+                        paginate = None
+                    else:
+                        parameters.update({"page[offset]": (paginate)*parameters['page[limit]']})
+                else:
+                    paginate = None
+            else:   
+                raise Exception(response.text)
+
+        return data
+
 class FakeResponse(requests.Response):
     def json(self, **kwargs):
         return {"data": {"id": random.randint(0, 1e10)}}

@@ -661,6 +661,16 @@ if update_orders is not None:
                     }
                 )
 
+            # check if all products exist in this account
+            products_list = [i['productId'] for i in lines]
+
+            # Getting the products
+            check_products = auth.get_data(url = f"https://api.optiply.com/v1/products",params={'filter[id]':products_list})
+
+            # if there's one product missing for this SellOrder, don't patch it.
+            if len(check_products) != len(products_list):
+                lines = None
+
             if not lines:
                 # Do not send empty orders
                 continue
