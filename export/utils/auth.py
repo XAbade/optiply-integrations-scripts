@@ -98,7 +98,7 @@ class OptiplyAuthenticator:
                 data += resp['data']
 
                 # Stop paginating if the endpoint returns empty array
-                if len(response.json()['data']) < 1:
+                if len(response.json()['data']) == 0:
                     paginate = None
                 else:
                     parameters.update({"page[offset]": (paginate)*parameters['page[limit]']})
