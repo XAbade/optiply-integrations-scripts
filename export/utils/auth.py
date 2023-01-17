@@ -2,6 +2,7 @@ import requests
 import datetime
 import backoff
 import json
+import time
 
 class OptiplyAuthenticator:
     def __init__(self, credentials, dir_path) -> None:
@@ -50,7 +51,7 @@ class OptiplyAuthenticator:
         elif 400 <= resp.status_code < 500:
             msg = resp.text
             raise Exception(msg)
-
+        print(f"DEBUG: Auth repsonse{resp.text}")
         resp = resp.json()
 
         self.last_refreshed = datetime.datetime.utcnow()
@@ -58,7 +59,9 @@ class OptiplyAuthenticator:
         self.config["access_token"] = resp["access_token"]
         self.config["refresh_token"] = resp["refresh_token"]
 
-        # Updating the tenant-config 
+        # Updating the tenant-config
+        print("DEBUG: UPDATING TENANT CONFIG")
+        time.sleep(3)
         self.update_tenant_config(self.config["access_token"])
 
     def access_token(self):
@@ -121,39 +124,56 @@ class OptiplyAuthenticator:
                     }
                 })
         
+        print(f"{method} URL=[{kwargs.get('url')}] Payload=[{kwargs.get('data')}] kwargs=[{kwargs}]")
         response = requests.request(method, **kwargs)
+        # Log the response status code
+        print(f"STATUS CODE {response.status_code}")
+
         if response.status_code == 401:
-            if "UserDetailsService returned null, which is an interface contract violation" in response.text:
-                raise Exception("CREDENTIALS ARE WRONG -- update client_secret and client_id")
-            else: 
+            if (
+                "UserDetailsService returned null, which is an interface contract violation"
+                in response.text
+            ):
+                raise Exception(
+                    "CREDENTIALS ARE WRONG -- update client_secret and client_id"
+                )
+            else:
                 print("DEBUG -- Getting new access_token")
                 self.get_access()
-        if ( response.status_code > 400 or response.status_code < 200  )  and response.status_code not in [404]:
+        if (
+            response.status_code > 400 or response.status_code < 200
+        ) and response.status_code not in [404]:
             response.raise_for_status()
+
+        # If the status of the response is not a success code, we raise an Exception
+        # TODO: Will this cause an issue because of the backoff?
+        if response.status_code not in [200, 201, 204]:
+            raise Exception(response.text)
+
         return response
 
-    def update_tenant_config(self,access_token):
-
+    def update_tenant_config(self, access_token):
         # Read data from tenant_config.json
-        json_f = open(self.config_path,"r")
-        data = json.load(json_f)    
-        
-        # Update/Create access_token 
+        json_f = open(self.config_path, "r")
+        data = json.load(json_f)
+
+        # Update/Create access_token
         data["apiCredentials"]["access_token"] = access_token
 
         # Write it on the tenant_config.json
-        json_f = open(self.config_path,"w")
-        json.dump(data,json_f)
+        json_f = open(self.config_path, "w")
+        json.dump(data, json_f)
+        self.config['access_token'] = access_token
         print("DEBUG -- new access_token written in tenant_config.json")
 
     def check_access(self):
-        ''' Returns True if the token is valid, false if it's not '''
+        """Returns True if the token is valid, false if it's not"""
         # Dummy endpoit to check access
-        url = 'https://api.optiply.com/v1/products?page[limit]=1&page[offset]=0'
-        response = self._request("GET",url=url)
+        url = "https://api.optiply.com/v1/products?page[limit]=1&page[offset]=0"
+        response = self._request("GET", url=url)
 
         if response.status_code == 200:
             print("DEBUG -- access_token in tenant_config.json is valid!")
-            return True 
+            return True
         print("DEBUG -- access_token in tenant_config.json is NOT VALID!")
         return False
