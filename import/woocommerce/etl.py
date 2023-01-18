@@ -708,25 +708,28 @@ if update_orders is not None:
             print(f"PATCH SUCCESSFUL")
             print(f"STATUS CODE {response.status_code}")
         elif response.status_code in [404]:
-            print(
-                f"PATCH UNSUCCESSFUL \n ORDER DOES NOT EXIST \n APPENDING TO NEW ORDER"
-            )
-            new_orders = pd.concat(
-                [
-                    new_orders,
-                    update_orders_[update_orders_["id"] == row["id"]][
-                        [
-                            "id",
-                            "totalValue",
-                            "placed",
-                            "completed",
-                            "status",
-                            "date_modified_gmt",
-                        ]
-                    ],
-                ]
-            )
-            print(f"STATUS CODE {response.status_code}")
+            print(f"DEBUG RESPONSE: {response.text}")
+            print(f"DEBUG: Skipping PATCH")
+        # elif response.status_code in [404]:
+        #     print(
+        #         f"PATCH UNSUCCESSFUL \n ORDER DOES NOT EXIST \n APPENDING TO NEW ORDER"
+        #     )
+        #     new_orders = pd.concat(
+        #         [
+        #             new_orders,
+        #             update_orders_[update_orders_["id"] == row["id"]][
+        #                 [
+        #                     "id",
+        #                     "totalValue",
+        #                     "placed",
+        #                     "completed",
+        #                     "status",
+        #                     "date_modified_gmt",
+        #                 ]
+        #             ],
+        #         ]
+        #     )
+        #     print(f"STATUS CODE {response.status_code}")
         else:
             print(f"STATUS CODE {response.status_code}")
             print(f"Payload: {payload}")
