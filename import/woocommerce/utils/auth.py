@@ -162,7 +162,7 @@ class OptiplyAuthenticator:
 
         # If the status of the response is not a success code, we raise an Exception
         # TODO: Will this cause an issue because of the backoff?
-        if response.status_code not in [200, 201, 204]:
+        if response.status_code not in [200, 201, 204,404]:
             raise Exception(response.text)
 
         return response
