@@ -99,7 +99,7 @@ class OptiplyAuthenticator:
     def _request(self, method, dummy=False, **kwargs):
         # Log the request
 
-        if self.test:
+        if self.test and method != "GET":
             # Create the mock response
             response = FakeResponse()
             response.status_code = 200
