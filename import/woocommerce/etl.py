@@ -210,6 +210,7 @@ if products is not None:
 
     # Filling nan tock level with 0
     products["stockLevel"] = products["stockLevel"].fillna(0)
+    products["price"] = products["price"].fillna(0.0)
 
     # Changing the datetime from string to pd.datetime type
     products["date_modified_gmt"] = pd.to_datetime(
