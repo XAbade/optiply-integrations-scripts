@@ -1,0 +1,1438 @@
+import json
+import os
+
+import gluestick as gs
+import numpy as np
+import pandas as pd
+
+from utils.auth import OptiplyAuthenticator
+from utils.tools import get_snapshot, snapshot_records
+
+# standard directory for hotglue
+ROOT_DIR = os.environ.get("ROOT_DIR", ".")
+INPUT_DIR = f"{ROOT_DIR}/sync-output"
+OUTPUT_DIR = f"{ROOT_DIR}/etl-output"
+SNAPSHOT_DIR = f"{ROOT_DIR}/snapshots"
+
+# Read input data
+input_data = gs.read_csv_folder(INPUT_DIR)
+
+# Read Webhook Output to handle deletions
+
+state_path = "./state.json"
+
+products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
+
+if os.path.exists(state_path):
+    with open(state_path) as f:
+        state_json = json.load(f)  # default as False (only get the)
+
+    # Checking empty state and Webhooks
+    # State empty -> None
+    if state_json == {}:
+        state_json = None
+
+    # State with more than one key -> None (This means that the webhook is handling a creation/update/restore)
+    # We need to handle this and set the state to None if there's data in sync-output
+    if state_json is not None:
+
+        # len(state_json.keys()) > 2 catches any creation/update but we need to filter the restore
+        # of a trashed product that gives the same state as a creation but in with no data for update
+        # in sync-output
+
+        if state_json is not None and len(state_json.keys()) > 2:
+            state_json = {"id": state_json.get("id"), "restore": True}
+
+else:
+    state_json = None
+
+# Get tenant config
+config_path = f"{SNAPSHOT_DIR}/tenant-config.json"
+
+if os.path.exists(config_path):
+    with open(config_path) as f:
+        config = json.load(f)
+else:
+    raise Exception("No 'tenant-config.json' provided.")
+
+api_creds = config["apiCredentials"]
+
+auth = OptiplyAuthenticator(api_creds, config_path, OUTPUT_DIR)
+
+# Get config
+config_path = f"./config.json"
+
+# commenting this out, pending to confirm if Optiply wants this
+
+# if os.path.exists(config_path):
+#     with open(config_path) as f:
+#         configjs = json.load(f)
+#     pullAllOrders = configjs.get(
+#         "pullAllOrders", False
+#     )  # Only completed orders? No as default
+#     pull_suppliers = configjs.get(
+#         "pull_suppliers", False
+#     )  # Pull suppliers and supplier_products? No as default
+#     half_stock = configjs.get(
+#         "half_stock", False
+#     )  # Divide the stock by 2? No as default
+# else:
+#     pullAllOrders = False
+#     pull_suppliers = True
+#     half_stock = True
+
+# Importing products information
+
+
+###
+products = input_data.get("products")
+
+if products is not None:
+    # Keeping only relevant columns
+    products = products[
+        [
+            "modified",
+            "name",
+            "id",
+            "suppliers",
+            "sku",
+            "price_store",
+            "amount_available",
+            "ean",
+        ]
+    ]
+
+    products = products.rename(
+        columns={
+            "name": "name",
+            "id": "articleCode",
+            "amount_available": "stockLevel",
+            "ean": "eanCode",
+            "modified": "updated_at",
+            "sku": "skuCode",
+        }
+    )
+
+    if products["price_store"].any():
+        products["price"] = float(products["price_store"])
+    else:
+        products["price"] = 0
+
+    products["skuCode"] = products["skuCode"].fillna("")
+    products["eanCode"] = products["eanCode"].fillna("")
+
+    products["unlimitedStock"] = True
+
+products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
+if products_snapshot is not None:
+    products_snapshot["articleCode"] = products_snapshot["articleCode"].astype(str)
+
+if products_snapshot is not None and products is not None:
+
+    # mask to filter in/out the products present on the snapshot
+    products["articleCode"] = products["articleCode"].astype(str)
+    mask = products["articleCode"].isin(list(products_snapshot["articleCode"]))
+
+    # Applying the Mask
+    new_products = products[~mask]
+    update_products = products[mask]
+
+    del mask
+
+    # If there are updatable products check the date modified
+    # and filter it by it
+    if not update_products.empty:
+        products_snapshot["updated_at_old"] = pd.to_datetime(
+            products_snapshot["updated_at"], utc=True
+        )
+        update_products["updated_at"] = pd.to_datetime(
+            update_products["updated_at"], utc=True
+        )
+
+        update_products = update_products.merge(
+            products_snapshot[["articleCode", "updated_at_old", "optiply_id"]],
+            how="left",
+            on="articleCode",
+        )
+    else:
+        # If no updateble products are given, then this should be none
+        update_products = None
+else:
+    new_products = products
+    update_products = None
+
+
+## If the state id is in the new_products table, then discart it!
+
+if (
+    state_json is not None
+    and new_products is not None
+    and new_products["articleCode"].isin([state_json.get("articleCode")]).sum() > 0
+):
+    state_json = None
+
+if new_products is not None:
+    # Preparing the URL
+
+    new_products_ = new_products.copy()
+    new_products_ = new_products_.reset_index()
+    url = f"https://api.optiply.com/v1/products?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+
+    new_products_["optiply_id"] = None
+    # Iterating produtcs
+    try:
+        for i, row in new_products_.iterrows():
+
+            # preparing payload for products
+            payload = json.dumps(
+                {
+                    "data": {
+                        "type": "products",
+                        "attributes": {
+                            "price": row["price"],
+                            "name": row["name"],
+                            "skuCode": row["skuCode"],
+                            "stockLevel": int(row["stockLevel"]),
+                            "articleCode": row["articleCode"],
+                            "eanCode": row["eanCode"],
+                            "unlimitedStock": row["unlimitedStock"],
+                        },
+                    }
+                }
+            )
+
+            # Request to create the product
+            response = auth._request("POST", url=url, data=payload)
+
+            # Keeping the data for the new products
+            new_products_.loc[i, "optiply_id"] = str(response.json()["data"]["id"])
+    except:
+        raise Exception(
+            f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
+        )
+    finally:
+        # Filter out products without 'optiply_id' (Non posted records)
+        new_products_ = new_products_[~new_products_["optiply_id"].isna()]
+        snapshot_records(new_products_, "products", SNAPSHOT_DIR, pk="articleCode")
+        del new_products_
+        products = get_snapshot("products", SNAPSHOT_DIR)
+
+if update_products is not None:
+
+    update_products = update_products[~update_products["optiply_id"].isna()]
+
+    # Iterating produtcs
+    for i, row in update_products.iterrows():
+
+        # Preparing the URL
+        url = f"https://api.optiply.com/v1/products/{row['optiply_id']}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+
+        # preparing payload
+        payload = json.dumps(
+            {
+                "data": {
+                    "type": "products",
+                    "attributes": {
+                        "price": row["price"],
+                        "name": row["name"],
+                        "skuCode": row["skuCode"],
+                        "stockLevel": int(row["stockLevel"]),
+                        "articleCode": row["articleCode"],
+                        "eanCode": row["eanCode"],
+                        "unlimitedStock": row["unlimitedStock"],
+                    },
+                }
+            }
+        )
+
+        # Send the updated product
+        response = auth._request("PATCH", url=url, data=payload)
+
+    # Appending product information on optiply_products table
+    snapshot_records(update_products, "products", SNAPSHOT_DIR, pk="articleCode")
+
+    products = get_snapshot("products", SNAPSHOT_DIR)
+
+products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
+
+###
+orders = input_data.get("orders")
+if orders is not None:
+
+    orders = orders[["created", "modified", "id"]]
+
+    orders = orders.rename(columns={"modified": "updatedAt", "created": "createdAt"})
+
+orders["totalValue"] = 0
+
+orders_snapshot = get_snapshot("orders", SNAPSHOT_DIR)
+if orders_snapshot is not None:
+    orders_snapshot["id"] = orders_snapshot["id"].astype(str)
+
+if orders_snapshot is not None and orders is not None:
+
+    # mask to filter in/out the orders present on the snapshot
+    orders["id"] = orders["id"].astype(str)
+    mask = orders["id"].isin(list(orders_snapshot["id"]))
+
+    # Applying the Mask
+    new_orders = orders[~mask]
+    update_orders = orders[mask]
+
+    del mask
+
+    # If there are updatable orders check the date modified
+    # and filter it by it
+    if not update_orders.empty:
+        orders_snapshot["updated_at_old"] = pd.to_datetime(
+            orders_snapshot["updatedAt"], utc=True
+        )
+        update_orders["updated_at"] = pd.to_datetime(
+            update_orders["updatedAt"], utc=True
+        )
+
+        update_orders = update_orders.merge(
+            orders_snapshot[["updated_at_old", "optiply_id", "id"]],
+            how="left",
+            on="id",
+        )
+    else:
+        # If no updateble orders are given, then this should be none
+        update_orders = None
+else:
+    new_orders = orders
+    update_orders = None
+
+
+## If the state id is in the new_orders table, then discart it!
+
+if (
+    state_json is not None
+    and new_orders is not None
+    and new_orders["id"].isin([state_json.get("id")]).sum() > 0
+):
+    state_json = None
+
+if new_orders is not None:
+    # Preparing the URL
+
+    new_orders_ = new_orders.copy()
+    new_orders_ = new_orders_.reset_index()
+    url = f"https://api.optiply.com/v1/sellOrders?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+
+    new_orders_["optiply_id"] = None
+    # Iterating new_orders
+    try:
+        for i, row in new_orders_.iterrows():
+
+            # preparing payload for orders
+            payload = json.dumps(
+                {
+                    "data": {
+                        "type": "sellOrders",
+                        "attributes": {
+                            "placed": row["createdAt"].split("+")[0] + "Z",
+                            "totalValue": row["totalValue"],
+                        },
+                    }
+                }
+            )
+
+            # Request to create the order
+            response = auth._request("POST", url=url, data=payload)
+
+            # Keeping the data for the new orders
+            new_orders_.loc[i, "optiply_id"] = str(response.json()["data"]["id"])
+    except:
+        raise Exception(
+            f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
+        )
+    finally:
+        # Filter out orders without 'optiply_id' (Non posted records)
+        new_orders_ = new_orders_[~new_orders_["optiply_id"].isna()]
+        snapshot_records(new_orders_, "orders", SNAPSHOT_DIR, pk="id")
+        del new_orders_
+        orders = get_snapshot("orders", SNAPSHOT_DIR)
+
+if update_orders is not None:
+
+    update_orders = update_orders[~update_orders["optiply_id"].isna()]
+
+    # Iterating orders
+    for i, row in update_orders.iterrows():
+
+        # Preparing the URL
+        url = f"https://api.optiply.com/v1/sellOrders/{row['optiply_id']}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+
+        # preparing payload
+        payload = json.dumps(
+            {
+                "data": {
+                    "type": "sellOrders",
+                    "attributes": {
+                        "placed": row["createdAt"].split("+")[0] + "Z",
+                        "totalValue": row["totalValue"],
+                    },
+                }
+            }
+        )
+
+        # Send the updated order
+        response = auth._request("PATCH", url=url, data=payload)
+
+    # Appending product information on optiply_orders table
+    snapshot_records(update_orders, "orders", SNAPSHOT_DIR, pk="id")
+
+    orders = get_snapshot("orders", SNAPSHOT_DIR)
+
+orders_snapshot = get_snapshot("orders", SNAPSHOT_DIR)
+
+
+### suppliers
+
+suppliers = input_data.get("suppliers")
+
+if suppliers is not None:
+    # Keeping only relevant columns
+    suppliers = suppliers[["name", "id"]]
+
+suppliers_snapshot = get_snapshot("suppliers", SNAPSHOT_DIR)
+if suppliers_snapshot is not None:
+    suppliers_snapshot["id"] = suppliers_snapshot["id"].astype(str)
+
+if suppliers_snapshot is not None and suppliers is not None:
+
+    # mask to filter in/out the suppliers present on the snapshot
+    suppliers["id"] = suppliers["id"].astype(str)
+    mask = suppliers["id"].isin(list(suppliers_snapshot["id"]))
+
+    # Applying the Mask
+    new_suppliers = suppliers[~mask]
+    update_suppliers = suppliers[mask]
+
+    del mask
+
+    # If there are updatable suppliers
+    if not update_suppliers.empty:
+
+        update_suppliers = update_suppliers.merge(
+            suppliers_snapshot[["id", "optiply_id"]],
+            how="left",
+            on="id",
+        )
+    else:
+        # If no updateble suppliers are given, then this should be none
+        update_suppliers = None
+else:
+    new_suppliers = suppliers
+    update_suppliers = None
+
+
+## If the state id is in the new_suppliers table, then discart it!
+
+if (
+    state_json is not None
+    and new_suppliers is not None
+    and new_suppliers["id"].isin([state_json.get("id")]).sum() > 0
+):
+    state_json = None
+
+if new_suppliers is not None:
+    # Preparing the URL
+
+    new_suppliers_ = new_suppliers.copy()
+    new_suppliers_ = new_suppliers_.reset_index()
+    url = f"https://api.optiply.com/v1/suppliers?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+
+    new_suppliers_["optiply_id"] = None
+    # Iterating new_suppliers
+    try:
+        for i, row in new_suppliers_.iterrows():
+
+            # preparing payload for suppliers
+            payload = json.dumps(
+                {
+                    "data": {
+                        "type": "suppliers",
+                        "attributes": {
+                            "name": row["name"],
+                        },
+                    }
+                }
+            )
+
+            # Request to create the product
+            response = auth._request("POST", url=url, data=payload)
+
+            # Keeping the data for the new suppliers
+            new_suppliers_.loc[i, "optiply_id"] = str(response.json()["data"]["id"])
+    except:
+        raise Exception(
+            f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
+        )
+    finally:
+        # Filter out suppliers without 'optiply_id' (Non posted records)
+        new_suppliers_ = new_suppliers_[~new_suppliers_["optiply_id"].isna()]
+        snapshot_records(new_suppliers_, "suppliers", SNAPSHOT_DIR, pk="id")
+        del new_suppliers_
+        suppliers = get_snapshot("suppliers", SNAPSHOT_DIR)
+
+if update_suppliers is not None:
+
+    update_suppliers = update_suppliers[~update_suppliers["optiply_id"].isna()]
+
+    # Iterating suppliers
+    for i, row in update_suppliers.iterrows():
+
+        # Preparing the URL
+        url = f"https://api.optiply.com/v1/suppliers/{row['optiply_id']}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+
+        # preparing payload
+        payload = json.dumps(
+            {
+                "data": {
+                    "type": "suppliers",
+                    "attributes": {
+                        "name": row["name"],
+                    },
+                }
+            }
+        )
+
+        # Send the updated supplier
+        response = auth._request("PATCH", url=url, data=payload)
+
+    # Appending product information on optiply_supplier table
+    snapshot_records(update_suppliers, "suppliers", SNAPSHOT_DIR, pk="id")
+
+    suppliers = get_snapshot("suppliers", SNAPSHOT_DIR)
+
+suppliers_snapshot = get_snapshot("suppliers", SNAPSHOT_DIR)
+
+#### supplier_products
+
+supplier_products = input_data.get("supplier_products")
+
+if supplier_products is not None:
+    # Keeping only relevant columns
+    supplier_products = supplier_products[
+        [
+            "name",
+            "id",
+            "sku",
+            "price_store",
+            "ean",
+            "product_master_cartons",
+            "suppliers",
+            "amount_total",
+        ]
+    ]
+
+    # Exploding nested rows
+    supplier_products = gs.explode_json_to_rows(
+        supplier_products, "product_master_cartons"
+    )
+    supplier_products = gs.explode_json_to_rows(supplier_products, "suppliers")
+
+    supplier_products = supplier_products[
+        [
+            "name",
+            "id",
+            "sku",
+            "price_store",
+            "ean",
+            "product_master_cartons.amount",
+            "suppliers.name",
+            "amount_total",
+        ]
+    ]
+
+    supplier_products = supplier_products.rename(
+        columns={
+            "id": "articleCode",
+            "sku": "skuCode",
+            "ean": "eanCode",
+            "price_store": "price",
+            "amount_total": "stockLevel",
+        }
+    )
+
+    supplier_products["skuCode"] = supplier_products["skuCode"].fillna("")
+    supplier_products["eanCode"] = supplier_products["eanCode"].fillna("")
+    supplier_products["supplierName"] = supplier_products["suppliers.name"].fillna("")
+    supplier_products["price"] = supplier_products["price"].fillna(0)
+    supplier_products["lotSize"] = supplier_products[
+        "product_master_cartons.amount"
+    ].fillna(0)
+
+supplier_products_snapshot = get_snapshot("supplier_products", SNAPSHOT_DIR)
+if supplier_products_snapshot is not None:
+    supplier_products_snapshot["articleCode"] = supplier_products_snapshot[
+        "articleCode"
+    ].astype(str)
+
+if supplier_products_snapshot is not None and supplier_products is not None:
+
+    # mask to filter in/out the supplier_products present on the snapshot
+    supplier_products["articleCode"] = supplier_products["articleCode"].astype(str)
+    mask = supplier_products["articleCode"].isin(
+        list(supplier_products_snapshot["articleCode"])
+    )
+
+    # Applying the Mask
+    new_supplier_products = supplier_products[~mask]
+    update_supplier_products = supplier_products[mask]
+
+    del mask
+
+    # If there are updatable supplier_products check the date modified
+    # and filter it by it
+    if not update_supplier_products.empty:
+        update_supplier_products = update_supplier_products.merge(
+            supplier_products_snapshot[["articleCode", "optiply_id"]],
+            how="left",
+            on="articleCode",
+        )
+    else:
+        # If no updateble supplier_products are given, then this should be none
+        update_supplier_products = None
+else:
+    new_supplier_products = supplier_products
+    update_supplier_products = None
+
+
+## If the state id is in the new_supplier_products table, then discart it!
+
+if (
+    state_json is not None
+    and new_supplier_products is not None
+    and new_supplier_products["articleCode"].isin([state_json.get("articleCode")]).sum()
+    > 0
+):
+    state_json = None
+
+if new_supplier_products is not None:
+    # Preparing the URL
+
+    new_supplier_products_ = new_supplier_products.copy()
+    new_supplier_products_ = new_supplier_products_.reset_index()
+    url = f"https://api.optiply.com/v1/supplierProducts?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+
+    new_supplier_products_["optiply_id"] = None
+    # Iterating supplier_products
+    try:
+        for i, row in new_supplier_products_.iterrows():
+
+            # Check if the row has supplier
+            if not row["supplierName"]:
+                print(f"DEBUG - Product without supplier")
+                continue
+
+            else:
+                # 1 - Check if the product exists
+                product_data = auth._request(
+                    "GET",
+                    url="https://api.optiply.com/v1/products",
+                    params={"filter[articleCode]": row["articleCode"]},
+                )
+
+                product_data_json = product_data.json()
+
+                if not product_data:
+                    try:
+                        # preparing payload for products
+                        payload = json.dumps(
+                            {
+                                "data": {
+                                    "type": "products",
+                                    "attributes": {
+                                        "price": row["price"],
+                                        "name": row["name"],
+                                        "skuCode": row["skuCode"],
+                                        "stockLevel": int(row["stockLevel"]),
+                                        "articleCode": row["articleCode"],
+                                        "eanCode": row["eanCode"],
+                                        "unlimitedStock": True,
+                                    },
+                                }
+                            }
+                        )
+
+                        # Request to create the product
+                        response = auth._request("POST", url=url, data=payload)
+                        product_data_json = response.json()
+                    except:
+                        raise Exception(
+                            f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
+                        )
+                    finally:
+                        # Filter out products without 'optiply_id' (Non posted records)
+                        snapshot_records(
+                            new_products, "products", SNAPSHOT_DIR, pk="articleCode"
+                        )
+                        products = get_snapshot("products", SNAPSHOT_DIR)
+                        products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
+
+                # 2 - Check if supplier exists
+                supplier_data = auth._request(
+                    "GET",
+                    url="https://api.optiply.com/v1/suppliers",
+                    params={"filter[name]": row["supplierName"]},
+                )
+
+                supplier_data_json = supplier_data.json()
+                # If no supplier found for row['name'] -> skip row
+
+                if not len(supplier_data_json["data"]):
+                    try:
+                        # Preparing the URL
+                        url = f"https://api.optiply.com/v1/suppliers?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+
+                        # preparing payload
+                        payload = json.dumps(
+                            {
+                                "data": {
+                                    "type": "suppliers",
+                                    "attributes": {
+                                        "name": row["supplierName"],
+                                    },
+                                }
+                            }
+                        )
+                        # Send the new supplier
+                        response = auth._request("POST", url=url, data=payload)
+                        supplier_data_json = response.json()
+
+                    except:
+                        raise Exception(
+                            f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
+                        )
+
+                    finally:
+                        # Appending supplier information on optiply_supplier table
+                        snapshot_records(
+                            new_supplier_products, "suppliers", SNAPSHOT_DIR, pk="id"
+                        )
+                        suppliers = get_snapshot("suppliers", SNAPSHOT_DIR)
+                        suppliers_snapshot = get_snapshot("suppliers", SNAPSHOT_DIR)
+
+                productId = int(product_data_json["data"][0]["id"])
+                supplierId = int(supplier_data_json["data"][0]["id"])
+
+                # check if the combination of productId and supplierId exists
+                supplier_product_existence = auth._request(
+                    "GET",
+                    url="https://api.optiply.com/v1/supplierProducts",
+                    params={
+                        "filter[productId]": productId,
+                        "filter[supplierId]": supplierId,
+                    },
+                )
+
+                optiply_supplier_product = supplier_product_existence.json()
+
+                if not len(optiply_supplier_product["data"]):
+                    # preparing payload for supplier_products
+                    payload = json.dumps(
+                        {
+                            "data": {
+                                "type": "supplierProducts",
+                                "attributes": {
+                                    "price": row["price"],
+                                    "name": row["name"],
+                                    "skuCode": row["skuCode"],
+                                    "lotSize": row["lotSize"],
+                                    "articleCode": row["articleCode"],
+                                    "eanCode": row["eanCode"],
+                                    "productId": productId,
+                                    "supplierId": supplierId,
+                                },
+                            }
+                        }
+                    )
+                    # Request to create the supplier_product
+                    response = auth._request("POST", url=url, data=payload)
+
+                    # Keeping the data for the new supplier_products
+                    new_supplier_products_.loc[i, "optiply_id"] = str(
+                        response.json()["data"]["id"]
+                    )
+                else:
+                    # Keeping the data for the new products
+                    new_supplier_products_.loc[i, "optiply_id"] = str(
+                        optiply_supplier_product["data"][0]["id"]
+                    )
+    except:
+        raise Exception(
+            f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
+        )
+    finally:
+        # Filter out supplier_products without 'optiply_id' (Non posted records)
+        new_supplier_products_ = new_supplier_products_[
+            ~new_supplier_products_["optiply_id"].isna()
+        ]
+        snapshot_records(
+            new_supplier_products_, "supplier_products", SNAPSHOT_DIR, pk="articleCode"
+        )
+        del new_supplier_products_
+        supplier_products = get_snapshot("supplier_products", SNAPSHOT_DIR)
+
+if update_supplier_products is not None:
+
+    update_supplier_products = update_supplier_products[
+        ~update_supplier_products["optiply_id"].isna()
+    ]
+
+    # Iterating produtcs
+    for i, row in update_supplier_products.iterrows():
+
+        # 1 - Check the supplierId and productId product exists
+        product_data = auth._request(
+            "GET",
+            url="https://api.optiply.com/v1/supplierProducts",
+            params={"filter[name]": row["name"]},
+        )
+
+        product_data_json = product_data.json()
+        productId = product_data_json["data"][0]["id"]
+
+        if productId and not row["supplierName"]:
+
+            # Preparing the URL
+            url = f"https://api.optiply.com/v1/supplierProducts/{productId}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+
+            # preparing payload
+            payload = json.dumps(
+                {
+                    "data": {
+                        "type": "supplierProducts",
+                        "attributes": {
+                            "status": "disabled",
+                        },
+                    }
+                }
+            )
+
+            # Send the updated product
+            response = auth._request("PATCH", url=url, data=payload)
+
+        elif productId and row["supplierName"]:
+            # Preparing the URL
+            url = f"https://api.optiply.com/v1/supplierProducts/{productId}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+
+            # preparing payload
+            payload = json.dumps(
+                {
+                    "data": {
+                        "type": "supplierProducts",
+                        "attributes": {
+                            "price": row["price"],
+                            "name": row["name"],
+                            "skuCode": row["skuCode"],
+                            "lotSize": int(row["lotSize"]),
+                            "articleCode": row["articleCode"],
+                            "eanCode": row["eanCode"],
+                        },
+                    }
+                }
+            )
+            # Send the updated product
+            response = auth._request("PATCH", url=url, data=payload)
+
+    # Appending product information on optiply_supplier_products table
+    snapshot_records(
+        update_supplier_products, "supplier_products", SNAPSHOT_DIR, pk="articleCode"
+    )
+
+    supplier_products = get_snapshot("supplier_products", SNAPSHOT_DIR)
+
+supplier_products_snapshot = get_snapshot("supplier_products", SNAPSHOT_DIR)
+
+#### buy_orders
+
+buy_orders = input_data.get("buy_orders")
+
+if buy_orders is not None:
+    # Keeping only relevant columns
+    buy_orders = buy_orders[["id", "created", "supplier_name"]]
+
+    buy_orders = buy_orders.rename(
+        columns={
+            "created": "placed",
+            "supplier_name": "supplierName",
+            "id": "buyOrderId",
+        }
+    )
+
+    buy_orders["totalValue"] = 0
+    buy_orders["accountId"] = api_creds["account_id"]
+    buy_orders["supplierName"] = buy_orders["supplierName"].fillna("")
+
+buy_orders_snapshot = get_snapshot("buy_orders", SNAPSHOT_DIR)
+if buy_orders_snapshot is not None:
+    buy_orders_snapshot["buyOrderId"] = buy_orders_snapshot["buyOrderId"].astype(str)
+
+if buy_orders_snapshot is not None and buy_orders is not None:
+
+    # mask to filter in/out the buy_orders present on the snapshot
+    buy_orders["buyOrderId"] = buy_orders["buyOrderId"].astype(str)
+    mask = buy_orders["buyOrderId"].isin(list(buy_orders_snapshot["buyOrderId"]))
+
+    # Applying the Mask
+    new_buy_orders = buy_orders[~mask]
+    update_buy_orders = buy_orders[mask]
+
+    del mask
+
+    # If there are updatable buy_orders check the date modified
+    # and filter it by it
+    if not update_buy_orders.empty:
+        update_buy_orders = update_buy_orders.merge(
+            buy_orders_snapshot[["buyOrderId", "optiply_id"]],
+            how="left",
+            on="buyOrderId",
+        )
+    else:
+        # If no updateble buy_orders are given, then this should be none
+        update_buy_orders = None
+else:
+    new_buy_orders = buy_orders
+    update_buy_orders = None
+
+
+## If the state id is in the new_buy_orders table, then discart it!
+
+if (
+    state_json is not None
+    and new_buy_orders is not None
+    and new_buy_orders["buyOrderId"].isin([state_json.get("buyOrderId")]).sum() > 0
+):
+    state_json = None
+
+if new_buy_orders is not None:
+    # Preparing the URL
+
+    new_buy_orders_ = new_buy_orders.copy()
+    new_buy_orders_ = new_buy_orders_.reset_index()
+    url = f"https://api.optiply.com/v1/buyOrders?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+
+    new_buy_orders_["optiply_id"] = None
+
+    # Iterating buy_orders
+    try:
+        for i, row in new_buy_orders_.iterrows():
+            if not row["supplierName"]:
+                print(f"DEBUG - buyOrder without supplier")
+                continue
+            else:
+                # get the supplier id
+                supplier_data = auth._request(
+                    "GET",
+                    url="https://api.optiply.com/v1/suppliers",
+                    params={"filter[name]": row["supplierName"]},
+                )
+
+                supplier_data_json = supplier_data.json()
+                # If no supplier found for row['name'] upload supplier
+
+                if not len(supplier_data_json["data"]):
+                    try:
+                        # Preparing the URL
+                        url = f"https://api.optiply.com/v1/suppliers?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+
+                        # preparing payload
+                        payload = json.dumps(
+                            {
+                                "data": {
+                                    "type": "suppliers",
+                                    "attributes": {
+                                        "name": row["supplierName"],
+                                    },
+                                }
+                            }
+                        )
+                        # Send the new supplier
+                        response = auth._request("POST", url=url, data=payload)
+                        supplier_data_json = response.json()
+
+                    except:
+                        raise Exception(
+                            f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
+                        )
+
+                    finally:
+                        # Appending supplier information on optiply_supplier table
+                        snapshot_records(
+                            new_suppliers, "suppliers", SNAPSHOT_DIR, pk="id"
+                        )
+                        suppliers = get_snapshot("suppliers", SNAPSHOT_DIR)
+                        suppliers_snapshot = get_snapshot("suppliers", SNAPSHOT_DIR)
+
+                # preparing payload for buy_orders
+                payload = json.dumps(
+                    {
+                        "data": {
+                            "type": "buyOrders",
+                            "attributes": {
+                                "placed": row["placed"],
+                                "totalValue": row["totalValue"],
+                                "supplierId": supplier_data_json["data"][0]["id"],
+                            },
+                        }
+                    }
+                )
+                # Request to create the buy_order
+                response = auth._request("POST", url=url, data=payload)
+                # Keeping the data for the new buy_order
+                new_buy_orders_.loc[i, "optiply_id"] = str(
+                    response.json()["data"]["id"]
+                )
+    except:
+        raise Exception(
+            f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
+        )
+    finally:
+        # Filter out buy_orders without 'optiply_id' (Non posted records)
+        new_buy_orders_ = new_buy_orders_[~new_buy_orders_["optiply_id"].isna()]
+        snapshot_records(new_buy_orders_, "buy_orders", SNAPSHOT_DIR, pk="buyOrderId")
+        del new_buy_orders_
+        buy_orders = get_snapshot("buy_orders", SNAPSHOT_DIR)
+
+if update_buy_orders is not None:
+
+    update_buy_orders = update_buy_orders[~update_buy_orders["optiply_id"].isna()]
+
+    # Iterating buy_orders
+    for i, row in update_buy_orders.iterrows():
+
+        # Preparing the URL
+        url = f"https://api.optiply.com/v1/buyOrders/{row['optiply_id']}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+
+        # preparing payload
+        payload = json.dumps(
+            {
+                "data": {
+                    "type": "buyOrders",
+                    "attributes": {
+                        "placed": row["placed"],
+                        "totalValue": row["totalValue"],
+                    },
+                }
+            }
+        )
+
+        # Send the updated buy_order
+        response = auth._request("PATCH", url=url, data=payload)
+
+    # Appending product information on optiply_buy_orders table
+    snapshot_records(update_buy_orders, "buy_orders", SNAPSHOT_DIR, pk="buyOrderId")
+
+    buy_orders = get_snapshot("buy_orders", SNAPSHOT_DIR)
+
+buy_orders_snapshot = get_snapshot("buy_orders", SNAPSHOT_DIR)
+
+### order_lines (buy order by Id) - 
+
+orders_lines = input_data.get("buy_orders_by_id")
+buy_orders_ids = get_snapshot("buy_orders", SNAPSHOT_DIR)
+
+if orders_lines is not None:
+    # Keeping only relevant columns
+    orders_lines = orders_lines[["id", "products"]]
+    buy_orders_ids = buy_orders_ids[["optiply_id", "buyOrderId"]]
+
+    # Exploding nested rows
+    orders_lines = gs.explode_json_to_rows(orders_lines, "products")
+
+    orders_lines = orders_lines[
+        [
+            "id",
+            "products.product.id",
+            "products.product.price_store",
+            "products.product.amount_total",
+            "products.product.name",
+            "products.product.sku",
+            "products.product.ean",
+            "products.amount_expected",
+        ]
+    ]
+
+    orders_lines = orders_lines.rename(
+        columns={
+            "products.amount_expected": "quantity",
+            "products.product.id": "articleCode",
+            "products.product.price_store": "price",
+            "products.product.amount_total": "stockLevel",
+            "products.product.name": "name",
+            "products.product.sku": "skuCode",
+            "products.product.ean": "eanCode",
+        }
+    )
+
+orders_lines_snapshot = get_snapshot("orders_lines", SNAPSHOT_DIR)
+if orders_lines_snapshot is not None:
+    orders_lines_snapshot["id"] = orders_lines_snapshot["id"].astype(str)
+
+if orders_lines_snapshot is not None and orders_lines is not None:
+
+    # mask to filter in/out the orders_lines present on the snapshot
+    orders_lines["id"] = orders_lines["id"].astype(str)
+    mask = orders_lines["id"].isin(list(orders_lines_snapshot["id"]))
+
+    # Applying the Mask
+    new_orders_lines = orders_lines[~mask]
+    update_orders_lines = orders_lines[mask]
+
+    del mask
+
+    if not update_orders_lines.empty:
+        update_orders_lines = update_orders_lines.merge(
+            orders_lines_snapshot[["id", "optiply_id"]],
+            how="left",
+            on="id",
+        )
+    else:
+        # If no updateble orders_lines are given, then this should be none
+        update_orders_lines = None
+else:
+    new_orders_lines = orders_lines
+    update_orders_lines = None
+
+
+## If the state id is in the new_orders_lines table, then discart it!
+
+if (
+    state_json is not None
+    and new_orders_lines is not None
+    and new_orders_lines["id"].isin([state_json.get("id")]).sum() > 0
+):
+    state_json = None
+
+if new_orders_lines is not None and buy_orders_ids is not None:
+    # Preparing the URL
+    new_orders_lines_ = new_orders_lines.copy()
+    new_orders_lines_ = new_orders_lines_.reset_index()
+    url = f"https://api.optiply.com/v1/buyOrderLines?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+
+    new_orders_lines_["optiply_id"] = None
+
+    # Iterating orders_lines
+    try:
+        for i, row in new_orders_lines_.iterrows():
+            buyOrderId_line = buy_orders_ids[row["id"] == buy_orders_ids["buyOrderId"]]
+            if not len(buyOrderId_line):
+                continue
+            else:
+                buyOrderLine_json = json.loads(buyOrderId_line.to_json())
+                if isinstance(buyOrderLine_json["optiply_id"], dict):
+                    buyOrderId = buyOrderLine_json["optiply_id"][
+                        list(buyOrderLine_json["optiply_id"].keys())[0]
+                    ]
+                elif isinstance(buyOrderLine_json["optiply_id"], list):
+                    buyOrderId = buyOrderLine_json["optiply_id"][0]
+
+                # Get the product id
+                product_data = auth._request(
+                    "GET",
+                    url="https://api.optiply.com/v1/products",
+                    params={"filter[articleCode]": row["articleCode"]},
+                )
+
+                product_data_json = product_data.json()
+
+                if not product_data:
+                    try:
+                        # preparing payload for products
+                        payload = json.dumps(
+                            {
+                                "data": {
+                                    "type": "products",
+                                    "attributes": {
+                                        "price": row["price"],
+                                        "name": row["name"],
+                                        "skuCode": row["skuCode"],
+                                        "stockLevel": int(row["stockLevel"]),
+                                        "articleCode": row["articleCode"],
+                                        "eanCode": row["eanCode"],
+                                        "unlimitedStock": True,
+                                    },
+                                }
+                            }
+                        )
+
+                        # Request to create the product
+                        response = auth._request("POST", url=url, data=payload)
+                        product_data_json = response.json()
+                    except:
+                        raise Exception(
+                            f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
+                        )
+                    finally:
+                        snapshot_records(
+                            new_products, "products", SNAPSHOT_DIR, pk="id"
+                        )
+                        products = get_snapshot("products", SNAPSHOT_DIR)
+                        products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
+
+                # preparing payload for order_lines
+                payload = json.dumps(
+                    {
+                        "data": {
+                            "type": "buyOrderLines",
+                            "attributes": {
+                                "subtotalValue": 0,
+                                "productId": int(product_data_json["data"][0]["id"]),
+                                "buyOrderId": buyOrderId,
+                                "quantity": row["quantity"],
+                            },
+                        }
+                    }
+                )
+
+                # Request to create the order_line
+                response = auth._request("POST", url=url, data=payload)
+
+                # Keeping the data for the new order_line
+                new_orders_lines_.loc[i, "optiply_id"] = str(
+                    response.json()["data"]["id"]
+                )
+    except:
+        raise Exception(
+            f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
+        )
+    finally:
+        # Filter out orders_lines without 'optiply_id'
+        new_orders_lines_ = new_orders_lines_[~new_orders_lines_["optiply_id"].isna()]
+        snapshot_records(new_orders_lines_, "orders_lines", SNAPSHOT_DIR, pk="id")
+        del new_orders_lines_
+        orders_lines = get_snapshot("orders_lines", SNAPSHOT_DIR)
+
+if update_orders_lines is not None:
+
+    update_orders_lines = update_orders_lines[~update_orders_lines["optiply_id"].isna()]
+    buy_orders_lines_ids = get_snapshot("orders_lines", SNAPSHOT_DIR)
+    # Iterating produtcs
+    for i, row in update_orders_lines.iterrows():
+        # find each order line optiply_id
+        # filter by id
+        buyOrderLineId_line = buy_orders_lines_ids[
+            row["id"] == buy_orders_lines_ids["id"]
+        ]
+        # filter by product name
+        buyOrderLineId_line = buyOrderLineId_line[
+            row["name"] == buyOrderLineId_line["name"]
+        ]
+        buyOrderLineId_line["supplier_name"].fillna("")
+
+        if not len(buyOrderLineId_line):
+            continue
+        else:
+            buyOrderLine_json = json.loads(buyOrderLineId_line.to_json())
+            if isinstance(buyOrderLine_json["optiply_id"], dict):
+                buyOrderLineId = buyOrderLine_json["optiply_id"][
+                    list(buyOrderLine_json["optiply_id"].keys())[0]
+                ]
+            elif isinstance(buyOrderLine_json["optiply_id"], list):
+                buyOrderLineId = buyOrderLine_json["optiply_id"][0]
+
+            if isinstance(buyOrderLine_json["supplier_name"], dict):
+                orderLine_supplier_name = buyOrderLine_json["supplier_name"][
+                    list(buyOrderLine_json["supplier_name"].keys())[0]
+                ]
+            elif isinstance(buyOrderLine_json["supplier_name"], list):
+                orderLine_supplier_name = buyOrderLine_json["supplier_name"][0]
+
+            if not orderLine_supplier_name:
+                continue
+            else:
+                # Preparing the URL
+                url = f"https://api.optiply.com/v1/buyOrderLines/{buyOrderLineId}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+
+                # preparing payload
+                payload = json.dumps(
+                    {
+                        "data": {
+                            "type": "buyOrderLines",
+                            "attributes": {"quantity": row["quantity"]},
+                        }
+                    }
+                )
+
+                # Send the updated order_line
+                response = auth._request("PATCH", url=url, data=payload)
+
+    # Appending product information on optiply_orders_lines table
+    snapshot_records(update_orders_lines, "orders_lines", SNAPSHOT_DIR, pk="id")
+    orders_lines = get_snapshot("orders_lines", SNAPSHOT_DIR)
+
+orders_lines_snapshot = get_snapshot("orders_lines", SNAPSHOT_DIR)
+
+
+### receipt_lines
+
+receipt_lines = input_data.get("receipt_lines")
+buy_orders_lines_ids = get_snapshot("orders_lines", SNAPSHOT_DIR)
+
+if receipt_lines is not None:
+    # Keeping only relevant columns
+    receipt_lines = receipt_lines[["id", "created", "purchase_order_id"]]
+    buy_orders_lines_ids = buy_orders_lines_ids[["optiply_id", "id", "articleCode"]]
+
+    receipt_lines = receipt_lines.rename(
+        columns={
+            "created": "occurred",
+            "id": "id",
+            "purchase_order_id": "purchaseOrderId",
+        }
+    )
+
+    receipt_lines["quantity"] = 0
+
+receipt_lines_snapshot = get_snapshot("receipt_lines", SNAPSHOT_DIR)
+if receipt_lines_snapshot is not None:
+    receipt_lines_snapshot["id"] = receipt_lines_snapshot["id"].astype(str)
+
+if receipt_lines_snapshot is not None and receipt_lines is not None:
+
+    # mask to filter in/out the receipt_lines present on the snapshot
+    receipt_lines["id"] = receipt_lines["id"].astype(str)
+    mask = receipt_lines["id"].isin(list(receipt_lines_snapshot["id"]))
+
+    # Applying the Mask
+    new_receipt_lines = receipt_lines[~mask]
+    update_receipt_lines = receipt_lines[mask]
+
+    del mask
+
+    # If there are updatable receipt_lines 
+    if not update_receipt_lines.empty:
+        update_receipt_lines = update_receipt_lines.merge(
+            receipt_lines_snapshot[["id", "optiply_id"]],
+            how="left",
+            on="id",
+        )
+    else:
+        # If no updateble receipt_lines are given, then this should be none
+        update_receipt_lines = None
+else:
+    new_receipt_lines = receipt_lines
+    update_receipt_lines = None
+
+if (
+    state_json is not None
+    and new_receipt_lines is not None
+    and new_receipt_lines["id"].isin([state_json.get("id")]).sum() > 0
+):
+    state_json = None
+
+if new_receipt_lines is not None and buy_orders_lines_ids is not None:
+    # Preparing the URL
+    new_receipt_lines_ = new_receipt_lines.copy()
+    new_receipt_lines_ = new_receipt_lines_.reset_index()
+    url = f"https://api.optiply.com/v1/receiptLines?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+
+    new_receipt_lines_["optiply_id"] = None
+
+    # Iterating receipt_lines
+    try:
+        for i, row in new_receipt_lines_.iterrows():
+
+            # find each order line optiply_id
+            # filter by id
+            buyOrderLineId_line = buy_orders_lines_ids[
+                row["purchaseOrderId"] == buy_orders_lines_ids["id"]
+            ]
+
+            if not len(buyOrderLineId_line):
+                continue
+            else:
+                buyOrderLine_json = json.loads(buyOrderLineId_line.to_json())
+                buyOrderLineId = int(buyOrderLine_json["optiply_id"]["0"])
+                # preparing payload for receipt_lines
+                payload = json.dumps(
+                    {
+                        "data": {
+                            "type": "receiptLines",
+                            "attributes": {
+                                "quantity": row["quantity"],
+                                "buyOrderLineId": buyOrderLineId,
+                                "occurred": row["occurred"],
+                            },
+                        }
+                    }
+                )
+
+                # Request to create the receipt_line
+                response = auth._request("POST", url=url, data=payload)
+
+                # Keeping the data for the new receipt_line
+                new_receipt_lines_.loc[i, "optiply_id"] = str(
+                    response.json()["data"]["id"]
+                )
+    except:
+        raise Exception(
+            f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
+        )
+    finally:
+        # Filter out receipt_lines without 'optiply_id' (Non posted records)
+        new_receipt_lines_ = new_receipt_lines_[
+            ~new_receipt_lines_["optiply_id"].isna()
+        ]
+        snapshot_records(new_receipt_lines_, "receipt_lines", SNAPSHOT_DIR, pk="id")
+        del new_receipt_lines_
+        receipt_lines = get_snapshot("receipt_lines", SNAPSHOT_DIR)
+
+if update_receipt_lines is not None:
+
+    update_receipt_lines = update_receipt_lines[
+        ~update_receipt_lines["optiply_id"].isna()
+    ]
+
+    # Iterating receipt_lines
+    for i, row in update_receipt_lines.iterrows():
+
+        # find each order line optiply_id
+        # filter by id
+        buyOrderLineId_line = buy_orders_lines_ids[
+            row["purchaseOrderId"] == buy_orders_lines_ids["id"]
+        ]
+        buyOrderLine_json = json.loads(buyOrderLineId_line.to_json())
+
+        if isinstance(buyOrderLine_json["optiply_id"], dict):
+            buyOrderLineId = buyOrderLine_json["optiply_id"][
+                list(buyOrderLine_json["optiply_id"].keys())[0]
+            ]
+        elif isinstance(buyOrderLine_json["optiply_id"], list):
+            buyOrderLineId = buyOrderLine_json["optiply_id"][0]
+
+        # get the receipt_line id
+        receipt_line = auth._request(
+            "GET",
+            url="https://api.optiply.com/v1/receiptLines",
+            params={"filter[buyOrderLineId]": buyOrderLineId},
+        )
+
+        receipt_line_id = receipt_line.json()["data"][0]["id"]
+
+        # Preparing the URL
+        url = f"https://api.optiply.com/v1/receiptLines/{receipt_line_id}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+
+        # preparing payload
+        payload = json.dumps(
+            {
+                "data": {
+                    "type": "receiptLines",
+                    "attributes": {"quantity": row["quantity"]},
+                }
+            }
+        )
+
+        # Send the updated receipt_line
+        response = auth._request("PATCH", url=url, data=payload)
+
+    # Appending product information on optiply_receipt_lines table
+    snapshot_records(update_receipt_lines, "receipt_lines", SNAPSHOT_DIR, pk="id")
+
+    receipt_lines = get_snapshot("receipt_lines", SNAPSHOT_DIR)
+
+receipt_lines_snapshot = get_snapshot("receipt_lines", SNAPSHOT_DIR)
