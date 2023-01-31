@@ -121,7 +121,7 @@ if products is not None:
     products["skuCode"] = products["skuCode"].fillna("")
     products["eanCode"] = products["eanCode"].fillna("")
 
-    products["unlimitedStock"] = True
+    products["unlimitedStock"] = False
 
 products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
 if products_snapshot is not None:
@@ -238,8 +238,7 @@ if update_products is not None:
                         "skuCode": row["skuCode"],
                         "stockLevel": int(row["stockLevel"]),
                         "articleCode": row["articleCode"],
-                        "eanCode": row["eanCode"],
-                        "unlimitedStock": row["unlimitedStock"],
+                        "eanCode": row["eanCode"]
                     },
                 }
             }
