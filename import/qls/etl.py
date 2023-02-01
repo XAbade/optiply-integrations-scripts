@@ -528,10 +528,34 @@ if supplier_products is not None:
     ]
 
     # Exploding nested rows
+    supplier_products = gs.explode_json_to_rows(supplier_products, "suppliers") 
     supplier_products = gs.explode_json_to_rows(
-        supplier_products, "product_master_cartons"
-    )
-    supplier_products = gs.explode_json_to_rows(supplier_products, "suppliers")
+            supplier_products, "product_master_cartons"
+        )
+
+    if not "product_master_cartons" in supplier_products:
+        supplier_products["lotSize"] = 0        
+    else: 
+        supplier_products = gs.explode_json_to_rows(
+            supplier_products, "product_master_cartons"
+        )
+        supplier_products = supplier_products.rename(
+        columns={
+            "product_master_carton.amount": "lotSize",
+        })
+        supplier_products["lotSize"] = supplier_products["lotSize"].fillna(0)
+    
+    if not "suppliers" in supplier_products:
+        supplier_products["supplierName"] = ""        
+    else: 
+        supplier_products = gs.explode_json_to_rows(
+            supplier_products, "suppliers"
+        )
+        supplier_products = supplier_products.rename(
+        columns={
+            "suppliers.name": "supplierName",
+        })
+        supplier_products["supplierName"] = supplier_products["supplierName"].fillna("")
 
     supplier_products = supplier_products[
         [
@@ -540,9 +564,9 @@ if supplier_products is not None:
             "sku",
             "price_store",
             "ean",
-            "product_master_cartons.amount",
-            "suppliers.name",
             "amount_total",
+            "supplierName",
+            "lotSize"
         ]
     ]
 
@@ -558,13 +582,11 @@ if supplier_products is not None:
 
     supplier_products["skuCode"] = supplier_products["skuCode"].fillna("")
     supplier_products["eanCode"] = supplier_products["eanCode"].fillna("")
-    supplier_products["supplierName"] = supplier_products["suppliers.name"].fillna("")
     supplier_products["price"] = supplier_products["price"].fillna(0)
-    supplier_products["lotSize"] = supplier_products[
-        "product_master_cartons.amount"
-    ].fillna(0)
+    supplier_products["stockLevel"] = supplier_products["stockLevel"].fillna(0)
 
 supplier_products_snapshot = get_snapshot("supplier_products", SNAPSHOT_DIR)
+
 if supplier_products_snapshot is not None:
     supplier_products_snapshot["articleCode"] = supplier_products_snapshot[
         "articleCode"
@@ -636,9 +658,10 @@ if new_supplier_products is not None:
                 )
 
                 product_data_json = product_data.json()
-                product_id = product_data_json["data"][0]["id"]
 
-                if not product_data:
+                if len(product_data_json["data"]):
+                    product_id = product_data_json["data"][0]["id"]
+                else:
                     try:
                         # preparing payload for products
                         payload = json.dumps(
@@ -682,10 +705,11 @@ if new_supplier_products is not None:
                 )
 
                 supplier_data_json = supplier_data.json()
-                supplier_id = supplier_data_json["data"][0]["id"]
                 # If no supplier found for row['name'] -> skip row
 
-                if not len(supplier_data_json["data"]):
+                if len(supplier_data_json["data"]):
+                    supplier_id = supplier_data_json["data"][0]["id"]
+                else:
                     try:
                         # Preparing the URL
                         url = f"https://api.optiply.com/v1/suppliers?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
@@ -934,10 +958,11 @@ if new_buy_orders is not None:
                 )
 
                 supplier_data_json = supplier_data.json()
-                supplier_id = supplier_data_json["data"][0]["id"]
-                # If no supplier found for row['name'] upload supplier
 
-                if not len(supplier_data_json["data"]):
+                # If no supplier found for row['name'] upload supplier
+                if len(supplier_data_json["data"]):
+                    supplier_id = supplier_data_json["data"][0]["id"]
+                else:
                     try:
                         # Preparing the URL
                         url = f"https://api.optiply.com/v1/suppliers?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
@@ -1143,9 +1168,10 @@ if new_orders_lines is not None and buy_orders_ids is not None:
                 )
 
                 product_data_json = product_data.json()
-                product_id = product_data_json["data"][0]["id"]
 
-                if not product_data:
+                if  len(product_data_json["data"]):
+                    product_id = product_data_json["data"][0]["id"]
+                else:
                     try:
                         # preparing payload for products
                         payload = json.dumps(
