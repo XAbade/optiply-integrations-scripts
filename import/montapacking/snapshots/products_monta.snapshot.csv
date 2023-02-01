@@ -1,0 +1,29 @@
+index,Description,Sku,Barcodes,SellingPrice,Stock.StockInboundForecasted,SupplierCode,PurchasePrice,optiply_id
+0,Hermès Terre d'Hermès 150 ml deodorant spray,NL2363,3346130009764,43.0,1,306639,21.5,17459700
+1,Azzaro Chrome 100 ml eau de toilette spray,NL068,3351500920037,88.0,0,306650,26.0,17459701
+2,Azzaro Chrome 75 gr deodorant stick alc. Vrij,NL075,3351500020355,38.0,1,306632,17.75,17459702
+3,Azzaro pour Homme 100 ml eau de toilette spray,NL086,3351500980406,62.0,0,306650,23.0,17459703
+4,Biotherm Eau d'Energie eau de soin 100ml,NL222,3367729202403,56.12,0,306632,27.82,17459704
+5,Biotherm Eau Pure eau de soin 100ml,NL226,3605540418420,56.12,0,306632,27.82,17459705
+6,Biotherm Eau Vitaminee eau de soin 100ml,NL229,3367729571097,56.12,0,306632,27.82,17459706
+7,Boucheron Jaipur Homme 100 ml eau de toilette spray,NL369,3386460036504,83.0,0,306636,41.16,17459707
+8,Boucheron Pour Homme 100 ml eau de parfum spray,NL382,3386460036429,58.0,0,306650,34.0,17459708
+9,Boucheron Pour Homme 100 ml eau de toilette spray,NL383,3386460036405,85.0,0,306636,42.15,17459709
+10,Bulgari Eau Parfumée au Thé Blanc 75 ml eau de cologne spray,NL470,0783320472503,93.0,4,306637,43.13,17459710
+11,Bulgari Omnia Amethyste 65 ml eau de toilette spray,NL497,783320402586,95.0,1,306637,44.13,17459711
+12,Bulgari Omnia Crystalline 65 ml eau de toilette spray,NL501,783320922565,83.5,12,306637,35.69,17459712
+13,Bulgari Petits et Mamans 100 ml eau de toilette spray,NL507,783320411298,62.0,2,306637,30.74,17459713
+0,Bulgari Petits et Mamans 200 ml bodylotion,NL509,783320411687,38.0,2,306637,17.35,17459767
+1,Burberry Brit for Him 100 ml eau de toilette spray,NL545,3614226905154,65.0,0,306633,32.77,17459768
+2,Burberry Brit for Women 100 ml eau de parfum spray,NL551,3614226904973,114.0,0,306633,57.47,17459769
+3,Burberry Brit for Women 100 ml eau de toilette spray TPR,NL552,5045411327044,65.0,0,306633,32.77,17459770
+4,Burberry Classic Men 100 ml eau de toilette spray OP=OP,NL571,3614226905758,84.0,0,306633,39.01,17459771
+5,Burberry London for Men 100 ml eau de toilette spray,NL577,3614226905215,89.0,0,306633,44.87,17459772
+6,Burberry London for Women 100 ml eau de parfum spray,NL583,3614226905185,106.0,0,306633,53.44,17459773
+7,Burberry Weekend for Women 100 ml eau de parfum spray,NL632,5045252667484,97.0,0,306633,48.9,17459774
+8,Cacharel Amor Amor 100 ml eau de toilette spray,NL639,3360373063680,106.12,1,306632,52.61,17459775
+9,Cacharel Amor Amor 30 ml eau de toilette spray,NL643,3360373063697,51.0,0,306632,23.85,17459776
+10,Cacharel Amor Amor 50 ml eau de toilette spray,NL644,3360373063703,72.92,0,306632,36.15,17459777
+11,Cacharel Eden 50 ml eau de parfum spray,NL658,3360373048878,93.94,1,306632,46.57,17459778
+12,Cacharel Lou Lou 50 ml eau de parfum spray,NL663,3360373000081,86.76,0,306632,43.01,17459779
+13,Cacharel Noa 100 ml eau de toilette spray,NL664,3360373016358,109.74,2,306632,54.4,17459780
