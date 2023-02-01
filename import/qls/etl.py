@@ -636,6 +636,7 @@ if new_supplier_products is not None:
                 )
 
                 product_data_json = product_data.json()
+                product_id = product_data_json["data"][0]["id"]
 
                 if not product_data:
                     try:
@@ -660,6 +661,7 @@ if new_supplier_products is not None:
                         # Request to create the product
                         response = auth._request("POST", url=url, data=payload)
                         product_data_json = response.json()
+                        product_id = product_data_json["data"]["id"]
                     except:
                         raise Exception(
                             f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
@@ -680,6 +682,7 @@ if new_supplier_products is not None:
                 )
 
                 supplier_data_json = supplier_data.json()
+                supplier_id = supplier_data_json["data"][0]["id"]
                 # If no supplier found for row['name'] -> skip row
 
                 if not len(supplier_data_json["data"]):
@@ -701,6 +704,7 @@ if new_supplier_products is not None:
                         # Send the new supplier
                         response = auth._request("POST", url=url, data=payload)
                         supplier_data_json = response.json()
+                        supplier_id =supplier_data_json["data"]["id"]
 
                     except:
                         raise Exception(
@@ -715,16 +719,14 @@ if new_supplier_products is not None:
                         suppliers = get_snapshot("suppliers", SNAPSHOT_DIR)
                         suppliers_snapshot = get_snapshot("suppliers", SNAPSHOT_DIR)
 
-                productId = int(product_data_json["data"][0]["id"])
-                supplierId = int(supplier_data_json["data"][0]["id"])
 
                 # check if the combination of productId and supplierId exists
                 supplier_product_existence = auth._request(
                     "GET",
                     url="https://api.optiply.com/v1/supplierProducts",
                     params={
-                        "filter[productId]": productId,
-                        "filter[supplierId]": supplierId,
+                        "filter[productId]": product_id,
+                        "filter[supplierId]": supplier_id,
                     },
                 )
 
@@ -743,8 +745,8 @@ if new_supplier_products is not None:
                                     "lotSize": row["lotSize"],
                                     "articleCode": row["articleCode"],
                                     "eanCode": row["eanCode"],
-                                    "productId": productId,
-                                    "supplierId": supplierId,
+                                    "productId": product_id,
+                                    "supplierId": supplier_id,
                                 },
                             }
                         }
@@ -759,7 +761,7 @@ if new_supplier_products is not None:
                 else:
                     # Keeping the data for the new products
                     new_supplier_products_.loc[i, "optiply_id"] = str(
-                        optiply_supplier_product["data"][0]["id"]
+                        optiply_supplier_product["data"]["id"]
                     )
     except:
         raise Exception(
@@ -932,6 +934,7 @@ if new_buy_orders is not None:
                 )
 
                 supplier_data_json = supplier_data.json()
+                supplier_id = supplier_data_json["data"][0]["id"]
                 # If no supplier found for row['name'] upload supplier
 
                 if not len(supplier_data_json["data"]):
@@ -953,6 +956,7 @@ if new_buy_orders is not None:
                         # Send the new supplier
                         response = auth._request("POST", url=url, data=payload)
                         supplier_data_json = response.json()
+                        supplier_id = supplier_data_json["data"]["id"]
 
                     except:
                         raise Exception(
@@ -975,7 +979,7 @@ if new_buy_orders is not None:
                             "attributes": {
                                 "placed": row["placed"],
                                 "totalValue": row["totalValue"],
-                                "supplierId": supplier_data_json["data"][0]["id"],
+                                "supplierId": supplier_id,
                             },
                         }
                     }
@@ -1037,7 +1041,7 @@ buy_orders_ids = get_snapshot("buy_orders", SNAPSHOT_DIR)
 
 if orders_lines is not None:
     # Keeping only relevant columns
-    orders_lines = orders_lines[["id", "products"]]
+    orders_lines = orders_lines[["id", "products", "supplier_name"]]
     buy_orders_ids = buy_orders_ids[["optiply_id", "buyOrderId"]]
 
     # Exploding nested rows
@@ -1046,6 +1050,7 @@ if orders_lines is not None:
     orders_lines = orders_lines[
         [
             "id",
+            "supplier_name",
             "products.product.id",
             "products.product.price_store",
             "products.product.amount_total",
@@ -1138,6 +1143,7 @@ if new_orders_lines is not None and buy_orders_ids is not None:
                 )
 
                 product_data_json = product_data.json()
+                product_id = product_data_json["data"][0]["id"]
 
                 if not product_data:
                     try:
@@ -1162,6 +1168,7 @@ if new_orders_lines is not None and buy_orders_ids is not None:
                         # Request to create the product
                         response = auth._request("POST", url=url, data=payload)
                         product_data_json = response.json()
+                        product_id = product_data_json["data"]["id"]
                     except:
                         raise Exception(
                             f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
@@ -1180,9 +1187,9 @@ if new_orders_lines is not None and buy_orders_ids is not None:
                             "type": "buyOrderLines",
                             "attributes": {
                                 "subtotalValue": 0,
-                                "productId": int(product_data_json["data"][0]["id"]),
+                                "productId": int(product_id),
                                 "buyOrderId": buyOrderId,
-                                "quantity": row["quantity"],
+                                "quantity": int(row["quantity"]),
                             },
                         }
                     }
@@ -1252,7 +1259,7 @@ if update_orders_lines is not None:
                     {
                         "data": {
                             "type": "buyOrderLines",
-                            "attributes": {"quantity": row["quantity"]},
+                            "attributes": {"quantity": int(row["quantity"])},
                         }
                     }
                 )
@@ -1346,14 +1353,19 @@ if new_receipt_lines is not None and buy_orders_lines_ids is not None:
                 continue
             else:
                 buyOrderLine_json = json.loads(buyOrderLineId_line.to_json())
-                buyOrderLineId = int(buyOrderLine_json["optiply_id"]["0"])
+                if isinstance(buyOrderLine_json["optiply_id"], dict):
+                    buyOrderLineId = buyOrderLine_json["optiply_id"][
+                        list(buyOrderLine_json["optiply_id"].keys())[0]
+                    ]
+                elif isinstance(buyOrderLine_json["optiply_id"], list):
+                    buyOrderLineId = buyOrderLine_json["optiply_id"][0]
                 # preparing payload for receipt_lines
                 payload = json.dumps(
                     {
                         "data": {
                             "type": "receiptLines",
                             "attributes": {
-                                "quantity": row["quantity"],
+                                "quantity": int(row["quantity"]),
                                 "buyOrderLineId": buyOrderLineId,
                                 "occurred": row["occurred"],
                             },
@@ -1421,7 +1433,7 @@ if update_receipt_lines is not None:
             {
                 "data": {
                     "type": "receiptLines",
-                    "attributes": {"quantity": row["quantity"]},
+                    "attributes": {"quantity": int(row["quantity"])},
                 }
             }
         )
