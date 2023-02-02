@@ -97,7 +97,8 @@ if products is not None:
     vendors = products[~products["vendor"].isna()][["vendor"]]
 
     # Exploding nested rows
-    products["variants"] = products["variants"].str.replace("Decimal", "")
+    # TODO: This line was used when Keyna was testing locally but it can have very bad side-effects
+    # products["variants"] = products["variants"].str.replace("Decimal", "")
     products = gs.explode_json_to_rows(products, "variants")
     products = products[
         [
