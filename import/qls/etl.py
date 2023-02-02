@@ -83,6 +83,14 @@ config_path = f"./config.json"
 
 # Importing products information
 
+###functions
+
+def integer_converter(value):
+    try:
+        return str(int(float(value)))
+    except:
+        return ""
+
 
 ###
 products = input_data.get("products")
@@ -118,6 +126,7 @@ if products is not None:
     else:
         products["price"] = 0
 
+    products["eanCode"] = products["eanCode"].apply(integer_converter)
     products["skuCode"] = products["skuCode"].fillna("")
     products["eanCode"] = products["eanCode"].fillna("")
 
@@ -194,7 +203,7 @@ if new_products is not None:
                             "skuCode": row["skuCode"],
                             "stockLevel": int(row["stockLevel"]),
                             "articleCode": row["articleCode"],
-                            "eanCode": row["eanCode"],
+                            "eanCode":row["eanCode"],
                             "unlimitedStock": row["unlimitedStock"],
                         },
                     }
@@ -238,7 +247,7 @@ if update_products is not None:
                         "skuCode": row["skuCode"],
                         "stockLevel": int(row["stockLevel"]),
                         "articleCode": row["articleCode"],
-                        "eanCode": row["eanCode"]
+                        "eanCode": row["eanCode"],
                     },
                 }
             }
@@ -455,6 +464,7 @@ if new_suppliers is not None:
                         "type": "suppliers",
                         "attributes": {
                             "name": row["name"],
+                            "remoteId": row["id"]
                         },
                     }
                 }
@@ -492,7 +502,7 @@ if update_suppliers is not None:
                 "data": {
                     "type": "suppliers",
                     "attributes": {
-                        "name": row["name"],
+                        "name": row["name"]
                     },
                 }
             }
@@ -580,6 +590,7 @@ if supplier_products is not None:
         }
     )
 
+    supplier_products["eanCode"] = supplier_products["eanCode"].apply(integer_converter)
     supplier_products["skuCode"] = supplier_products["skuCode"].fillna("")
     supplier_products["eanCode"] = supplier_products["eanCode"].fillna("")
     supplier_products["price"] = supplier_products["price"].fillna(0)
@@ -721,6 +732,7 @@ if new_supplier_products is not None:
                                     "type": "suppliers",
                                     "attributes": {
                                         "name": row["supplierName"],
+                                        "remoteId": row["id"]
                                     },
                                 }
                             }
@@ -974,6 +986,7 @@ if new_buy_orders is not None:
                                     "type": "suppliers",
                                     "attributes": {
                                         "name": row["supplierName"],
+                                        "remoteId": row["id"]
                                     },
                                 }
                             }
@@ -1097,6 +1110,9 @@ if orders_lines is not None:
             "products.product.ean": "eanCode",
         }
     )
+
+    orders_lines["eanCode"] = orders_lines["eanCode"].apply(integer_converter)
+    orders_lines["eanCode"] = orders_lines["eanCode"].fillna("")
 
 orders_lines_snapshot = get_snapshot("orders_lines", SNAPSHOT_DIR)
 if orders_lines_snapshot is not None:
