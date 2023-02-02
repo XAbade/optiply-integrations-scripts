@@ -97,11 +97,11 @@ if products is not None:
     vendors = products[~products["vendor"].isna()][["vendor"]]
 
     # Exploding nested rows
+    products["variants"] = products["variants"].str.replace("Decimal", "")
     products = gs.explode_json_to_rows(products, "variants")
     products = products[
         [
             "status",
-            "updated_at",
             "title",
             "id",
             "vendor",
@@ -113,6 +113,7 @@ if products is not None:
             "variants.inventory_item_id",
             "variants.id",
             "variants.barcode",
+            "variants.updated_at"
         ]
     ]
     products = products.rename(
@@ -126,6 +127,7 @@ if products is not None:
             "variants.inventory_item_id": "inventory_item_id",
             "variants.id": "remoteID",
             "variants.barcode": "eanCode",
+            "variants.updated_at": "updated_at"
         }
     )
     products["eanCode"] = products["eanCode"].fillna("")
