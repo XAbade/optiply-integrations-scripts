@@ -84,16 +84,16 @@ config_path = f"./config.json"
 # Importing products information
 
 ###functions
+input = gs.Reader()
 
 def integer_converter(value):
     try:
-        return str(int(float(value)))
+        return str(value.split(".")[0])
     except:
         return ""
 
-
 ###
-products = input_data.get("products")
+products = input.get("products", dtype="object")
 
 if products is not None:
     # Keeping only relevant columns
@@ -129,6 +129,7 @@ if products is not None:
     products["eanCode"] = products["eanCode"].apply(integer_converter)
     products["skuCode"] = products["skuCode"].fillna("")
     products["eanCode"] = products["eanCode"].fillna("")
+    
 
     products["unlimitedStock"] = False
 
@@ -263,15 +264,20 @@ if update_products is not None:
 
 products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
 
-###
+##
 orders = input_data.get("orders")
+sell_order_lines = input_data.get("sell_orders_by_id")
 if orders is not None:
 
     orders = orders[["created", "modified", "id"]]
-
     orders = orders.rename(columns={"modified": "updatedAt", "created": "createdAt"})
+    sell_order_lines = sell_order_lines[["id", "products", "total_price"]]
+    sell_order_lines = sell_order_lines.rename(columns={"id": "orderId", "total_price": "totalValue"})
+    sell_order_lines["totalValue"] = sell_order_lines["totalValue"].fillna(0)
 
-orders["totalValue"] = 0
+    orders = orders.merge(sell_order_lines, how="left", left_on="id", right_on="orderId")
+    orders["products"] = orders["products"].fillna("[]")
+    orders = orders[orders['products'] != "[]"]
 
 orders_snapshot = get_snapshot("orders", SNAPSHOT_DIR)
 if orders_snapshot is not None:
@@ -340,7 +346,7 @@ if new_orders is not None:
                         "type": "sellOrders",
                         "attributes": {
                             "placed": row["createdAt"].split("+")[0] + "Z",
-                            "totalValue": row["totalValue"],
+                            "totalValue": float(row["totalValue"]),
                         },
                     }
                 }
@@ -379,7 +385,7 @@ if update_orders is not None:
                     "type": "sellOrders",
                     "attributes": {
                         "placed": row["createdAt"].split("+")[0] + "Z",
-                        "totalValue": row["totalValue"],
+                        "totalValue": float(row["totalValue"]),
                     },
                 }
             }
@@ -395,8 +401,249 @@ if update_orders is not None:
 
 orders_snapshot = get_snapshot("orders", SNAPSHOT_DIR)
 
+## sell order lines
 
-### suppliers
+sell_orders_ids = get_snapshot("orders", SNAPSHOT_DIR)
+sell_orders_lines = input.get("sell_orders_by_id", dtype="object")
+
+if sell_orders_lines is not None:
+    # Keeping only relevant columns
+    sell_orders_lines = sell_orders_lines[["id", "products"]]
+    sell_orders_ids = sell_orders_ids[["optiply_id", "id"]]
+
+    # Exploding nested rows
+    sell_orders_lines = sell_orders_lines[sell_orders_lines['products'] != "[]"]
+    sell_orders_lines = gs.explode_json_to_rows(sell_orders_lines, "products")
+
+    sell_orders_lines = sell_orders_lines[
+        [
+            "id",
+            "products.product.id",
+            "products.product.price_store",
+            "products.product.amount_total",
+            "products.product.name",
+            "products.product.sku",
+            "products.product.ean",
+            "products.amount_ordered",
+        ]
+    ]
+
+    sell_orders_lines = sell_orders_lines.rename(
+        columns={
+            "products.amount_ordered": "quantity",
+            "products.product.id": "articleCode",
+            "products.product.price_store": "price",
+            "products.product.amount_total": "stockLevel",
+            "products.product.name": "name",
+            "products.product.sku": "skuCode",
+            "products.product.ean": "eanCode",
+        }
+    )
+
+    sell_orders_lines["eanCode"] = sell_orders_lines["eanCode"].apply(integer_converter)
+    sell_orders_lines["eanCode"] = sell_orders_lines["eanCode"].fillna("")
+    sell_orders_lines["price"] = sell_orders_lines["price"].fillna(0)
+    sell_orders_lines["quantity"] = sell_orders_lines["quantity"].fillna(0)
+
+
+sell_orders_lines_snapshot = get_snapshot("sell_orders_lines", SNAPSHOT_DIR)
+if sell_orders_lines_snapshot is not None:
+    sell_orders_lines_snapshot["id"] = sell_orders_lines_snapshot["id"].astype(str)
+
+if sell_orders_lines_snapshot is not None and sell_orders_lines is not None:
+
+    # mask to filter in/out the sell_orders_liness present on the snapshot
+    sell_orders_lines["id"] = sell_orders_lines["id"].astype(str)
+    mask = sell_orders_lines["id"].isin(list(sell_orders_lines_snapshot["id"]))
+
+    # Applying the Mask
+    new_sell_orders_lines = sell_orders_lines[~mask]
+    update_sell_orders_lines= sell_orders_lines[mask]
+
+    del mask
+
+    if not update_sell_orders_lines.empty:
+        update_sell_orders_lines = update_sell_orders_lines.merge(
+            sell_orders_lines_snapshot[["id", "optiply_id"]],
+            how="left",
+            on="id",
+        )
+    else:
+        # If no updateble sell_orders_lines are given, then this should be none
+        update_sell_orders_lines = None
+else:
+    new_sell_orders_lines = sell_orders_lines
+    update_sell_orders_lines = None
+
+
+## If the state id is in the new_sell_orders_liness table, then discart it!
+
+if (
+    state_json is not None
+    and new_sell_orders_lines is not None
+    and new_sell_orders_lines["id"].isin([state_json.get("id")]).sum() > 0
+):
+    state_json = None
+
+if new_sell_orders_lines is not None and sell_orders_ids is not None:
+    # Preparing the URL
+    new_sell_orders_lines_ = new_sell_orders_lines.copy()
+    new_sell_orders_lines_ = new_sell_orders_lines_.reset_index()
+    url = f"https://api.optiply.com/v1/sellOrderLines?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+
+    new_sell_orders_lines_["optiply_id"] = None
+
+    # Iterating orders_lines
+    try:
+        for i, row in new_sell_orders_lines_.iterrows():
+            sellOrderId_line = sell_orders_ids[row["id"] == sell_orders_ids["id"]]
+            if not len(sellOrderId_line):
+                continue
+            else:
+                sellOrderLine_json = json.loads(sellOrderId_line.to_json())
+                if isinstance(sellOrderLine_json["optiply_id"], dict):
+                    sellOrderId = sellOrderLine_json["optiply_id"][
+                        list(sellOrderLine_json["optiply_id"].keys())[0]
+                    ]
+                elif isinstance(sellOrderLine_json["optiply_id"], list):
+                    sellOrderId = sellOrderLine_json["optiply_id"][0]
+
+                # Get the product id
+                product_data = auth._request(
+                    "GET",
+                    url="https://api.optiply.com/v1/products",
+                    params={"filter[articleCode]": row["articleCode"]},
+                )
+
+                product_data_json = product_data.json()
+
+                if  len(product_data_json["data"]):
+                    product_id = product_data_json["data"][0]["id"]
+                else:
+                    try:
+                        # preparing payload for products
+                        payload = json.dumps(
+                            {
+                                "data": {
+                                    "type": "products",
+                                    "attributes": {
+                                        "price": row["price"],
+                                        "name": row["name"],
+                                        "skuCode": row["skuCode"],
+                                        "stockLevel": int(row["stockLevel"]),
+                                        "articleCode": row["articleCode"],
+                                        "eanCode": row["eanCode"],
+                                        "unlimitedStock": False,
+                                    },
+                                }
+                            }
+                        )
+
+                        # Request to create the product
+                        response = auth._request("POST", url=url, data=payload)
+                        product_data_json = response.json()
+                        product_id = product_data_json["data"]["id"]
+                    except:
+                        raise Exception(
+                            f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
+                        )
+                    finally:
+                        snapshot_records(
+                            new_products, "products", SNAPSHOT_DIR, pk="id"
+                        )
+                        products = get_snapshot("products", SNAPSHOT_DIR)
+                        products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
+
+                # preparing payload for sell_order_lines
+                payload = json.dumps(
+                    {
+                        "data": {
+                            "type": "sellOrderLines",
+                            "attributes": {
+                                "subtotalValue": float(row["price"]),
+                                "productId": int(product_id),
+                                "sellOrderId": int(sellOrderId),
+                                "quantity": int(row["quantity"]),
+                            },
+                        }
+                    }
+                )
+
+                # Request to create the order_line
+                response = auth._request("POST", url=url, data=payload)
+
+                # Keeping the data for the new order_line
+                new_sell_orders_lines_.loc[i, "optiply_id"] = str(
+                    response.json()["data"]["id"]
+                )
+    except:
+        raise Exception(
+            f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
+        )
+    finally:
+        # Filter out sell_orders_lines without 'optiply_id'
+        new_sell_orders_lines_ = new_sell_orders_lines_[~new_sell_orders_lines_["optiply_id"].isna()]
+        snapshot_records(new_sell_orders_lines_, "sell_orders_lines", SNAPSHOT_DIR, pk="id")
+        del new_sell_orders_lines_
+        sell_orders_lines = get_snapshot("sell_orders_lines", SNAPSHOT_DIR)
+
+if update_sell_orders_lines is not None:
+
+    update_sell_orders_lines = update_sell_orders_lines[~update_sell_orders_lines["optiply_id"].isna()]
+    sell_orders_lines_ids = get_snapshot("sell_orders_lines", SNAPSHOT_DIR)
+    # Iterating produtcs
+    for i, row in update_sell_orders_lines.iterrows():
+        # find each order line optiply_id
+        # filter by id
+        sellOrderLineId_line = sell_orders_lines_ids[
+            row["id"] == sell_orders_lines_ids["id"]
+        ]
+        # filter by product name
+        sellOrderLineId_line = sellOrderLineId_line[
+            row["name"] == sellOrderLineId_line["name"]
+        ]
+
+        if not len(sellOrderLineId_line):
+            continue
+        else:
+            sellOrderLine_json = json.loads(sellOrderLineId_line.to_json())
+            if isinstance(sellOrderLine_json["optiply_id"], dict):
+                sellOrderLineId = sellOrderLine_json["optiply_id"][
+                    list(sellOrderLine_json["optiply_id"].keys())[0]
+                ]
+            elif isinstance(sellOrderLine_json["optiply_id"], list):
+                sellOrderLineId = sellOrderLine_json["optiply_id"][0]
+
+            if not sellOrderLineId:
+                continue
+            else:
+                # Preparing the URL
+                url = f"https://api.optiply.com/v1/sellOrderLines/{sellOrderLineId}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+
+                # preparing payload
+                payload = json.dumps(
+                    {
+                        "data": {
+                            "type": "sellOrderLines",
+                            "attributes": {
+                                "quantity": int(row["quantity"]),
+                                "subTotalValue": float(row["price"])
+                            },
+                        }
+                    }
+                )
+
+                # Send the updated order_line
+                response = auth._request("PATCH", url=url, data=payload)
+
+    # Appending product information on optiply_sell_orders_lines table
+    snapshot_records(update_sell_orders_lines, "sell_orders_lines", SNAPSHOT_DIR, pk="id")
+    sell_orders_lines = get_snapshot("sell_orders_lines", SNAPSHOT_DIR)
+
+sell_orders_lines_snapshot = get_snapshot("sell_orders_lines", SNAPSHOT_DIR)
+
+
+## suppliers
 
 suppliers = input_data.get("suppliers")
 
@@ -518,9 +765,9 @@ if update_suppliers is not None:
 
 suppliers_snapshot = get_snapshot("suppliers", SNAPSHOT_DIR)
 
-#### supplier_products
+## supplier_products
 
-supplier_products = input_data.get("supplier_products")
+supplier_products = input.get("supplier_products", dtype="object")
 
 if supplier_products is not None:
     # Keeping only relevant columns
@@ -686,7 +933,7 @@ if new_supplier_products is not None:
                                         "stockLevel": int(row["stockLevel"]),
                                         "articleCode": row["articleCode"],
                                         "eanCode": row["eanCode"],
-                                        "unlimitedStock": True,
+                                        "unlimitedStock": False,
                                     },
                                 }
                             }
@@ -781,8 +1028,8 @@ if new_supplier_products is not None:
                                     "lotSize": row["lotSize"],
                                     "articleCode": row["articleCode"],
                                     "eanCode": row["eanCode"],
-                                    "productId": product_id,
-                                    "supplierId": supplier_id,
+                                    "productId": int(product_id),
+                                    "supplierId": int(supplier_id),
                                 },
                             }
                         }
@@ -885,19 +1132,25 @@ if update_supplier_products is not None:
 
 supplier_products_snapshot = get_snapshot("supplier_products", SNAPSHOT_DIR)
 
-#### buy_orders
+### buy_orders
 
 buy_orders = input_data.get("buy_orders")
+buy_order_lines = input_data.get("buy_orders_by_id")
 
 if buy_orders is not None:
     # Keeping only relevant columns
     buy_orders = buy_orders[["id", "created", "supplier_name"]]
+    buy_order_lines = buy_order_lines[["id", "products"]]
+    buy_order_lines = buy_order_lines.rename(columns={"id": "buyOrderId"})
+
+    buy_orders = buy_orders.merge(buy_order_lines, how="left", left_on="id", right_on="buyOrderId")
+    buy_orders["products"] = buy_orders["products"].fillna("[]")
+    buy_orders = buy_orders[buy_orders['products'] != "[]"]
 
     buy_orders = buy_orders.rename(
         columns={
             "created": "placed",
             "supplier_name": "supplierName",
-            "id": "buyOrderId",
         }
     )
 
@@ -1015,9 +1268,9 @@ if new_buy_orders is not None:
                         "data": {
                             "type": "buyOrders",
                             "attributes": {
-                                "placed": row["placed"],
+                                "placed": row["placed"].split("+")[0] + "Z",
                                 "totalValue": row["totalValue"],
-                                "supplierId": supplier_id,
+                                "supplierId": int(supplier_id),
                             },
                         }
                     }
@@ -1055,7 +1308,7 @@ if update_buy_orders is not None:
                 "data": {
                     "type": "buyOrders",
                     "attributes": {
-                        "placed": row["placed"],
+                        "placed": row["placed"].split("+")[0] + "Z",
                         "totalValue": row["totalValue"],
                     },
                 }
@@ -1074,13 +1327,15 @@ buy_orders_snapshot = get_snapshot("buy_orders", SNAPSHOT_DIR)
 
 ### order_lines (buy order by Id) - 
 
-orders_lines = input_data.get("buy_orders_by_id")
+orders_lines = input.get("buy_orders_by_id", dtype="object")
 buy_orders_ids = get_snapshot("buy_orders", SNAPSHOT_DIR)
 
 if orders_lines is not None:
     # Keeping only relevant columns
     orders_lines = orders_lines[["id", "products", "supplier_name"]]
     buy_orders_ids = buy_orders_ids[["optiply_id", "buyOrderId"]]
+    orders_lines["products"] = orders_lines["products"].fillna("[]")
+    orders_lines = orders_lines[orders_lines['products'] != "[]"]
 
     # Exploding nested rows
     orders_lines = gs.explode_json_to_rows(orders_lines, "products")
@@ -1113,6 +1368,8 @@ if orders_lines is not None:
 
     orders_lines["eanCode"] = orders_lines["eanCode"].apply(integer_converter)
     orders_lines["eanCode"] = orders_lines["eanCode"].fillna("")
+    orders_lines["price"] = orders_lines["price"].fillna(0)
+    orders_lines["supplier_name"] = orders_lines["supplier_name"].fillna("")
 
 orders_lines_snapshot = get_snapshot("orders_lines", SNAPSHOT_DIR)
 if orders_lines_snapshot is not None:
@@ -1201,7 +1458,7 @@ if new_orders_lines is not None and buy_orders_ids is not None:
                                         "stockLevel": int(row["stockLevel"]),
                                         "articleCode": row["articleCode"],
                                         "eanCode": row["eanCode"],
-                                        "unlimitedStock": True,
+                                        "unlimitedStock": False,
                                     },
                                 }
                             }
@@ -1228,9 +1485,9 @@ if new_orders_lines is not None and buy_orders_ids is not None:
                         "data": {
                             "type": "buyOrderLines",
                             "attributes": {
-                                "subtotalValue": 0,
+                                "subtotalValue": float(row["price"]),
                                 "productId": int(product_id),
-                                "buyOrderId": buyOrderId,
+                                "buyOrderId": int(buyOrderId),
                                 "quantity": int(row["quantity"]),
                             },
                         }
@@ -1301,7 +1558,10 @@ if update_orders_lines is not None:
                     {
                         "data": {
                             "type": "buyOrderLines",
-                            "attributes": {"quantity": int(row["quantity"])},
+                            "attributes": {
+                                "quantity": int(row["quantity"]),
+                                "price": float(row["price"]),
+                                },
                         }
                     }
                 )
@@ -1325,6 +1585,7 @@ if receipt_lines is not None:
     # Keeping only relevant columns
     receipt_lines = receipt_lines[["id", "created", "purchase_order_id"]]
     buy_orders_lines_ids = buy_orders_lines_ids[["optiply_id", "id", "articleCode"]]
+
 
     receipt_lines = receipt_lines.rename(
         columns={
@@ -1408,8 +1669,8 @@ if new_receipt_lines is not None and buy_orders_lines_ids is not None:
                             "type": "receiptLines",
                             "attributes": {
                                 "quantity": int(row["quantity"]),
-                                "buyOrderLineId": buyOrderLineId,
-                                "occurred": row["occurred"],
+                                "buyOrderLineId": int(buyOrderLineId),
+                                "occurred": row["occurred"].split("+")[0] + "Z",
                             },
                         }
                     }
@@ -1458,11 +1719,12 @@ if update_receipt_lines is not None:
         elif isinstance(buyOrderLine_json["optiply_id"], list):
             buyOrderLineId = buyOrderLine_json["optiply_id"][0]
 
+        ocurred = row["occurred"].split("+")[0] + "Z"
         # get the receipt_line id
         receipt_line = auth._request(
             "GET",
             url="https://api.optiply.com/v1/receiptLines",
-            params={"filter[buyOrderLineId]": buyOrderLineId},
+            params={"filter[buyOrderLineId]": buyOrderLineId, "filter[ocurred]": ocurred}
         )
 
         receipt_line_id = receipt_line.json()["data"][0]["id"]
