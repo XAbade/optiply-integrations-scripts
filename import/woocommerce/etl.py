@@ -1,6 +1,7 @@
 import gluestick as gs
 import pandas as pd
 import os
+import re
 
 # import requests
 import json
@@ -312,7 +313,8 @@ if new_products is not None:
     # Iterating produtcs
     try:
         for i, row in new_products.iterrows():
-
+            
+            price = str(row['price']).replace('-','0')
             # preparing payload
             payload = json.dumps(
                 {
@@ -320,7 +322,7 @@ if new_products is not None:
                         "type": "products",
                         "attributes": {
                             # "notBeingBought": row["notBeingBought"],
-                            "price": row["price"],
+                            "price": price,
                             "name": row["name"],
                             "skuCode": row["skuCode"] if row["skuCode"] else "",
                             "stockLevel": row["stockLevel"],

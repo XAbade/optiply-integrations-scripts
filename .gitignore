@@ -5,10 +5,10 @@ output/
 
 sync-output/*
 !input/sync-output/*
-
+import/montapacking/snapshots/*
+import/montapacking/sync-output/*
 etl-output/*
 !expected_output/etl-output/*
-
 snapshots/*
 !input/snapshots/*
 !expected_output/snapshots/*
