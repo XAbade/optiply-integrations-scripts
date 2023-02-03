@@ -305,7 +305,7 @@ if new_products is not None:
 
     # reseting index
     new_products = new_products.reset_index()
-
+    new_products["price"] = new_products.apply(lambda row: str(row["price"]).replace('-','0'), axis=1)
     new_products["optiply_id"] = None
 
     # Iterating produtcs
@@ -320,7 +320,7 @@ if new_products is not None:
                         "type": "products",
                         "attributes": {
                             # "notBeingBought": row["notBeingBought"],
-                            "price": price,
+                            "price": row["price"],
                             "name": row["name"],
                             "skuCode": row["skuCode"] if row["skuCode"] else "",
                             "stockLevel": row["stockLevel"],
