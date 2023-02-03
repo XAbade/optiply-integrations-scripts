@@ -319,7 +319,7 @@ if new_products is not None:
                         "type": "products",
                         "attributes": {
                             # "notBeingBought": row["notBeingBought"],
-                            "price": row["price"],
+                            "price": price,
                             "name": row["name"],
                             "skuCode": row["skuCode"] if row["skuCode"] else "",
                             "stockLevel": row["stockLevel"],
