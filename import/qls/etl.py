@@ -540,6 +540,7 @@ if new_sell_orders_lines is not None and sell_orders_ids is not None:
                         )
 
                         # Request to create the product
+                        url = f"https://api.optiply.com/v1/products?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
                         response = auth._request("POST", url=url, data=payload)
                         product_data_json = response.json()
                         product_id = product_data_json["data"]["id"]
@@ -570,6 +571,7 @@ if new_sell_orders_lines is not None and sell_orders_ids is not None:
                 )
 
                 # Request to create the order_line
+                url = f"https://api.optiply.com/v1/sellOrderLines?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
                 response = auth._request("POST", url=url, data=payload)
 
                 # Keeping the data for the new order_line
@@ -785,12 +787,11 @@ if supplier_products is not None:
     ]
 
     # Exploding nested rows
+    supplier_products = supplier_products[supplier_products['suppliers'] != "[]"]
     supplier_products = gs.explode_json_to_rows(supplier_products, "suppliers") 
-    supplier_products = gs.explode_json_to_rows(
-            supplier_products, "product_master_cartons"
-        )
 
-    if not "product_master_cartons" in supplier_products:
+    supplier_products_copy = supplier_products[supplier_products['product_master_cartons'] != "[]"]
+    if not len(supplier_products_copy):
         supplier_products["lotSize"] = 0        
     else: 
         supplier_products = gs.explode_json_to_rows(
@@ -798,21 +799,10 @@ if supplier_products is not None:
         )
         supplier_products = supplier_products.rename(
         columns={
-            "product_master_carton.amount": "lotSize",
+            "product_master_cartons.amount": "lotSize",
         })
         supplier_products["lotSize"] = supplier_products["lotSize"].fillna(0)
     
-    if not "suppliers" in supplier_products:
-        supplier_products["supplierName"] = ""        
-    else: 
-        supplier_products = gs.explode_json_to_rows(
-            supplier_products, "suppliers"
-        )
-        supplier_products = supplier_products.rename(
-        columns={
-            "suppliers.name": "supplierName",
-        })
-        supplier_products["supplierName"] = supplier_products["supplierName"].fillna("")
 
     supplier_products = supplier_products[
         [
@@ -822,7 +812,7 @@ if supplier_products is not None:
             "price_store",
             "ean",
             "amount_total",
-            "supplierName",
+            "suppliers.name",
             "lotSize"
         ]
     ]
@@ -834,6 +824,7 @@ if supplier_products is not None:
             "ean": "eanCode",
             "price_store": "price",
             "amount_total": "stockLevel",
+            "suppliers.name": "supplierName",
         }
     )
 
@@ -940,6 +931,7 @@ if new_supplier_products is not None:
                         )
 
                         # Request to create the product
+                        url = f"https://api.optiply.com/v1/products?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
                         response = auth._request("POST", url=url, data=payload)
                         product_data_json = response.json()
                         product_id = product_data_json["data"]["id"]
@@ -1015,6 +1007,7 @@ if new_supplier_products is not None:
 
                 optiply_supplier_product = supplier_product_existence.json()
 
+
                 if not len(optiply_supplier_product["data"]):
                     # preparing payload for supplier_products
                     payload = json.dumps(
@@ -1025,7 +1018,7 @@ if new_supplier_products is not None:
                                     "price": row["price"],
                                     "name": row["name"],
                                     "skuCode": row["skuCode"],
-                                    "lotSize": row["lotSize"],
+                                    "lotSize": int(row["lotSize"]),
                                     "articleCode": row["articleCode"],
                                     "eanCode": row["eanCode"],
                                     "productId": int(product_id),
@@ -1035,6 +1028,7 @@ if new_supplier_products is not None:
                         }
                     )
                     # Request to create the supplier_product
+                    url = f"https://api.optiply.com/v1/supplierProducts?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
                     response = auth._request("POST", url=url, data=payload)
 
                     # Keeping the data for the new supplier_products
@@ -1044,7 +1038,7 @@ if new_supplier_products is not None:
                 else:
                     # Keeping the data for the new products
                     new_supplier_products_.loc[i, "optiply_id"] = str(
-                        optiply_supplier_product["data"]["id"]
+                        optiply_supplier_product["data"][0]["id"]
                     )
     except:
         raise Exception(
@@ -1116,6 +1110,7 @@ if update_supplier_products is not None:
                             "lotSize": int(row["lotSize"]),
                             "articleCode": row["articleCode"],
                             "eanCode": row["eanCode"],
+                            "status": "enabled"
                         },
                     }
                 }
@@ -1263,6 +1258,7 @@ if new_buy_orders is not None:
                         suppliers_snapshot = get_snapshot("suppliers", SNAPSHOT_DIR)
 
                 # preparing payload for buy_orders
+                url = f"https://api.optiply.com/v1/buyOrders?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
                 payload = json.dumps(
                     {
                         "data": {
@@ -1465,6 +1461,7 @@ if new_orders_lines is not None and buy_orders_ids is not None:
                         )
 
                         # Request to create the product
+                        url = f"https://api.optiply.com/v1/products?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
                         response = auth._request("POST", url=url, data=payload)
                         product_data_json = response.json()
                         product_id = product_data_json["data"]["id"]
@@ -1495,6 +1492,7 @@ if new_orders_lines is not None and buy_orders_ids is not None:
                 )
 
                 # Request to create the order_line
+                url = f"https://api.optiply.com/v1/buyOrderLines?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
                 response = auth._request("POST", url=url, data=payload)
 
                 # Keeping the data for the new order_line
