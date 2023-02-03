@@ -1,8 +1,6 @@
 import gluestick as gs
 import pandas as pd
 import os
-import re
-
 # import requests
 import json
 from utils.auth import OptiplyAuthenticator
