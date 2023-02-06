@@ -7,6 +7,7 @@ import pandas as pd
 
 from utils.auth import OptiplyAuthenticator
 from utils.tools import get_snapshot, snapshot_records
+from ast import literal_eval
 
 # standard directory for hotglue
 ROOT_DIR = os.environ.get("ROOT_DIR", ".")
@@ -401,50 +402,51 @@ if update_orders is not None:
 
 orders_snapshot = get_snapshot("orders", SNAPSHOT_DIR)
 
-## sell order lines
+# ## sell order lines
 
 sell_orders_ids = get_snapshot("orders", SNAPSHOT_DIR)
 sell_orders_lines = input.get("sell_orders_by_id", dtype="object")
 
 if sell_orders_lines is not None:
     # Keeping only relevant columns
-    sell_orders_lines = sell_orders_lines[["id", "products"]]
     sell_orders_ids = sell_orders_ids[["optiply_id", "id"]]
 
     # Exploding nested rows
+    sell_orders_lines = sell_orders_lines[["id", "products"]]
     sell_orders_lines = sell_orders_lines[sell_orders_lines['products'] != "[]"]
-    sell_orders_lines = gs.explode_json_to_rows(sell_orders_lines, "products")
-
-    sell_orders_lines = sell_orders_lines[
-        [
-            "id",
-            "products.product.id",
-            "products.product.price_store",
-            "products.product.amount_total",
-            "products.product.name",
-            "products.product.sku",
-            "products.product.ean",
-            "products.amount_ordered",
+    
+    if not sell_order_lines.empty and "products" in sell_order_lines.columns:
+        sell_orders_lines = gs.explode_json_to_rows(sell_orders_lines, "products")
+        sell_orders_lines = sell_orders_lines[
+            [
+                "id",
+                "products.product.id",
+                "products.product.price_store",
+                "products.product.amount_total",
+                "products.product.name",
+                "products.product.sku",
+                "products.product.ean",
+                "products.amount_ordered",
+            ]
         ]
-    ]
 
-    sell_orders_lines = sell_orders_lines.rename(
-        columns={
-            "products.amount_ordered": "quantity",
-            "products.product.id": "articleCode",
-            "products.product.price_store": "price",
-            "products.product.amount_total": "stockLevel",
-            "products.product.name": "name",
-            "products.product.sku": "skuCode",
-            "products.product.ean": "eanCode",
-        }
-    )
+        sell_orders_lines = sell_orders_lines.rename(
+            columns={
+                "products.amount_ordered": "quantity",
+                "products.product.id": "articleCode",
+                "products.product.price_store": "price",
+                "products.product.amount_total": "stockLevel",
+                "products.product.name": "name",
+                "products.product.sku": "skuCode",
+                "products.product.ean": "eanCode",
+            }
+        )
+        sell_orders_lines["eanCode"] = sell_orders_lines["eanCode"].apply(integer_converter)
+        sell_orders_lines["eanCode"] = sell_orders_lines["eanCode"].fillna("")
+        sell_orders_lines["price"] = sell_orders_lines["price"].fillna(0)
+        sell_orders_lines["quantity"] = sell_orders_lines["quantity"].fillna(0)
 
-    sell_orders_lines["eanCode"] = sell_orders_lines["eanCode"].apply(integer_converter)
-    sell_orders_lines["eanCode"] = sell_orders_lines["eanCode"].fillna("")
-    sell_orders_lines["price"] = sell_orders_lines["price"].fillna(0)
-    sell_orders_lines["quantity"] = sell_orders_lines["quantity"].fillna(0)
-
+        
 
 sell_orders_lines_snapshot = get_snapshot("sell_orders_lines", SNAPSHOT_DIR)
 if sell_orders_lines_snapshot is not None:
@@ -786,23 +788,16 @@ if supplier_products is not None:
         ]
     ]
 
-    # Exploding nested rows
+    # EFiltering rows without supplier
     supplier_products = supplier_products[supplier_products['suppliers'] != "[]"]
-    supplier_products = gs.explode_json_to_rows(supplier_products, "suppliers") 
-
-    supplier_products_copy = supplier_products[supplier_products['product_master_cartons'] != "[]"]
-    if not len(supplier_products_copy):
-        supplier_products["lotSize"] = 0        
-    else: 
-        supplier_products = gs.explode_json_to_rows(
-            supplier_products, "product_master_cartons"
-        )
+    if not len(supplier_products):
+        supplier_products["supplierName"] = ""
+    else:
+        supplier_products = gs.explode_json_to_rows(supplier_products, "suppliers")
         supplier_products = supplier_products.rename(
         columns={
-            "product_master_cartons.amount": "lotSize",
+            "suppliers.name": "supplierName",
         })
-        supplier_products["lotSize"] = supplier_products["lotSize"].fillna(0)
-    
 
     supplier_products = supplier_products[
         [
@@ -812,8 +807,8 @@ if supplier_products is not None:
             "price_store",
             "ean",
             "amount_total",
-            "suppliers.name",
-            "lotSize"
+            "supplierName",
+            "product_master_cartons"
         ]
     ]
 
@@ -824,7 +819,6 @@ if supplier_products is not None:
             "ean": "eanCode",
             "price_store": "price",
             "amount_total": "stockLevel",
-            "suppliers.name": "supplierName",
         }
     )
 
@@ -1007,26 +1001,53 @@ if new_supplier_products is not None:
 
                 optiply_supplier_product = supplier_product_existence.json()
 
-
                 if not len(optiply_supplier_product["data"]):
                     # preparing payload for supplier_products
-                    payload = json.dumps(
-                        {
-                            "data": {
-                                "type": "supplierProducts",
-                                "attributes": {
-                                    "price": row["price"],
-                                    "name": row["name"],
-                                    "skuCode": row["skuCode"],
-                                    "lotSize": int(row["lotSize"]),
-                                    "articleCode": row["articleCode"],
-                                    "eanCode": row["eanCode"],
-                                    "productId": int(product_id),
-                                    "supplierId": int(supplier_id),
-                                },
+
+                    row_json = json.loads(row.to_json())
+                            
+                    if row_json["product_master_cartons"] != "[]":
+                        product_master_carton = literal_eval(row_json["product_master_cartons"])
+                        lotSize = product_master_carton[0]["amount"] or 0  
+                    else: 
+                        lotSize = 0
+
+                    if lotSize:
+                        payload = json.dumps(
+                            {
+                                "data": {
+                                    "type": "supplierProducts",
+                                    "attributes": {
+                                        "price": row["price"],
+                                        "name": row["name"],
+                                        "skuCode": row["skuCode"],
+                                        "lotSize": int(lotSize),
+                                        "articleCode": row["articleCode"],
+                                        "eanCode": row["eanCode"],
+                                        "productId": int(product_id),
+                                        "supplierId": int(supplier_id),
+                                    },
+                                }
                             }
-                        }
-                    )
+                        )
+
+                    else:
+                        payload = json.dumps(
+                            {
+                                "data": {
+                                    "type": "supplierProducts",
+                                    "attributes": {
+                                        "price": row["price"],
+                                        "name": row["name"],
+                                        "skuCode": row["skuCode"],
+                                        "articleCode": row["articleCode"],
+                                        "eanCode": row["eanCode"],
+                                        "productId": int(product_id),
+                                        "supplierId": int(supplier_id),
+                                    },
+                                }
+                            }
+                        )
                     # Request to create the supplier_product
                     url = f"https://api.optiply.com/v1/supplierProducts?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
                     response = auth._request("POST", url=url, data=payload)
@@ -1099,22 +1120,60 @@ if update_supplier_products is not None:
             url = f"https://api.optiply.com/v1/supplierProducts/{productId}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
             # preparing payload
-            payload = json.dumps(
-                {
-                    "data": {
-                        "type": "supplierProducts",
-                        "attributes": {
-                            "price": row["price"],
-                            "name": row["name"],
-                            "skuCode": row["skuCode"],
-                            "lotSize": int(row["lotSize"]),
-                            "articleCode": row["articleCode"],
-                            "eanCode": row["eanCode"],
-                            "status": "enabled"
-                        },
+
+            row_json = json.loads(row.to_json())
+                    
+            if row_json["product_master_cartons"] != "[]":
+                product_master_carton = literal_eval(row_json["product_master_cartons"])
+                lotSize = product_master_carton[0]["amount"] or 0   
+            else: 
+                lotSize = 0
+            
+            if not lotSize:
+                optiply_id = row["optiply_id"]
+                old_supplier_product = auth._request(
+                    "GET",
+                    url=f"https://api.optiply.com/v1/supplierProducts/{optiply_id}",
+                )
+
+                old_lotSize = old_supplier_product.json()["data"]["attributes"]["lotSize"]
+                if old_lotSize:
+                    lotSize = 1
+
+            if lotSize:
+                payload = json.dumps(
+                    {
+                        "data": {
+                            "type": "supplierProducts",
+                            "attributes": {
+                                "price": row["price"],
+                                "name": row["name"],
+                                "skuCode": row["skuCode"],
+                                "lotSize": int(lotSize),
+                                "articleCode": row["articleCode"],
+                                "eanCode": row["eanCode"],
+                                "status": "enabled"
+                            },
+                        }
                     }
-                }
-            )
+                )
+            else:
+                payload = json.dumps(
+                    {
+                        "data": {
+                            "type": "supplierProducts",
+                            "attributes": {
+                                "price": row["price"],
+                                "name": row["name"],
+                                "skuCode": row["skuCode"],
+                                "articleCode": row["articleCode"],
+                                "eanCode": row["eanCode"],
+                                "status": "enabled"
+                            },
+                        }
+                    }
+                )
+
             # Send the updated product
             response = auth._request("PATCH", url=url, data=payload)
 
