@@ -2,7 +2,8 @@
 !expected_output/*
 
 output/
-
+import/montapacking/snapshots/*
+import/montapacking/sync-output/*
 sync-output/*
 !input/sync-output/*
 import/montapacking/snapshots/*
