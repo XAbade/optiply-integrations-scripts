@@ -366,7 +366,8 @@ if update_products is not None:
 
     # check if there're optiply_ids available
     update_products = update_products[~update_products["optiply_id"].isna()]
-
+    # Fill the price with 0.0 if it's NaN
+    update_products["price"] = update_products["price"].fillna(0.0)
     # Iterating produtcs
     for i, row in update_products.iterrows():
 
@@ -464,16 +465,16 @@ if state_json is not None and products_snapshot is not None:
                         "type": "products",
                         "attributes": {
                             # "notBeingBought": row["notBeingBought"],
-                            "price": row["price"],
-                            "name": row["name"],
-                            "skuCode": row["skuCode"] if row["skuCode"] else "", # This piece was not working for some reason
-                            "stockLevel": row["stockLevel"],
-                            "unlimitedStock": row["unlimitedStock"],
+                            # "price": row["price"],
+                            # "name": row["name"],
+                            # "skuCode": row["skuCode"] if row["skuCode"] else "", # This piece was not working for some reason
+                            # "stockLevel": row["stockLevel"],
+                            # "unlimitedStock": row["unlimitedStock"],
                             "status": row["status"],
-                            "articleCode": row["articleCode"],
-                            "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
-                                "%Y-%m-%dT%H:%M:%SZ"
-                            ),
+                            # "articleCode": row["articleCode"],
+                            # "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
+                            #     "%Y-%m-%dT%H:%M:%SZ"
+                            # ),
                         },
                     }
                 }
