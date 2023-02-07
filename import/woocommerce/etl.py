@@ -340,15 +340,15 @@ if new_products is not None:
             #             'Authorization': f'Bearer {auth.access_token()}'
             #           }
             print(f"POST {url} payload: [{payload}]")
-            # response = auth._request("POST", url=url, data=payload)
-            # if response.status_code in [200, 201]:
-            #     print(f"POST SUCCESSFUL")
-            #     print(f"STATUS CODE {response.status_code}")
-            #     # Keeping the optiply_id for the new products to save
-            #     new_products.loc[i, "optiply_id"] = str(response.json()["data"]["id"])
-            # else:
-            #     print(f"STATUS CODE {response.status_code}")
-            #     raise Exception(response.text)
+            response = auth._request("POST", url=url, data=payload)
+            if response.status_code in [200, 201]:
+                print(f"POST SUCCESSFUL")
+                print(f"STATUS CODE {response.status_code}")
+                # Keeping the optiply_id for the new products to save
+                new_products.loc[i, "optiply_id"] = str(response.json()["data"]["id"])
+            else:
+                print(f"STATUS CODE {response.status_code}")
+                raise Exception(response.text)
 
     except:
         raise Exception(
