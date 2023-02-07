@@ -207,6 +207,7 @@ if new_products is not None:
                             "articleCode": row["articleCode"],
                             "eanCode":row["eanCode"],
                             "unlimitedStock": row["unlimitedStock"],
+                            "remoteId": row["articleCode"]
                         },
                     }
                 }
@@ -348,6 +349,7 @@ if new_orders is not None:
                         "attributes": {
                             "placed": row["createdAt"].split("+")[0] + "Z",
                             "totalValue": float(row["totalValue"]),
+                            "remoteId": row["id"]
                         },
                     }
                 }
@@ -536,6 +538,7 @@ if new_sell_orders_lines is not None and sell_orders_ids is not None:
                                         "articleCode": row["articleCode"],
                                         "eanCode": row["eanCode"],
                                         "unlimitedStock": False,
+                                        "remoteId": row["articleCode"]
                                     },
                                 }
                             }
@@ -919,6 +922,7 @@ if new_supplier_products is not None:
                                         "articleCode": row["articleCode"],
                                         "eanCode": row["eanCode"],
                                         "unlimitedStock": False,
+                                        "remoteId": row["articleCode"]
                                     },
                                 }
                             }
@@ -1326,6 +1330,7 @@ if new_buy_orders is not None:
                                 "placed": row["placed"].split("+")[0] + "Z",
                                 "totalValue": row["totalValue"],
                                 "supplierId": int(supplier_id),
+                                "remoteId": row["id"]
                             },
                         }
                     }
@@ -1514,6 +1519,7 @@ if new_orders_lines is not None and buy_orders_ids is not None:
                                         "articleCode": row["articleCode"],
                                         "eanCode": row["eanCode"],
                                         "unlimitedStock": False,
+                                        "remoteId": row["articleCode"]
                                     },
                                 }
                             }
