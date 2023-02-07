@@ -1,7 +1,6 @@
 import gluestick as gs
 import pandas as pd
 import os
-
 # import requests
 import json
 from utils.auth import OptiplyAuthenticator
@@ -306,13 +305,13 @@ if new_products is not None:
 
     # reseting index
     new_products = new_products.reset_index()
-
     new_products["optiply_id"] = None
 
     # Iterating produtcs
     try:
         for i, row in new_products.iterrows():
-
+            
+            price = str(row['price']).replace('-','0')
             # preparing payload
             payload = json.dumps(
                 {
@@ -320,7 +319,7 @@ if new_products is not None:
                         "type": "products",
                         "attributes": {
                             # "notBeingBought": row["notBeingBought"],
-                            "price": row["price"],
+                            "price": price,
                             "name": row["name"],
                             "skuCode": row["skuCode"] if row["skuCode"] else "",
                             "stockLevel": row["stockLevel"],
