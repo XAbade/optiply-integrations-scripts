@@ -555,7 +555,7 @@ if new_sell_orders_lines is not None and sell_orders_ids is not None:
                         )
                     finally:
                         snapshot_records(
-                            new_products, "products", SNAPSHOT_DIR, pk="id"
+                            new_products, "products", SNAPSHOT_DIR, pk="articleCode"
                         )
                         products = get_snapshot("products", SNAPSHOT_DIR)
                         products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
@@ -1536,7 +1536,7 @@ if new_orders_lines is not None and buy_orders_ids is not None:
                         )
                     finally:
                         snapshot_records(
-                            new_products, "products", SNAPSHOT_DIR, pk="id"
+                            new_products, "products", SNAPSHOT_DIR, pk="articleCode"
                         )
                         products = get_snapshot("products", SNAPSHOT_DIR)
                         products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
@@ -1551,6 +1551,7 @@ if new_orders_lines is not None and buy_orders_ids is not None:
                                 "productId": int(product_id),
                                 "buyOrderId": int(buyOrderId),
                                 "quantity": int(row["quantity"]),
+                                "remoteId": row["id"]
                             },
                         }
                     }
@@ -1643,6 +1644,7 @@ orders_lines_snapshot = get_snapshot("orders_lines", SNAPSHOT_DIR)
 
 receipt_lines = input_data.get("receipt_lines")
 buy_orders_lines_ids = get_snapshot("orders_lines", SNAPSHOT_DIR)
+receipt_lines_snapshot = get_snapshot("receipt_lines", SNAPSHOT_DIR)
 
 if receipt_lines is not None:
     # Keeping only relevant columns
@@ -1746,6 +1748,9 @@ if new_receipt_lines is not None and buy_orders_lines_ids is not None:
                 new_receipt_lines_.loc[i, "optiply_id"] = str(
                     response.json()["data"]["id"]
                 )
+                new_receipt_lines_.loc[i, "resource_id"] = str(
+                    response.json()["data"]["attributes"]["resourceId"]
+                )
     except:
         raise Exception(
             f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
@@ -1770,30 +1775,20 @@ if update_receipt_lines is not None:
 
         # find each order line optiply_id
         # filter by id
-        buyOrderLineId_line = buy_orders_lines_ids[
-            row["purchaseOrderId"] == buy_orders_lines_ids["id"]
+        receiptLine_line = receipt_lines_snapshot[
+            receipt_lines_snapshot["id"] == row["id"]
         ]
-        buyOrderLine_json = json.loads(buyOrderLineId_line.to_json())
+        receiptLine_line_json = json.loads(receiptLine_line.to_json())
 
-        if isinstance(buyOrderLine_json["optiply_id"], dict):
-            buyOrderLineId = buyOrderLine_json["optiply_id"][
-                list(buyOrderLine_json["optiply_id"].keys())[0]
+        if isinstance(receiptLine_line_json["optiply_id"], dict):
+            ReceiptLineId = receiptLine_line_json["optiply_id"][
+                list(receiptLine_line_json["optiply_id"].keys())[0]
             ]
         elif isinstance(buyOrderLine_json["optiply_id"], list):
-            buyOrderLineId = buyOrderLine_json["optiply_id"][0]
-
-        ocurred = row["occurred"].split("+")[0] + "Z"
-        # get the receipt_line id
-        receipt_line = auth._request(
-            "GET",
-            url="https://api.optiply.com/v1/receiptLines",
-            params={"filter[buyOrderLineId]": buyOrderLineId, "filter[ocurred]": ocurred}
-        )
-
-        receipt_line_id = receipt_line.json()["data"][0]["id"]
+            ReceiptLineId = receiptLine_line_json["optiply_id"][0]
 
         # Preparing the URL
-        url = f"https://api.optiply.com/v1/receiptLines/{receipt_line_id}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+        url = f"https://api.optiply.com/v1/receiptLines/{ReceiptLineId}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
         # preparing payload
         payload = json.dumps(
