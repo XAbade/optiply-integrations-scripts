@@ -4,6 +4,7 @@ import os
 import gluestick as gs
 import numpy as np
 import pandas as pd
+import datetime
 
 from utils.auth import OptiplyAuthenticator
 from utils.tools import get_snapshot, snapshot_records
@@ -207,7 +208,10 @@ if new_products is not None:
                             "articleCode": row["articleCode"],
                             "eanCode":row["eanCode"],
                             "unlimitedStock": row["unlimitedStock"],
-                            "remoteId": row["articleCode"]
+                            "remoteId": row["articleCode"],
+                            "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
+                                "%Y-%m-%dT%H:%M:%SZ"
+                            ),
                         },
                     }
                 }
@@ -251,6 +255,9 @@ if update_products is not None:
                         "stockLevel": int(row["stockLevel"]),
                         "articleCode": row["articleCode"],
                         "eanCode": row["eanCode"],
+                        "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
+                            "%Y-%m-%dT%H:%M:%SZ"
+                        ),
                     },
                 }
             }
@@ -349,7 +356,10 @@ if new_orders is not None:
                         "attributes": {
                             "placed": row["createdAt"].split("+")[0] + "Z",
                             "totalValue": float(row["totalValue"]),
-                            "remoteId": row["id"]
+                            "remoteId": row["id"],
+                            "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
+                                "%Y-%m-%dT%H:%M:%SZ"
+                            ),
                         },
                     }
                 }
@@ -389,6 +399,9 @@ if update_orders is not None:
                     "attributes": {
                         "placed": row["createdAt"].split("+")[0] + "Z",
                         "totalValue": float(row["totalValue"]),
+                        "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
+                            "%Y-%m-%dT%H:%M:%SZ"
+                        ),
                     },
                 }
             }
@@ -538,7 +551,10 @@ if new_sell_orders_lines is not None and sell_orders_ids is not None:
                                         "articleCode": row["articleCode"],
                                         "eanCode": row["eanCode"],
                                         "unlimitedStock": False,
-                                        "remoteId": row["articleCode"]
+                                        "remoteId": row["articleCode"],
+                                        "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
+                                            "%Y-%m-%dT%H:%M:%SZ"
+                                        ),
                                     },
                                 }
                             }
@@ -570,6 +586,9 @@ if new_sell_orders_lines is not None and sell_orders_ids is not None:
                                 "productId": int(product_id),
                                 "sellOrderId": int(sellOrderId),
                                 "quantity": int(row["quantity"]),
+                                "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
+                                    "%Y-%m-%dT%H:%M:%SZ"
+                                ),
                             },
                         }
                     }
@@ -634,7 +653,10 @@ if update_sell_orders_lines is not None:
                             "type": "sellOrderLines",
                             "attributes": {
                                 "quantity": int(row["quantity"]),
-                                "subTotalValue": float(row["price"])
+                                "subTotalValue": float(row["price"]),
+                                "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
+                                    "%Y-%m-%dT%H:%M:%SZ"
+                                ),
                             },
                         }
                     }
@@ -718,7 +740,10 @@ if new_suppliers is not None:
                         "type": "suppliers",
                         "attributes": {
                             "name": row["name"],
-                            "remoteId": row["id"]
+                            "remoteId": row["id"],
+                            "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
+                                "%Y-%m-%dT%H:%M:%SZ"
+                            ),
                         },
                     }
                 }
@@ -756,7 +781,10 @@ if update_suppliers is not None:
                 "data": {
                     "type": "suppliers",
                     "attributes": {
-                        "name": row["name"]
+                        "name": row["name"],
+                        "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
+                                "%Y-%m-%dT%H:%M:%SZ"
+                        ),
                     },
                 }
             }
@@ -922,7 +950,10 @@ if new_supplier_products is not None:
                                         "articleCode": row["articleCode"],
                                         "eanCode": row["eanCode"],
                                         "unlimitedStock": False,
-                                        "remoteId": row["articleCode"]
+                                        "remoteId": row["articleCode"],
+                                        "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
+                                            "%Y-%m-%dT%H:%M:%SZ"
+                                        ),
                                     },
                                 }
                             }
@@ -969,7 +1000,10 @@ if new_supplier_products is not None:
                                     "type": "suppliers",
                                     "attributes": {
                                         "name": row["supplierName"],
-                                        "remoteId": row["id"]
+                                        "remoteId": row["id"],
+                                        "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
+                                            "%Y-%m-%dT%H:%M:%SZ"
+                                        ),
                                     },
                                 }
                             }
@@ -1030,6 +1064,9 @@ if new_supplier_products is not None:
                                         "eanCode": row["eanCode"],
                                         "productId": int(product_id),
                                         "supplierId": int(supplier_id),
+                                        "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
+                                            "%Y-%m-%dT%H:%M:%SZ"
+                                        ),
                                     },
                                 }
                             }
@@ -1048,6 +1085,9 @@ if new_supplier_products is not None:
                                         "eanCode": row["eanCode"],
                                         "productId": int(product_id),
                                         "supplierId": int(supplier_id),
+                                        "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
+                                            "%Y-%m-%dT%H:%M:%SZ"
+                                        ),
                                     },
                                 }
                             }
@@ -1111,6 +1151,9 @@ if update_supplier_products is not None:
                         "type": "supplierProducts",
                         "attributes": {
                             "status": "disabled",
+                            "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
+                                "%Y-%m-%dT%H:%M:%SZ"
+                            ),
                         },
                     }
                 }
@@ -1156,7 +1199,10 @@ if update_supplier_products is not None:
                                 "lotSize": int(lotSize),
                                 "articleCode": row["articleCode"],
                                 "eanCode": row["eanCode"],
-                                "status": "enabled"
+                                "status": "enabled",
+                                "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
+                                    "%Y-%m-%dT%H:%M:%SZ"
+                                ),
                             },
                         }
                     }
@@ -1172,7 +1218,10 @@ if update_supplier_products is not None:
                                 "skuCode": row["skuCode"],
                                 "articleCode": row["articleCode"],
                                 "eanCode": row["eanCode"],
-                                "status": "enabled"
+                                "status": "enabled",
+                                "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
+                                    "%Y-%m-%dT%H:%M:%SZ"
+                                ),
                             },
                         }
                     }
@@ -1297,7 +1346,10 @@ if new_buy_orders is not None:
                                     "type": "suppliers",
                                     "attributes": {
                                         "name": row["supplierName"],
-                                        "remoteId": row["id"]
+                                        "remoteId": row["id"],
+                                        "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
+                                            "%Y-%m-%dT%H:%M:%SZ"
+                                        ),
                                     },
                                 }
                             }
@@ -1330,7 +1382,10 @@ if new_buy_orders is not None:
                                 "placed": row["placed"].split("+")[0] + "Z",
                                 "totalValue": row["totalValue"],
                                 "supplierId": int(supplier_id),
-                                "remoteId": row["id"]
+                                "remoteId": row["id"],
+                                "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
+                                    "%Y-%m-%dT%H:%M:%SZ"
+                                ),
                             },
                         }
                     }
@@ -1370,6 +1425,9 @@ if update_buy_orders is not None:
                     "attributes": {
                         "placed": row["placed"].split("+")[0] + "Z",
                         "totalValue": row["totalValue"],
+                        "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
+                            "%Y-%m-%dT%H:%M:%SZ"
+                        ),
                     },
                 }
             }
@@ -1401,9 +1459,10 @@ if orders_lines is not None:
     orders_lines = gs.explode_json_to_rows(orders_lines, "products")
 
     orders_lines = orders_lines[
-        [
+        [   
             "id",
             "supplier_name",
+            "products.id",
             "products.product.id",
             "products.product.price_store",
             "products.product.amount_total",
@@ -1416,6 +1475,8 @@ if orders_lines is not None:
 
     orders_lines = orders_lines.rename(
         columns={
+            "id": "buyOrderId",
+            "products.id": "id",
             "products.amount_expected": "quantity",
             "products.product.id": "articleCode",
             "products.product.price_store": "price",
@@ -1481,7 +1542,7 @@ if new_orders_lines is not None and buy_orders_ids is not None:
     # Iterating orders_lines
     try:
         for i, row in new_orders_lines_.iterrows():
-            buyOrderId_line = buy_orders_ids[row["id"] == buy_orders_ids["buyOrderId"]]
+            buyOrderId_line = buy_orders_ids[row["buyOrderId"] == buy_orders_ids["buyOrderId"]]
             if not len(buyOrderId_line):
                 continue
             else:
@@ -1519,7 +1580,10 @@ if new_orders_lines is not None and buy_orders_ids is not None:
                                         "articleCode": row["articleCode"],
                                         "eanCode": row["eanCode"],
                                         "unlimitedStock": False,
-                                        "remoteId": row["articleCode"]
+                                        "remoteId": row["articleCode"],
+                                        "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
+                                            "%Y-%m-%dT%H:%M:%SZ"
+                                        ),
                                     },
                                 }
                             }
@@ -1551,7 +1615,10 @@ if new_orders_lines is not None and buy_orders_ids is not None:
                                 "productId": int(product_id),
                                 "buyOrderId": int(buyOrderId),
                                 "quantity": int(row["quantity"]),
-                                "remoteId": row["id"]
+                                "remoteId": row["id"],
+                                "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
+                                    "%Y-%m-%dT%H:%M:%SZ"
+                                ),
                             },
                         }
                     }
@@ -1625,7 +1692,10 @@ if update_orders_lines is not None:
                             "attributes": {
                                 "quantity": int(row["quantity"]),
                                 "price": float(row["price"]),
-                                },
+                                "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
+                                    "%Y-%m-%dT%H:%M:%SZ"
+                                ),
+                            },
                         }
                     }
                 )
@@ -1648,17 +1718,31 @@ receipt_lines_snapshot = get_snapshot("receipt_lines", SNAPSHOT_DIR)
 
 if receipt_lines is not None:
     # Keeping only relevant columns
-    receipt_lines = receipt_lines[["id", "created", "purchase_order_id"]]
-    buy_orders_lines_ids = buy_orders_lines_ids[["optiply_id", "id", "articleCode"]]
+    receipt_lines = receipt_lines[["id", "created", "purchase_order_id", "receipt_products"]]
+    buy_orders_lines_ids = buy_orders_lines_ids[["optiply_id", "id", "articleCode", "buyOrderId"]]
+    receipt_lines["receipt_products"] = receipt_lines["receipt_products"].fillna("[]")
+    receipt_lines = receipt_lines[receipt_lines['receipt_products'] != '[]']
 
-
-    receipt_lines = receipt_lines.rename(
-        columns={
-            "created": "occurred",
-            "id": "id",
-            "purchase_order_id": "purchaseOrderId",
-        }
-    )
+    if receipt_lines.empty:
+        pass
+    else:
+        receipt_lines = gs.explode_json_to_rows(receipt_lines, "receipt_products")
+        receipt_lines = receipt_lines[
+            [
+                "id",
+                "created",
+                "purchase_order_id",
+                "receipt_products.purchase_order_product_id"
+            ]
+        ]
+        receipt_lines = receipt_lines.rename(
+            columns={
+                "created": "occurred",
+                "id": "id",
+                "purchase_order_id": "buyOrderId",
+                "receipt_products.purchase_order_product_id": "buyOrderLineId"
+            }
+        )
 
     receipt_lines["quantity"] = 0
 
@@ -1712,9 +1796,9 @@ if new_receipt_lines is not None and buy_orders_lines_ids is not None:
         for i, row in new_receipt_lines_.iterrows():
 
             # find each order line optiply_id
-            # filter by id
+            # filter by buyOrderLineId
             buyOrderLineId_line = buy_orders_lines_ids[
-                row["purchaseOrderId"] == buy_orders_lines_ids["id"]
+                row["buyOrderLineId"] == buy_orders_lines_ids["id"]
             ]
 
             if not len(buyOrderLineId_line):
@@ -1736,6 +1820,10 @@ if new_receipt_lines is not None and buy_orders_lines_ids is not None:
                                 "quantity": int(row["quantity"]),
                                 "buyOrderLineId": int(buyOrderLineId),
                                 "occurred": row["occurred"].split("+")[0] + "Z",
+                                "remoteId": row["id"],
+                                "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
+                                    "%Y-%m-%dT%H:%M:%SZ"
+                                ),
                             },
                         }
                     }
@@ -1796,6 +1884,9 @@ if update_receipt_lines is not None:
                 "data": {
                     "type": "receiptLines",
                     "attributes": {"quantity": int(row["quantity"])},
+                    "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
+                        "%Y-%m-%dT%H:%M:%SZ"
+                    ),
                 }
             }
         )
