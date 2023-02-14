@@ -806,58 +806,60 @@ supplier_products = input.get("supplier_products", dtype="object")
 
 if supplier_products is not None:
     # Keeping only relevant columns
-    supplier_products = supplier_products[
-        [
-            "name",
-            "id",
-            "sku",
-            "price_store",
-            "ean",
-            "product_master_cartons",
-            "suppliers",
-            "amount_total",
-        ]
-    ]
 
-    # EFiltering rows without supplier
-    supplier_products = supplier_products[supplier_products['suppliers'] != "[]"]
-    if not len(supplier_products):
-        supplier_products["supplierName"] = ""
-    else:
-        supplier_products = gs.explode_json_to_rows(supplier_products, "suppliers")
+    if "suppliers" in supplier_products:
+        supplier_products = supplier_products[
+            [
+                "name",
+                "id",
+                "sku",
+                "price_store",
+                "ean",
+                "product_master_cartons",
+                "suppliers",
+                "amount_total",
+            ]
+        ]
+
+        # EFiltering rows without supplier
+        supplier_products = supplier_products[supplier_products['suppliers'] != "[]"]
+        if not len(supplier_products):
+            supplier_products["supplierName"] = ""
+        else:
+            supplier_products = gs.explode_json_to_rows(supplier_products, "suppliers")
+            supplier_products = supplier_products.rename(
+            columns={
+                "suppliers.name": "supplierName",
+            })
+
+        supplier_products = supplier_products[
+            [
+                "name",
+                "id",
+                "sku",
+                "price_store",
+                "ean",
+                "amount_total",
+                "supplierName",
+                "product_master_cartons"
+            ]
+        ]
+
         supplier_products = supplier_products.rename(
-        columns={
-            "suppliers.name": "supplierName",
-        })
+            columns={
+                "id": "articleCode",
+                "sku": "skuCode",
+                "ean": "eanCode",
+                "price_store": "price",
+                "amount_total": "stockLevel",
+            }
+        )
 
-    supplier_products = supplier_products[
-        [
-            "name",
-            "id",
-            "sku",
-            "price_store",
-            "ean",
-            "amount_total",
-            "supplierName",
-            "product_master_cartons"
-        ]
-    ]
-
-    supplier_products = supplier_products.rename(
-        columns={
-            "id": "articleCode",
-            "sku": "skuCode",
-            "ean": "eanCode",
-            "price_store": "price",
-            "amount_total": "stockLevel",
-        }
-    )
-
-    supplier_products["eanCode"] = supplier_products["eanCode"].apply(integer_converter)
-    supplier_products["skuCode"] = supplier_products["skuCode"].fillna("")
-    supplier_products["eanCode"] = supplier_products["eanCode"].fillna("")
-    supplier_products["price"] = supplier_products["price"].fillna(0)
-    supplier_products["stockLevel"] = supplier_products["stockLevel"].fillna(0)
+        supplier_products["eanCode"] = supplier_products["eanCode"].apply(integer_converter)
+        supplier_products["skuCode"] = supplier_products["skuCode"].fillna("")
+        supplier_products["eanCode"] = supplier_products["eanCode"].fillna("")
+        supplier_products["price"] = supplier_products["price"].fillna(0)
+        supplier_products["stockLevel"] = supplier_products["stockLevel"].fillna(0)
 
 supplier_products_snapshot = get_snapshot("supplier_products", SNAPSHOT_DIR)
 
