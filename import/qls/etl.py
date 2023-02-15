@@ -1047,8 +1047,10 @@ if new_supplier_products is not None:
                     row_json = json.loads(row.to_json())
                             
                     if row_json["product_master_cartons"] != "[]":
+                        #we choose the minimum amount value from the product_master_carton array as lotSize
                         product_master_carton = literal_eval(row_json["product_master_cartons"])
-                        lotSize = product_master_carton[0]["amount"] or 0  
+                        amounts = list(map(lambda product: product["amount"],product_master_carton))
+                        lotSize = min(amounts) or 0  
                     else: 
                         lotSize = 0
 
@@ -1173,8 +1175,10 @@ if update_supplier_products is not None:
             row_json = json.loads(row.to_json())
                     
             if row_json["product_master_cartons"] != "[]":
+                #we choose the minimum amount value from the product_master_carton array as lotSize
                 product_master_carton = literal_eval(row_json["product_master_cartons"])
-                lotSize = product_master_carton[0]["amount"] or 0   
+                amounts = list(map(lambda product: product["amount"],product_master_carton))
+                lotSize = min(amounts) or 0  
             else: 
                 lotSize = 0
             
