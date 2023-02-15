@@ -240,8 +240,9 @@ if update_products is not None:
     # Iterating produtcs
     for i, row in update_products.iterrows():
 
+        product_optiplyId = int(row['optiply_id'])
         # Preparing the URL
-        url = f"https://api.optiply.com/v1/products/{row['optiply_id']}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+        url = f"https://api.optiply.com/v1/products/{product_optiplyId}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
         # preparing payload
         payload = json.dumps(
@@ -1497,6 +1498,10 @@ if orders_lines is not None:
     orders_lines["eanCode"] = orders_lines["eanCode"].fillna("")
     orders_lines["price"] = orders_lines["price"].fillna(0)
     orders_lines["supplier_name"] = orders_lines["supplier_name"].fillna("")
+    orders_lines["quantity"] = orders_lines["quantity"].fillna(0)
+    orders_lines["stockLevel"] = orders_lines["stockLevel"].fillna(0)
+    orders_lines["name"] = orders_lines["name"].fillna("")
+    orders_lines = orders_lines[orders_lines['name'] != ""]
 
 orders_lines_snapshot = get_snapshot("orders_lines", SNAPSHOT_DIR)
 if orders_lines_snapshot is not None:
