@@ -433,37 +433,34 @@ if sell_orders_lines is not None:
     
     if not sell_order_lines.empty and "products" in sell_order_lines.columns:
         sell_orders_lines = gs.explode_json_to_rows(sell_orders_lines, "products")
-        sell_orders_lines["products.product"] = sell_orders_lines["products.product"].fillna("[]")
-        orders_lines = sell_orders_lines[sell_orders_lines['products.product'] != "[]"]
-        if not orders_lines.empty and "products.product.id" in orders_lines.columns:
-            sell_orders_lines = sell_orders_lines[
-                [
-                    "id",
-                    "products.product.id",
-                    "products.product.price_store",
-                    "products.product.amount_total",
-                    "products.product.name",
-                    "products.product.sku",
-                    "products.product.ean",
-                    "products.amount_ordered",
-                ]
+        sell_orders_lines = sell_orders_lines[
+            [
+                "id",
+                "products.product.id",
+                "products.product.price_store",
+                "products.product.amount_total",
+                "products.product.name",
+                "products.product.sku",
+                "products.product.ean",
+                "products.amount_ordered",
             ]
+        ]
 
-            sell_orders_lines = sell_orders_lines.rename(
-                columns={
-                    "products.amount_ordered": "quantity",
-                    "products.product.id": "articleCode",
-                    "products.product.price_store": "price",
-                    "products.product.amount_total": "stockLevel",
-                    "products.product.name": "name",
-                    "products.product.sku": "skuCode",
-                    "products.product.ean": "eanCode",
-                }
-            )
-            sell_orders_lines["eanCode"] = sell_orders_lines["eanCode"].apply(integer_converter)
-            sell_orders_lines["eanCode"] = sell_orders_lines["eanCode"].fillna("")
-            sell_orders_lines["price"] = sell_orders_lines["price"].fillna(0)
-            sell_orders_lines["quantity"] = sell_orders_lines["quantity"].fillna(0)
+        sell_orders_lines = sell_orders_lines.rename(
+            columns={
+                "products.amount_ordered": "quantity",
+                "products.product.id": "articleCode",
+                "products.product.price_store": "price",
+                "products.product.amount_total": "stockLevel",
+                "products.product.name": "name",
+                "products.product.sku": "skuCode",
+                "products.product.ean": "eanCode",
+            }
+        )
+        sell_orders_lines["eanCode"] = sell_orders_lines["eanCode"].apply(integer_converter)
+        sell_orders_lines["eanCode"] = sell_orders_lines["eanCode"].fillna("")
+        sell_orders_lines["price"] = sell_orders_lines["price"].fillna(0)
+        sell_orders_lines["quantity"] = sell_orders_lines["quantity"].fillna(0)
 
 sell_orders_lines_snapshot = get_snapshot("sell_orders_lines", SNAPSHOT_DIR)
 if sell_orders_lines_snapshot is not None:
