@@ -86,7 +86,7 @@ config_path = f"./config.json"
 # Importing products information
 
 ###functions
-input = gs.Reader()
+input = gs.Reader(INPUT_DIR)
 
 def integer_converter(value):
     try:
@@ -124,7 +124,7 @@ if products is not None:
     )
 
     if products["price_store"].any():
-        products["price"] = float(products["price_store"])
+        products["price"] = products["price_store"].astype(float)
     else:
         products["price"] = 0
 
