@@ -829,6 +829,7 @@ if supplier_products is not None:
             supplier_products = supplier_products.rename(
             columns={
                 "suppliers.name": "supplierName",
+                "suppliers.id": "supplierId"
             })
 
         supplier_products = supplier_products[
@@ -840,6 +841,7 @@ if supplier_products is not None:
                 "ean",
                 "amount_total",
                 "supplierName",
+                "supplierId",
                 "product_master_cartons"
             ]
         ]
@@ -1001,6 +1003,7 @@ if new_supplier_products is not None:
                                     "type": "suppliers",
                                     "attributes": {
                                         "name": row["supplierName"],
+                                        "remoteId": row["supplierId"],
                                         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
                                             "%Y-%m-%dT%H:%M:%SZ"
                                         ),
@@ -1338,67 +1341,34 @@ if new_buy_orders is not None:
                 # If no supplier found for row['name'] upload supplier
                 if len(supplier_data_json["data"]):
                     supplier_id = supplier_data_json["data"][0]["id"]
-                else:
-                    try:
-                        # Preparing the URL
-                        url = f"https://api.optiply.com/v1/suppliers?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
-                        # preparing payload
-                        payload = json.dumps(
-                            {
-                                "data": {
-                                    "type": "suppliers",
-                                    "attributes": {
-                                        "name": row["supplierName"],
-                                        "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
-                                            "%Y-%m-%dT%H:%M:%SZ"
-                                        ),
-                                    },
-                                }
+                    # preparing payload for buy_orders
+                    url = f"https://api.optiply.com/v1/buyOrders?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+                    payload = json.dumps(
+                        {
+                            "data": {
+                                "type": "buyOrders",
+                                "attributes": {
+                                    "placed": row["placed"].split("+")[0] + "Z",
+                                    "totalValue": row["totalValue"],
+                                    "supplierId": int(supplier_id),
+                                    "remoteId": row["id"],
+                                    "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
+                                        "%Y-%m-%dT%H:%M:%SZ"
+                                    ),
+                                },
                             }
-                        )
-                        # Send the new supplier
-                        response = auth._request("POST", url=url, data=payload)
-                        supplier_data_json = response.json()
-                        supplier_id = supplier_data_json["data"]["id"]
-
-                    except:
-                        raise Exception(
-                            f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
-                        )
-
-                    finally:
-                        # Appending supplier information on optiply_supplier table
-                        snapshot_records(
-                            new_suppliers, "suppliers", SNAPSHOT_DIR, pk="id"
-                        )
-                        suppliers = get_snapshot("suppliers", SNAPSHOT_DIR)
-                        suppliers_snapshot = get_snapshot("suppliers", SNAPSHOT_DIR)
-
-                # preparing payload for buy_orders
-                url = f"https://api.optiply.com/v1/buyOrders?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
-                payload = json.dumps(
-                    {
-                        "data": {
-                            "type": "buyOrders",
-                            "attributes": {
-                                "placed": row["placed"].split("+")[0] + "Z",
-                                "totalValue": row["totalValue"],
-                                "supplierId": int(supplier_id),
-                                "remoteId": row["id"],
-                                "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
-                                    "%Y-%m-%dT%H:%M:%SZ"
-                                ),
-                            },
                         }
-                    }
-                )
-                # Request to create the buy_order
-                response = auth._request("POST", url=url, data=payload)
-                # Keeping the data for the new buy_order
-                new_buy_orders_.loc[i, "optiply_id"] = str(
-                    response.json()["data"]["id"]
-                )
+                    )
+                    # Request to create the buy_order
+                    response = auth._request("POST", url=url, data=payload)
+                    # Keeping the data for the new buy_order
+                    new_buy_orders_.loc[i, "optiply_id"] = str(
+                        response.json()["data"]["id"]
+                    )
+                else:
+                    pass
+                
     except:
         raise Exception(
             f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
