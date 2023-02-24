@@ -1460,8 +1460,9 @@ if orders_lines is not None:
 
     # Exploding nested rows
     orders_lines = gs.explode_json_to_rows(orders_lines, "products")
-    orders_lines["products.product"] = orders_lines["products.product"].fillna("[]")
-    orders_lines = orders_lines[orders_lines['products.product'] != "[]"]
+    if "products.product" in orders_lines.columns:
+        orders_lines["products.product"] = orders_lines["products.product"].fillna("")
+        orders_lines = orders_lines[orders_lines['products.product'] != ""]
     if not orders_lines.empty and "products.product.id" in orders_lines.columns:
         orders_lines = orders_lines[
             [   
