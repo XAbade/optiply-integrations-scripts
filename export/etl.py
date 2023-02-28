@@ -1,0 +1,472 @@
+import gluestick as gs
+import pandas as pd
+from numpy import nan as npnan
+import os
+import requests
+import json
+from utils.auth import OptiplyAuthenticator
+from utils.tools import snapshot_records, get_snaphot
+
+# standard directory for hotglue
+ROOT_DIR = os.environ.get("ROOT_DIR", ".")
+INPUT_DIR = f"{ROOT_DIR}/sync-output"
+OUTPUT_DIR = f"{ROOT_DIR}/etl-output"
+SNAPSHOT_DIR = f"{ROOT_DIR}/snapshots"
+TARGET_NAME = os.environ.get("TAP", "")
+
+# Get tenant config
+config_path = f"{SNAPSHOT_DIR}/tenant-config.json"
+
+if os.path.exists(config_path):
+    with open(config_path) as f:
+        config = json.load(f)
+else:
+    raise Exception("No 'tenant-config.json' provided.")
+
+api_creds = config["apiCredentials"]
+auth = OptiplyAuthenticator(api_creds, config_path)
+
+# Get config
+config_path = f"./config.json"
+if os.path.exists(config_path):
+    with open(config_path) as f:
+        configjs = json.load(f)
+    second_flavor = configjs.get(
+        "second_flavor", False
+    )  # Only completed orders? No as default
+else:
+    second_flavor = False  # TODO set to false when developing is done
+
+# Check if "UpdateInventory" stream will work
+# (there's a 'remoteIdMap' in the attributes of a product to be able to map the receiptlines to the products)
+response = auth._request(
+    "GET", url="https://api.optiply.com/v1/products", params={"page[limit]": 1}
+)
+response = response.json()["data"]
+
+if len(response) > 0:
+    response = response[0]["attributes"]
+    sync_receiptlines = "remoteIdMap" in response.keys()
+else:
+    sync_receiptlines = False
+
+# Products
+
+# Getting snapshots to filter only new receiptLines
+snap_receiptLines = get_snaphot("receipt_export", SNAPSHOT_DIR)
+print(f"DEBUG: Getting snapshot for receiptLines")
+if snap_receiptLines is not None:
+    # getting the last sent id
+    the_ID = snap_receiptLines["id"].max()
+    print(f"DEBUG: Getting receiptLines with id > {the_ID}")
+    # Preparing url to filter the receiptLines by the ascending ID
+    url = f"https://api.optiply.com/v1/receiptLines?filter[id][gt]={the_ID}&page[limit]=100&sort=id"
+else:
+    # Preparing url for no previous receipt lines ID
+    print(f"DEBUG: Getting all receiptLines")
+    url = f"https://api.optiply.com/v1/receiptLines"
+
+if sync_receiptlines:
+    # Fetching the Data
+    data = auth.get_data(url=url)
+    # Transforming it into a pd.DataFrame
+    receiptLines = pd.DataFrame(data)
+else:
+    print(
+        "DEBUG: No 'attributes.remoteIdMap' was found on products, we're skipping 'UpdateInventory' stream because this is a required field for this stream."
+    )
+    receiptLines = pd.DataFrame()
+
+# if the ReceiptLines is not empty do the necessary changes and save the snapshot
+if not receiptLines.empty:
+    # Ensure type int in id
+    receiptLines["id"] = receiptLines["id"].astype(int)
+    # Save snapshot
+    print(f"DEBUG: Snapshotting receiptLines")
+    snapshot_records(receiptLines[["id"]], "receipt_export", SNAPSHOT_DIR, pk="id")
+else:
+    print("LOGGING: [ReceiptLines] No new data was fetched in this run")
+    receiptLines = None
+
+
+if receiptLines is not None:
+    # Exploding receipt lines on 'attributes'
+    print("DEBUG: Exploding 'attributes' column")
+    receiptLines = gs.explode_json_to_cols(receiptLines, "attributes")
+
+    # Selecting only relevant fields
+    if not receiptLines.empty:
+        receiptLines = receiptLines[
+            ["id", "attributes.resourceId", "attributes.quantity"]
+        ]
+
+
+# Getting the Product_Id associated with the receitpLine
+
+if receiptLines is not None:
+
+    # Preparing Auth Headers
+    headers = {
+        "Content-Type": "application/vnd.api+json",
+        "Authorization": f"Bearer {auth.access_token()}",
+    }
+
+    data = []
+
+    print("DEBUG: Getting product_id associated with receiptLines")
+    for i, row in receiptLines.iterrows():
+
+        url = f"https://api.optiply.com/v1/receiptLines/{row['id']}/buyOrderLine"
+
+        # Getting the repsonse from the endpoint
+        print(f"DEBUG: GET [receiptLines/{row['id']}/buyOrderLine]")
+        response = requests.request("GET", url, headers=headers)
+
+        if response.status_code == 200:
+
+            # parsing the repsonse
+            resp = response.json()
+            # data += [resp['data'].update({
+            #     'receipt_id':row['id'],
+            #     'quantity':row['attributes.quantity']
+            #     })]
+            # data += [resp['data']]
+            receiptLines.loc[i, "productId"] = int(
+                resp["data"]["attributes"]["productId"]
+            )
+        else:
+            raise Exception(response.text)
+
+    # ensuring types
+    receiptLines["productId"] = receiptLines["productId"].astype(int)
+
+
+# Gettign the data to match the product Id
+
+if receiptLines is not None:
+    # Preparing endpoint
+    url = "https://api.optiply.com/v1/products"
+
+    data = auth.get_data(url=url)
+
+    products = pd.DataFrame(data)
+    products["id"] = products["id"].astype(int)
+
+    # Exploding the products 'attributes' column
+    products = gs.explode_json_to_cols(products, "attributes")
+
+    # selecting only relevant columns
+    products = products[
+        ["id", "attributes.skuCode", "attributes.name", "attributes.remoteIdMap"]
+    ]
+    products["attributes.remoteIdMap"] = (
+        products["attributes.remoteIdMap"]
+        .astype(str)
+        .str.extract("\[(.*?)\]", expand=False)
+    )
+
+    # Merginng receipt lines with product information to build the payload
+    if not receiptLines.empty:
+        receiptLines = receiptLines.merge(
+            products, left_on="productId", right_on="id", how="left"
+        )
+
+
+if receiptLines is not None:
+    # Building the payload
+    data = []
+    for i, row in receiptLines.iterrows():
+
+        data += [
+            {
+                "product_name": row["attributes.name"],
+                "variant_id": row["attributes.remoteIdMap"],
+                "sku": row["attributes.skuCode"],
+                "quantity": row["attributes.quantity"],
+                "operation": "add",
+            }
+        ]
+
+    # Saving the payload as singer format
+    payload = pd.DataFrame(data)
+
+    # payload.to_csv(f"{OUTPUT_DIR}/UpdateInventory.csv",index=False)
+    gs.to_singer(payload, "UpdateInventory", OUTPUT_DIR)
+
+
+# Buy Orders
+# Getting snapshots to filter only new BuyOrders
+buy_orders_snap = get_snaphot("export_optiply_buy_orders", SNAPSHOT_DIR)
+
+if buy_orders_snap is not None:
+    # getting the last updated_at value
+    last_check = (
+        pd.to_datetime(buy_orders_snap["updated_at"])
+        .max()
+        .strftime("%Y-%m-%dT%H:%M:%SZ")
+    )
+
+    # Preparing url to filter the BuyOrders since the last updated_at registered
+    url = f"https://api.optiply.com/v1/buyOrders?filter[completed]=null&page[limit]=100&filter[updatedAt][gt]={last_check}"
+else:
+    # Preparing url for no previous receipt lines ID
+    url = f"https://api.optiply.com/v1/buyOrders?filter[completed]=null&page[limit]=100"
+
+# getting the data
+data = auth.get_data(url)
+# creating the DataFrame
+buyOrders = pd.DataFrame(data)
+
+# if the BuyOrders is not empty do the necessary changes and save the snapshot
+if not buyOrders.empty:
+
+    # Ensure type int in id
+    buyOrders["id"] = buyOrders["id"].astype(int)
+
+    # Explode necessary columns
+    buyOrders = gs.explode_json_to_cols(buyOrders, "attributes")
+    buyOrders = gs.explode_json_to_cols(buyOrders, "relationships")
+    buyOrders = gs.explode_json_to_cols(buyOrders, "relationships.buyOrderLines")
+    buyOrders = gs.explode_json_to_cols(buyOrders, "relationships.buyOrderLines.links")
+
+    # Selecting only relevant columns
+    buyOrders = buyOrders[
+        [
+            "id",
+            "attributes.placed",
+            "attributes.updatedAt",
+            "attributes.supplierId",  # Will merge with suppliers data
+            "relationships.buyOrderLines.links.related",  # Necessary to get the order lines
+        ]
+    ]
+
+    buyOrders = buyOrders.rename(
+        columns={
+            "attributes.updatedAt": "updated_at",
+            "attributes.placed": "placed",
+            "attributes.supplierId": "supplierId",
+        }
+    )
+
+    # Save snapshot
+    snapshot_records(
+        buyOrders[["id", "updated_at"]],
+        "export_optiply_buy_orders",
+        SNAPSHOT_DIR,
+        pk="id",
+    )
+else:
+    print("LOGGING: [BuyOrders] No new data was fetched in this run")
+    buyOrders = None
+
+
+# Getting suppliers to relate supplierId with deliveryTime in BuyOrderLines
+# and then save them to the snapshot for it to be used later.
+suppliers_snap = get_snaphot("export_optiply_suppliers", SNAPSHOT_DIR)
+
+if suppliers_snap is not None:
+    last_check = (
+        pd.to_datetime(suppliers_snap["updated_at"])
+        .max()
+        .strftime("%Y-%m-%dT%H:%M:%SZ")
+    )
+    url = f"https://api.optiply.com/v1/suppliers?page[limit]=100&filter[updatedAt][gt]={last_check}"
+else:
+    url = "https://api.optiply.com/v1/suppliers"
+
+# Getting suppliers from Optiply using the datetime filter
+data = auth.get_data(url)
+suppliers = pd.DataFrame(data)
+
+# If the output is not empty, snapshot it.
+if not suppliers.empty:
+    # Explode the attributes to get the updatedAt and the deliveryTime
+    suppliers = gs.explode_json_to_cols(suppliers, "attributes")
+    suppliers = suppliers[["id", "attributes.deliveryTime", "attributes.updatedAt"]]
+
+    # Rename the columns
+    suppliers = suppliers.rename(
+        columns={
+            "attributes.deliveryTime": "deliveryTime",
+            "attributes.updatedAt": "updated_at",
+        }
+    )
+
+    # Snapshot it
+    snapshot_records(suppliers, "export_optiply_suppliers", SNAPSHOT_DIR, pk="id")
+
+# Delete products variable
+del suppliers, data, suppliers_snap
+
+# Getting suppliers information into buyOrders
+if buyOrders is not None and not buyOrders.empty:
+
+    # Keeping necessary columns
+    suppliers_snap = get_snaphot("export_optiply_suppliers", SNAPSHOT_DIR)
+    suppliers_monta = get_snaphot("suppliers_monta", SNAPSHOT_DIR)
+
+    # Ensuring type for merge and other operations.
+    suppliers_snap["id"] = suppliers_snap["id"].astype("int64")
+
+    # merging
+    buyOrders = buyOrders.merge(
+        suppliers_snap,
+        how="left",
+        left_on="supplierId",
+        right_on="id",
+        suffixes=["", "_supplier"],
+    )
+
+    # In case second flavor is true, merge with suppliers_monta
+    if second_flavor:
+        buyOrders = buyOrders.merge(
+            suppliers_monta, how="left", left_on="supplierId", right_on="supplier_id"
+        )
+
+    # In case of a null deliveryTime will set to zero.
+    buyOrders["deliveryTime"] = buyOrders["deliveryTime"].fillna(0)
+    buyOrders["deliveryTime"] = buyOrders["deliveryTime"].astype("int64")
+
+    # Convering deliveryTime from integer to days timedelta
+    buyOrders["deliveryTime"] = pd.to_timedelta(buyOrders["deliveryTime"], "d")
+    buyOrders["placed"] = pd.to_datetime(buyOrders["placed"])
+    buyOrders["delivery_date"] = buyOrders["placed"] + buyOrders["deliveryTime"]
+    buyOrders = buyOrders.drop(columns="deliveryTime")
+
+
+# Getting products to relate productId with sku in BuyOrderLines
+# and then save them to the snapshot for it to be used later.
+products_snap = get_snaphot("export_optiply_products", SNAPSHOT_DIR)
+
+if products_snap is not None:
+    last_check = (
+        pd.to_datetime(products_snap["updated_at"]).max().strftime("%Y-%m-%dT%H:%M:%SZ")
+    )
+    url = f"https://api.optiply.com/v1/products?page[limit]=100&filter[updatedAt][gt]={last_check}"
+else:
+    url = "https://api.optiply.com/v1/products"
+
+# Getting products from Optiply using the datetime filter
+data = auth.get_data(url)
+products = pd.DataFrame(data)
+
+# If the output is not empty, snapshot it.
+if not products.empty:
+    # Explode the attributes to get the updatedAt and the skuCode
+    products = gs.explode_json_to_cols(products, "attributes")
+    products = products[["id", "attributes.skuCode", "attributes.updatedAt"]]
+
+    # Rename the columns
+    products = products.rename(
+        columns={"attributes.skuCode": "sku", "attributes.updatedAt": "updated_at"}
+    )
+
+    # Snapshot it
+    snapshot_records(products, "export_optiply_products", SNAPSHOT_DIR, pk="id")
+
+# Delete products variable
+del products, data, products_snap
+
+
+def fill_products(df: pd.DataFrame):
+
+    mask = df["sku"].isna()
+
+    df_ok = df[~mask]
+    df_nok = df[mask]
+
+    for i, row in df_nok.iterrows():
+
+        # GETs the product data using product_id
+        response = auth._request(
+            "GET",
+            url=f"https://api.optiply.com/v1/products?page[limit]=100&filter[id]={row['attributes.productId']}",
+        )
+
+        # Finding the SKU of the product
+        data = response.json()["data"]
+
+        if data:
+            product_sku = data[0]["attributes"]["skuCode"]
+        else:
+            print(
+                f"DEBUG: No product data found for product_id [{row['attributes.productId']}]\nSkipping BuyOrderLine..."
+            )
+            product_sku = None
+
+        # Updates the dataframe's sku
+        df_nok.loc[i, "sku"] = product_sku
+
+    return pd.concat([df_ok, df_nok])
+
+
+# Placing product information in the buyOrderLines DataFrame
+
+# Get products snapshot
+products_snap = get_snaphot("export_optiply_products", SNAPSHOT_DIR)
+
+# Getting BuyOrderLines
+if buyOrders is not None and not buyOrders.empty:
+
+    # Getting the buyOrderLines for each buyOrder
+    for _, bo_row in buyOrders.iterrows():
+
+        # Getting data for suppliers
+        data = auth.get_data(bo_row["relationships.buyOrderLines.links.related"])
+        bo_lines = pd.DataFrame(data)
+        bo_lines = gs.explode_json_to_cols(bo_lines, "attributes")
+        bo_lines = bo_lines[["attributes.quantity", "attributes.productId"]]
+        bo_lines = bo_lines.rename(columns={"attributes.quantity": "quantity"})
+
+        # Merge with products table
+        bo_lines = bo_lines.merge(
+            products_snap, how="left", left_on="attributes.productId", right_on="id"
+        )
+
+        # Filling up products that were not in the snpashots
+        bo_lines = fill_products(bo_lines)
+
+        # Filtering out deleted products
+        bo_lines = bo_lines[~bo_lines["sku"].isna()]
+
+        # just keep the quantity and sku
+        bo_lines = bo_lines[["quantity", "sku"]]
+        # bo_lines = bo_lines.dropna('sku')
+        buyOrders.loc[_, "lines"] = bo_lines.to_json(orient="records")
+
+    buyOrders = buyOrders.drop(columns="relationships.buyOrderLines.links.related")
+
+
+if buyOrders is not None and not buyOrders.empty:
+    if second_flavor is True:
+        # Keeping only necessary columns
+        buyOrders = buyOrders[["id", "placed", "delivery_date", "lines", "Code"]]
+
+        # Transforming the information into unified schema.
+        buyOrders = buyOrders.rename(
+            columns={
+                "id": "id",
+                "Code": "customer_id",
+                "placed": "transaction_date",
+                "delivery_date": "created_at",
+                "lines": "line_items",
+            }
+        )
+        # Creating the singer file
+        gs.to_singer(buyOrders, "BuyOrders", OUTPUT_DIR)
+    else:
+        # Keeping only necessary columns
+        buyOrders = buyOrders[["id", "placed", "delivery_date", "lines", "supplierId"]]
+
+        # Transforming the information into unified schema.
+        buyOrders = buyOrders.rename(
+            columns={
+                "id": "id",
+                "supplierId": "customer_id",
+                "placed": "transaction_date",
+                "delivery_date": "created_at",
+                "lines": "line_items",
+            }
+        )
+        # Creating the singer file
+        gs.to_singer(buyOrders, "BuyOrders", OUTPUT_DIR)
