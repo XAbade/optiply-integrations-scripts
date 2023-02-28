@@ -812,7 +812,7 @@ if supplier_products is not None:
                 "name",
                 "id",
                 "sku",
-                "price_store",
+                "price_cost",
                 "ean",
                 "product_master_cartons",
                 "suppliers",
@@ -837,7 +837,7 @@ if supplier_products is not None:
                 "name",
                 "id",
                 "sku",
-                "price_store",
+                "price_cost",
                 "ean",
                 "amount_total",
                 "supplierName",
@@ -851,7 +851,7 @@ if supplier_products is not None:
                 "id": "articleCode",
                 "sku": "skuCode",
                 "ean": "eanCode",
-                "price_store": "price",
+                "price_cost": "price",
                 "amount_total": "stockLevel",
             }
         )
@@ -1430,7 +1430,7 @@ if orders_lines is not None:
 
     # Exploding nested rows
     orders_lines = gs.explode_json_to_rows(orders_lines, "products")
-    if "products.product" in orders_lines.columns:
+    if "products.product" in orders_lines.columns and "products.product.id" not in orders_lines.columns:
         orders_lines["products.product"] = orders_lines["products.product"].fillna("")
         orders_lines = orders_lines[orders_lines['products.product'] != ""]
     if not orders_lines.empty and "products.product.id" in orders_lines.columns:
@@ -1694,9 +1694,8 @@ orders_lines_snapshot = get_snapshot("orders_lines", SNAPSHOT_DIR)
 
 receipt_lines = input_data.get("receipt_lines")
 buy_orders_lines_ids = get_snapshot("orders_lines", SNAPSHOT_DIR)
-receipt_lines_snapshot = get_snapshot("receipt_lines", SNAPSHOT_DIR)
 
-if receipt_lines is not None:
+if receipt_lines is not None and not buy_orders_lines_ids.empty:
     # Keeping only relevant columns
     receipt_lines = receipt_lines[["id", "created", "purchase_order_id", "receipt_products"]]
     buy_orders_lines_ids = buy_orders_lines_ids[["optiply_id", "id", "articleCode", "buyOrderId"]]
