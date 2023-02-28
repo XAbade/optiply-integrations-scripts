@@ -812,7 +812,7 @@ if supplier_products is not None:
                 "name",
                 "id",
                 "sku",
-                "price_store",
+                "price_cost",
                 "ean",
                 "product_master_cartons",
                 "suppliers",
@@ -837,7 +837,7 @@ if supplier_products is not None:
                 "name",
                 "id",
                 "sku",
-                "price_store",
+                "price_cost",
                 "ean",
                 "amount_total",
                 "supplierName",
@@ -851,7 +851,7 @@ if supplier_products is not None:
                 "id": "articleCode",
                 "sku": "skuCode",
                 "ean": "eanCode",
-                "price_store": "price",
+                "price_cost": "price",
                 "amount_total": "stockLevel",
             }
         )
