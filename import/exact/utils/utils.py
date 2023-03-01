@@ -59,3 +59,7 @@ def get_row_value(row, map, name):
     if pd.isnull(value):
         return None
     return value
+
+def str_to_datetime(str):
+    new_date = datetime.strptime(str, '%Y-%m-%dT%H:%M:%S')
+    return new_date

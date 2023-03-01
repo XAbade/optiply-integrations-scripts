@@ -24,3 +24,30 @@ class Supplier(BaseModel):
     remoteId: str
     emails: Optional[List[str]]
     deliveryTime: Optional[int]
+
+class SupplierProduct(BaseModel):
+    name: str
+    remoteId: str
+    price: Optional[float]
+    skuCode: Optional[str]
+    status: Optional[str]
+    eanCode: Optional[str]
+    lotSize: Optional[int]
+    minimumPurchaseQuantity: Optional[int]
+    deliveryTime: Optional[int]
+    productId: str
+    supplierId: str
+
+class SellOrder(BaseModel):
+    totalValue: str
+    remoteId: str
+    placed: datetime
+    completed: Optional[datetime]
+
+class SellOrderLine(BaseModel):
+    optiplyWebshopProductArticleCode: Optional[str]
+    quantity: int
+    subtotalValue: float
+    sellOrderId: str
+    productId: str
+
