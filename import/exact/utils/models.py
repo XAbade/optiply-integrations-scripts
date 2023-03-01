@@ -51,3 +51,16 @@ class SellOrderLine(BaseModel):
     sellOrderId: str
     productId: str
 
+class BuyOrder(BaseModel):
+    remoteId: str
+    supplierId: str
+    placed: datetime
+    totalValue: float
+
+class BuyOrderLine(BaseModel):
+    optiplyWebshopProductArticleCode: Optional[str]
+    quantity: int
+    subtotalValue: float
+    buyOrderId: str
+    productId: str
+    remoteId: str

@@ -36,7 +36,7 @@ def clean_payload(item):
     output = {}
     for k, v in item.items():
         if isinstance(v, datetime):
-            dt_str = v.strftime("%Y-%m-%dT%H:%M:%S%z")
+            dt_str = v.strftime("%Y-%m-%dT%H:%M:%SZ")
             if len(dt_str) > 20:
                 output[k] = f"{dt_str[:-2]}:{dt_str[-2:]}"
             else:

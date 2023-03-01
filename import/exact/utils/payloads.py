@@ -1,5 +1,5 @@
 import datetime
-from utils.models import Product, Supplier, SupplierProduct, SellOrder, SellOrderLine
+from utils.models import Product, Supplier, SupplierProduct, SellOrder, SellOrderLine, BuyOrder, BuyOrderLine
 from utils.utils import get_row_value, get_status, clean_payload, str_to_datetime
 
 def get_product_payload(row, map):
@@ -52,6 +52,7 @@ def get_supplier_product_payload(row, map):
         "skuCode": get_row_value(row, map, "skuCode"),
         "status": get_row_value(row, map, "status"),
         "eanCode": get_row_value(row, map, "eanCode"),
+        "preferred": get_row_value(row, map, "preferred"),
         "price": price,
         "deliveryTime": 1 if deliveryTime <= 0 else deliveryTime,
         "status": "enabled",
@@ -89,7 +90,7 @@ def get_sell_order_line_payload(row, map):
     sell_order_line = {
         "optiplyWebshopProductArticleCode": get_row_value(row, map, "optiplyWebshopProductArticleCode"),
         "quantity": get_row_value(row, map, "quantity"),
-        "subtotalValue": get_row_value(row, map, "subtotalValue"),
+        "subtotalValue": 0,
         "sellOrderId":get_row_value(row, map, "sellOrderId"),
         "productId":get_row_value(row, map, "productId"),
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
@@ -101,3 +102,37 @@ def get_sell_order_line_payload(row, map):
     sell_order_line = SellOrderLine(**sell_order_line)
     sell_order_line_payload = clean_payload(sell_order_line.dict())
     return sell_order_line_payload
+
+def get_buy_order_payload(row, map):
+    buy_order = {
+        "remoteId": get_row_value(row, map, "remoteId"),
+        "supplierId": get_row_value(row, map, "supplierId"),
+        "placed": get_row_value(row, map, "placed"),
+        "totalValue": 0,
+        "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
+            "%Y-%m-%dT%H:%M:%SZ"
+        ),
+    }
+
+    #validating and cleaning the product payload
+    buy_order = BuyOrder(**buy_order)
+    buy_order_payload = clean_payload(buy_order.dict())
+    return buy_order_payload
+
+def get_buy_order_line_payload(row, map):
+    buy_order_line = {
+        "optiplyWebshopProductArticleCode": get_row_value(row, map, "optiplyWebshopProductArticleCode"),
+        "quantity": 0,
+        "subtotalValue": 0,
+        "buyOrderId":get_row_value(row, map, "buyOrderId"),
+        "productId":get_row_value(row, map, "productId"),
+        "remoteId": get_row_value(row, map, "remoteId"),
+        "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
+            "%Y-%m-%dT%H:%M:%SZ"
+        ),
+    }
+
+    #validating and cleaning the product payload
+    buy_order_line = BuyOrderLine(**buy_order_line)
+    buy_order_line_payload = clean_payload(buy_order_line.dict())
+    return buy_order_line_payload
