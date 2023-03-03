@@ -805,7 +805,7 @@ if (
 
     if inventory_items_snap is not None:
         products_snapshot = products_snapshot[
-            ~products_snapshot["optiply_id"].isin(inventory_items_snap["optiply_id"])
+            ~products_snapshot["optiply_id"].isin(inventory_items_snap["supplier_product_id"])
         ]
 
     products_snapshot = products_snapshot.drop_duplicates("id")
