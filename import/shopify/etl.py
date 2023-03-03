@@ -609,66 +609,66 @@ if new_orders is not None:
         # Snapshotting orders
         orders = snapshot_records(new_orders, "orders", SNAPSHOT_DIR, pk="id")
 
-if update_orders is not None:
+# if update_orders is not None:
 
-    # Get only completed as default (pullAllOrders == True)
-    update_orders = update_orders[update_orders["status"] != "cancelled"]
-    update_orders = update_orders[~update_orders["optiply_id"].isna()]
+#     # Get only completed as default (pullAllOrders == True)
+#     update_orders = update_orders[update_orders["status"] != "cancelled"]
+#     update_orders = update_orders[~update_orders["optiply_id"].isna()]
 
-    if not pullAllOrders:
-        update_orders = update_orders[update_orders["status"] == "completed"]
+#     if not pullAllOrders:
+#         update_orders = update_orders[update_orders["status"] == "completed"]
 
-    update_orders = update_orders.reset_index()
+#     update_orders = update_orders.reset_index()
 
-    for i, row in update_orders.iterrows():
+#     for i, row in update_orders.iterrows():
 
-        url = f"https://api.optiply.com/v1/sellOrders/{int(row['optiply_id'])}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+#         url = f"https://api.optiply.com/v1/sellOrders/{int(row['optiply_id'])}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
-        order_lines_dummy = order_lines[order_lines["id"] == row["id"]]
-        # Changed productId for optiply_id, it will work the same as in line 446
-        order_lines_dummy = order_lines_dummy[~order_lines_dummy["optiply_id"].isna()]
+#         order_lines_dummy = order_lines[order_lines["id"] == row["id"]]
+#         # Changed productId for optiply_id, it will work the same as in line 446
+#         order_lines_dummy = order_lines_dummy[~order_lines_dummy["optiply_id"].isna()]
 
-        if not order_lines_dummy.empty:
-            # Checks if the order lines has valid product ids
+#         if not order_lines_dummy.empty:
+#             # Checks if the order lines has valid product ids
 
-            lines = []
+#             lines = []
 
-            for j, row2 in order_lines_dummy.iterrows():
+#             for j, row2 in order_lines_dummy.iterrows():
 
-                lines.append(
-                    {
-                        "quantity": row2["line_items.quantity"],
-                        "subtotalValue": row2["line_items.price"],
-                        "productId": int(row2["optiply_id"]),
-                    }
-                )
+#                 lines.append(
+#                     {
+#                         "quantity": row2["line_items.quantity"],
+#                         "subtotalValue": row2["line_items.price"],
+#                         "productId": int(row2["optiply_id"]),
+#                     }
+#                 )
 
-            payload = json.dumps(
-                {
-                    "data": {
-                        "type": "sellOrders",
-                        "attributes": {
-                            "orderLines": lines,
-                            "remoteId": row["id"],
-                            "completed": row["closed_at"],
-                            "placed": row["created_at"],
-                            "totalValue": row["total_price"],
-                            "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
-                                "%Y-%m-%dT%H:%M:%SZ"
-                            ),
-                        },
-                    }
-                }
-            )
+#             payload = json.dumps(
+#                 {
+#                     "data": {
+#                         "type": "sellOrders",
+#                         "attributes": {
+#                             "orderLines": lines,
+#                             "remoteId": row["id"],
+#                             "completed": row["closed_at"],
+#                             "placed": row["created_at"],
+#                             "totalValue": row["total_price"],
+#                             "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
+#                                 "%Y-%m-%dT%H:%M:%SZ"
+#                             ),
+#                         },
+#                     }
+#                 }
+#             )
 
-        else:
-            continue
+#         else:
+#             continue
 
-        # Update the order
-        response = auth._request("PATCH", url=url, data=payload)
+#         # Update the order
+#         response = auth._request("PATCH", url=url, data=payload)
 
-        # Update the snapshot
-        update_orders.loc[i, "optiply_id"] = str(response.json()["data"]["id"])
+#         # Update the snapshot
+#         update_orders.loc[i, "optiply_id"] = str(response.json()["data"]["id"])
 
 # Snapshotting orders
 orders = snapshot_records(update_orders, "orders", SNAPSHOT_DIR, pk="id")
