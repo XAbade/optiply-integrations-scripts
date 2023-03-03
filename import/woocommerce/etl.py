@@ -373,9 +373,7 @@ if update_products is not None:
 
         # Preparing the URL
         url = f"https://api.optiply.com/v1/products/{int(row['optiply_id'])}?accountId={api_creds['account_id']}"
-        price = str(row['price'])
-        if "-" in price:
-            price = "-"+price.replace('-','00')
+        price = str(row['price']).replace('-','0')
 
         # # Preparing Auth Headers
         # headers = {
