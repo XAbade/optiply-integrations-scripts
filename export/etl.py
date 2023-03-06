@@ -12,7 +12,8 @@ ROOT_DIR = os.environ.get("ROOT_DIR", ".")
 INPUT_DIR = f"{ROOT_DIR}/sync-output"
 OUTPUT_DIR = f"{ROOT_DIR}/etl-output"
 SNAPSHOT_DIR = f"{ROOT_DIR}/snapshots"
-TARGET_NAME = os.environ.get("TAP", "")
+ENV_ID = os.environ.get("ENV_ID", "dev.hotglue.optiply.nl")
+TENANT_ID = os.environ.get('USER_ID', os.environ.get('TENANT', 'test-user'))
 
 # Get tenant config
 config_path = f"{SNAPSHOT_DIR}/tenant-config.json"
@@ -26,16 +27,22 @@ else:
 api_creds = config["apiCredentials"]
 auth = OptiplyAuthenticator(api_creds, config_path)
 
-# Get config
-config_path = f"./config.json"
-if os.path.exists(config_path):
-    with open(config_path) as f:
-        configjs = json.load(f)
-    second_flavor = configjs.get(
-        "second_flavor", False
-    )  # Only completed orders? No as default
-else:
-    second_flavor = False  # TODO set to false when developing is done
+# Check for second_flavor flag for Montapacking
+second_flavor = False  # NOTE: Switch this flag to true if testing locally
+
+# Get it from the linked source
+api_key = os.environ.get("API_KEY", "4JKWUk1pplawD9glfloRC9x2l8oF8sU18FPUNdjJ") # x-api-key
+flow_id = "p6BFCREDz"
+url = f'https://client-api.hotglue.xyz/{ENV_ID}/{flow_id}/{TENANT_ID}/linkedSources?config=true'
+headers={"Content-Type": "application/json", "x-api-key": api_key}
+
+response = requests.get(url=url, headers=headers)
+data = response.json()
+source = next((x for x in data if x['tap'] == "montapacking"), None)
+
+if source:
+    config = source.get("config", dict())
+    second_flavor = config.get("second_flavor", False)
 
 # Check if "UpdateInventory" stream will work
 # (there's a 'remoteIdMap' in the attributes of a product to be able to map the receiptlines to the products)
