@@ -203,8 +203,8 @@ if products is not None:
     # products["notBeingBought"] = False
 
     # Setting 'status' as enable or disable
-    products["status"] = (products["status"] == "trash").map(
-        {False: "enabled", True: "disabled"}
+    products["status"] = (products["status"] == "publish").map(
+        {True: "enabled", False: "disabled"}
     )
 
     # Filling nan tock level with 0
