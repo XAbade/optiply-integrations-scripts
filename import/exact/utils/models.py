@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field, validator, constr
 
 class Product(BaseModel):
     name: str
-    unlimitedStock: bool
+    unlimitedStock: bool = False
     stockLevel: int
     skuCode: Optional[str]
     eanCode: Optional[str]

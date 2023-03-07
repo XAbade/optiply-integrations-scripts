@@ -54,7 +54,7 @@ def get_supplier_product_payload(row, map):
         "eanCode": get_row_value(row, map, "eanCode"),
         "preferred": get_row_value(row, map, "preferred"),
         "price": price,
-        "deliveryTime": 1 if deliveryTime <= 0 else deliveryTime,
+        "deliveryTime": deliveryTime if deliveryTime > 0 else None,
         "status": "enabled",
         "productId": get_row_value(row, map, "productId"),
         "supplierId": get_row_value(row, map, "supplierId"),
