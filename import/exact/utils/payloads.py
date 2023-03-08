@@ -2,8 +2,17 @@ import datetime
 from utils.models import Product, Supplier, SupplierProduct, SellOrder, SellOrderLine, BuyOrder, BuyOrderLine
 from utils.utils import get_row_value, get_status, clean_payload, str_to_datetime
 
-def get_product_payload(row, map):
+def get_product_payload(row, map, multiple_warehouses, unit_factors, unit_filter):
+    purchase_unit = get_row_value(row, map, "Unit")
+    if unit_filter and purchase_unit:
+        unit_factor = unit_factors[row[purchase_unit]]
+    else:
+        unit_factor = 1
+    
     status = get_status(row["IsMakeItem"], row["IsPurchaseItem"])
+    single_stock = row["CurrentStock"] - row["PlannedStockOut"]
+    multiple_stock = row["InStock"] - row["PlanningOut"]
+    stock = (multiple_stock if multiple_warehouses else single_stock) * unit_factor
     product = {
         "remoteId": get_row_value(row, map, "remoteId"),
         "name": get_row_value(row, map, "name"),
@@ -11,8 +20,8 @@ def get_product_payload(row, map):
         "articleCode": get_row_value(row, map, "articleCode"),
         "price": get_row_value(row, map, "price"),
         "unlimitedStock": get_row_value(row, map, "unlimitedStock"),
-        "currentStock": 0,
-        "stockLevel": 0,
+        "currentStock": stock,
+        "stockLevel": stock,
         "status": status,
         "eanCode": get_row_value(row, map, "eanCode"),
         "assembled": get_row_value(row, map, "assembled"),
@@ -26,12 +35,12 @@ def get_product_payload(row, map):
     product_payload = clean_payload(product.dict())
     return product_payload
 
-def get_supplier_payload(row, map):
+def get_supplier_payload(row, map, optional_mapping):
     supplier = {
         "name": get_row_value(row, map, "name"),
         "remoteId": get_row_value(row, map, "remoteId"),
-        "emails": get_row_value(row, map, "emails"),
-        "deliveryTime": get_row_value(row, map, "deliveryTime"),
+        "emails": get_row_value(row, map, "emails") if optional_mapping["emails"] else None,
+        "deliveryTime": get_row_value(row, map, "deliveryTime")if optional_mapping["deliveryTime"] else None,
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
             "%Y-%m-%dT%H:%M:%SZ"
         ),
@@ -42,10 +51,19 @@ def get_supplier_payload(row, map):
     supplier_payload = clean_payload(supplier.dict())
     return supplier_payload
 
-def get_supplier_product_payload(row, map):
+def get_supplier_product_payload(row, map, useMOQ, useLOT, unit_factors, optional_mapping, unit_filter):
 
-    price = float(row["PurchasePrice"]) / float(row["PurchaseUnitFactor"])
-    deliveryTime = int(get_row_value(row, map, "deliveryTime"))
+    purchase_unit = get_row_value(row, map, "Unit")
+    if unit_filter and purchase_unit:
+        unit_factor = unit_factors[row[purchase_unit]]
+    else:
+        unit_factor = 1
+
+    price = float(row["PurchasePrice"]) / unit_factor
+    deliveryTime = int(get_row_value(row, map, "deliveryTime")) if optional_mapping["deliveryTime"] else None
+    minimumPurchaseQuantity = get_row_value(row, map, "MinimumQuantity") * unit_factor if useMOQ else None
+    lotSize = get_row_value(row, map, "MinimumQuantity") * unit_factor if useLOT else None
+
     supplier_product= {
         "name": get_row_value(row, map, "name"),
         "remoteId": get_row_value(row, map, "remoteId"),
@@ -58,6 +76,8 @@ def get_supplier_product_payload(row, map):
         "status": "enabled",
         "productId": get_row_value(row, map, "productId"),
         "supplierId": get_row_value(row, map, "supplierId"),
+        "lotSize": lotSize,
+        "minimumPurchaseQuantity": minimumPurchaseQuantity,
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
             "%Y-%m-%dT%H:%M:%SZ"
         ),
