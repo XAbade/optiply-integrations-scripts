@@ -142,7 +142,9 @@ if products is not None:
         variants = variants.merge(products_with_variants, how="left", on="id")
         variants = gs.explode_json_to_rows(variants, "attributes")
         variants = variants.drop_duplicates("id", keep="last")
-        variants["name"] = (variants["name"].fillna("") + " " + variants["attributes.option"].fillna("")).str.strip()
+
+        if "attributes.option" in variants:
+            variants["name"] = (variants["name"].fillna("") + " " + variants["attributes.option"].fillna("")).str.strip()
 
         variants["sku"] = variants["sku"].astype(str)
 
