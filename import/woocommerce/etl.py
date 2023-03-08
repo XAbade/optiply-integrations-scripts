@@ -142,7 +142,9 @@ if products is not None:
         variants = variants.merge(products_with_variants, how="left", on="id")
         variants = gs.explode_json_to_rows(variants, "attributes")
         variants = variants.drop_duplicates("id", keep="last")
-        variants["name"] = (variants["name"].fillna("") + " " + variants["attributes.option"].fillna("")).str.strip()
+
+        if "attributes.option" in variants:
+            variants["name"] = (variants["name"].fillna("") + " " + variants["attributes.option"].fillna("")).str.strip()
 
         variants["sku"] = variants["sku"].astype(str)
 
@@ -298,70 +300,70 @@ if (
 
 # Sending new products
 
-if new_products is not None:
+# if new_products is not None:
 
-    # Preparing the URL
-    url = f"https://api.optiply.com/v1/products?accountId={api_creds['account_id']}"
+#     # Preparing the URL
+#     url = f"https://api.optiply.com/v1/products?accountId={api_creds['account_id']}"
 
-    # reseting index
-    new_products = new_products.reset_index()
-    new_products["optiply_id"] = None
+#     # reseting index
+#     new_products = new_products.reset_index()
+#     new_products["optiply_id"] = None
 
-    # Iterating produtcs
-    try:
-        for i, row in new_products.iterrows():
+#     # Iterating produtcs
+#     try:
+#         for i, row in new_products.iterrows():
             
-            price = str(row['price']).replace('-','0')
-            # preparing payload
-            payload = json.dumps(
-                {
-                    "data": {
-                        "type": "products",
-                        "attributes": {
-                            # "notBeingBought": row["notBeingBought"],
-                            "price": price,
-                            "name": row["name"],
-                            "skuCode": row["skuCode"] if row["skuCode"] else "",
-                            "stockLevel": row["stockLevel"],
-                            "unlimitedStock": row["unlimitedStock"],
-                            "status": row["status"],
-                            "articleCode": row["articleCode"],
-                            "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
-                                "%Y-%m-%dT%H:%M:%SZ"
-                            ),
-                        },
-                    }
-                }
-            )
+#             price = str(row['price']).replace('-','0')
+#             # preparing payload
+#             payload = json.dumps(
+#                 {
+#                     "data": {
+#                         "type": "products",
+#                         "attributes": {
+#                             # "notBeingBought": row["notBeingBought"],
+#                             "price": price,
+#                             "name": row["name"],
+#                             "skuCode": row["skuCode"] if row["skuCode"] else "",
+#                             "stockLevel": row["stockLevel"],
+#                             "unlimitedStock": row["unlimitedStock"],
+#                             "status": row["status"],
+#                             "articleCode": row["articleCode"],
+#                             "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
+#                                 "%Y-%m-%dT%H:%M:%SZ"
+#                             ),
+#                         },
+#                     }
+#                 }
+#             )
 
-            # # Preparing Auth Headers
-            # headers = {
-            #             'Content-Type': 'application/vnd.api+json',
-            #             'Authorization': f'Bearer {auth.access_token()}'
-            #           }
-            print(f"POST {url} payload: [{payload}]")
-            response = auth._request("POST", url=url, data=payload)
-            if response.status_code in [200, 201]:
-                print(f"POST SUCCESSFUL")
-                print(f"STATUS CODE {response.status_code}")
-                # Keeping the optiply_id for the new products to save
-                new_products.loc[i, "optiply_id"] = str(response.json()["data"]["id"])
-            else:
-                print(f"STATUS CODE {response.status_code}")
-                raise Exception(response.text)
+#             # # Preparing Auth Headers
+#             # headers = {
+#             #             'Content-Type': 'application/vnd.api+json',
+#             #             'Authorization': f'Bearer {auth.access_token()}'
+#             #           }
+#             print(f"POST {url} payload: [{payload}]")
+#             response = auth._request("POST", url=url, data=payload)
+#             if response.status_code in [200, 201]:
+#                 print(f"POST SUCCESSFUL")
+#                 print(f"STATUS CODE {response.status_code}")
+#                 # Keeping the optiply_id for the new products to save
+#                 new_products.loc[i, "optiply_id"] = str(response.json()["data"]["id"])
+#             else:
+#                 print(f"STATUS CODE {response.status_code}")
+#                 raise Exception(response.text)
 
-    except:
-        raise Exception(
-            f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
-        )
-    finally:
-        # Filter out products without 'optiply_id' (Non posted records)
-        new_products = new_products[~new_products["optiply_id"].isna()]
-        products_snapshot = snapshot_records(
-            new_products, "products", SNAPSHOT_DIR, pk="articleCode"
-        )
+#     except:
+#         raise Exception(
+#             f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
+#         )
+#     finally:
+#         # Filter out products without 'optiply_id' (Non posted records)
+#         new_products = new_products[~new_products["optiply_id"].isna()]
+#         products_snapshot = snapshot_records(
+#             new_products, "products", SNAPSHOT_DIR, pk="articleCode"
+#         )
 
-### Updating Products
+# ### Updating Products
 if update_products is not None:
 
     # check if there're optiply_ids available
