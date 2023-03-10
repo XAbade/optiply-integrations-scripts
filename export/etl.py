@@ -160,14 +160,14 @@ if receiptLines is not None:
     products = gs.explode_json_to_cols(products, "attributes")
 
     # selecting only relevant columns
-    products = products[
-        ["id", "attributes.skuCode", "attributes.name", "attributes.remoteIdMap"]
-    ]
-    products["attributes.remoteIdMap"] = (
-        products["attributes.remoteIdMap"]
-        .astype(str)
-        .str.extract("\[(.*?)\]", expand=False)
-    )
+    product_columns = [c for c in products.columns if c in ["id", "attributes.skuCode", "attributes.name", "attributes.remoteIdMap"]]
+    products = products[product_columns]
+    if 'attributes.remoteIdMap' in products.columns:
+        products["attributes.remoteIdMap"] = (
+            products["attributes.remoteIdMap"]
+            .astype(str)
+            .str.extract("\[(.*?)\]", expand=False)
+        )
 
     # Merginng receipt lines with product information to build the payload
     if not receiptLines.empty:
@@ -370,9 +370,8 @@ products = pd.DataFrame(data)
 if not products.empty:
     # Explode the attributes to get the updatedAt and the skuCode
     products = gs.explode_json_to_cols(products, "attributes")
-    products = products[
-        ["id", "attributes.skuCode", "attributes.updatedAt", "attributes.remoteIdMap"]
-    ]
+    product_columns = [c for c in products.columns if c in ["id", "attributes.skuCode", "attributes.updatedAt", "attributes.remoteIdMap"]]
+    products = products[product_columns]
 
     # Rename the columns
     products = products.rename(
@@ -383,8 +382,9 @@ if not products.empty:
         }
     )
 
-    products["product_remoteId"].fillna({})
-    products["product_remoteId"] = products["product_remoteId"].apply(extract_remoteId)
+    if "product_remoteId" in products.columns:
+        products["product_remoteId"].fillna({})
+        products["product_remoteId"] = products["product_remoteId"].apply(extract_remoteId)
 
     # Snapshot it
     snapshot_records(products, "export_optiply_products", SNAPSHOT_DIR, pk="id")
