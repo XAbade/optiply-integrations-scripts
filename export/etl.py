@@ -95,7 +95,6 @@ else:
     print("LOGGING: [ReceiptLines] No new data was fetched in this run")
     receiptLines = None
 
-
 if receiptLines is not None:
     # Exploding receipt lines on 'attributes'
     print("DEBUG: Exploding 'attributes' column")
@@ -106,7 +105,6 @@ if receiptLines is not None:
         receiptLines = receiptLines[
             ["id", "attributes.resourceId", "attributes.quantity"]
         ]
-
 
 # Getting the Product_Id associated with the receitpLine
 
@@ -147,7 +145,6 @@ if receiptLines is not None:
     # ensuring types
     receiptLines["productId"] = receiptLines["productId"].astype(int)
 
-
 # Gettign the data to match the product Id
 
 if receiptLines is not None:
@@ -178,7 +175,6 @@ if receiptLines is not None:
             products, left_on="productId", right_on="id", how="left"
         )
 
-
 if receiptLines is not None:
     # Building the payload
     data = []
@@ -200,8 +196,18 @@ if receiptLines is not None:
     # payload.to_csv(f"{OUTPUT_DIR}/UpdateInventory.csv",index=False)
     gs.to_singer(payload, "UpdateInventory", OUTPUT_DIR)
 
+## Getting BuyOrders from Optiply
 
-# Buy Orders
+
+def extract_remoteId(remoteId):
+    if remoteId == {}:
+        return ""
+    else:
+        remoteId_key = list(remoteId.keys())[0]
+        remoteId_value = remoteId[remoteId_key][0]
+        return remoteId_value
+
+
 # Getting snapshots to filter only new BuyOrders
 buy_orders_snap = get_snaphot("export_optiply_buy_orders", SNAPSHOT_DIR)
 
@@ -242,6 +248,7 @@ if not buyOrders.empty:
             "id",
             "attributes.placed",
             "attributes.updatedAt",
+            "attributes.remoteIdMap",
             "attributes.supplierId",  # Will merge with suppliers data
             "relationships.buyOrderLines.links.related",  # Necessary to get the order lines
         ]
@@ -252,9 +259,12 @@ if not buyOrders.empty:
             "attributes.updatedAt": "updated_at",
             "attributes.placed": "placed",
             "attributes.supplierId": "supplierId",
+            "attributes.remoteIdMap": "remoteId",
         }
     )
 
+    buyOrders["remoteId"].fillna({})
+    buyOrders["remoteId"] = buyOrders["remoteId"].apply(extract_remoteId)
     # Save snapshot
     snapshot_records(
         buyOrders[["id", "updated_at"]],
@@ -265,7 +275,6 @@ if not buyOrders.empty:
 else:
     print("LOGGING: [BuyOrders] No new data was fetched in this run")
     buyOrders = None
-
 
 # Getting suppliers to relate supplierId with deliveryTime in BuyOrderLines
 # and then save them to the snapshot for it to be used later.
@@ -289,13 +298,16 @@ suppliers = pd.DataFrame(data)
 if not suppliers.empty:
     # Explode the attributes to get the updatedAt and the deliveryTime
     suppliers = gs.explode_json_to_cols(suppliers, "attributes")
-    suppliers = suppliers[["id", "attributes.deliveryTime", "attributes.updatedAt"]]
+    suppliers = suppliers[
+        ["id", "attributes.deliveryTime", "attributes.updatedAt", "attributes.name"]
+    ]
 
     # Rename the columns
     suppliers = suppliers.rename(
         columns={
             "attributes.deliveryTime": "deliveryTime",
             "attributes.updatedAt": "updated_at",
+            "attributes.name": "supplier_name",
         }
     )
 
@@ -323,13 +335,11 @@ if buyOrders is not None and not buyOrders.empty:
         right_on="id",
         suffixes=["", "_supplier"],
     )
-
     # In case second flavor is true, merge with suppliers_monta
     if second_flavor:
         buyOrders = buyOrders.merge(
             suppliers_monta, how="left", left_on="supplierId", right_on="supplier_id"
         )
-
     # In case of a null deliveryTime will set to zero.
     buyOrders["deliveryTime"] = buyOrders["deliveryTime"].fillna(0)
     buyOrders["deliveryTime"] = buyOrders["deliveryTime"].astype("int64")
@@ -339,7 +349,6 @@ if buyOrders is not None and not buyOrders.empty:
     buyOrders["placed"] = pd.to_datetime(buyOrders["placed"])
     buyOrders["delivery_date"] = buyOrders["placed"] + buyOrders["deliveryTime"]
     buyOrders = buyOrders.drop(columns="deliveryTime")
-
 
 # Getting products to relate productId with sku in BuyOrderLines
 # and then save them to the snapshot for it to be used later.
@@ -361,12 +370,21 @@ products = pd.DataFrame(data)
 if not products.empty:
     # Explode the attributes to get the updatedAt and the skuCode
     products = gs.explode_json_to_cols(products, "attributes")
-    products = products[["id", "attributes.skuCode", "attributes.updatedAt"]]
+    products = products[
+        ["id", "attributes.skuCode", "attributes.updatedAt", "attributes.remoteIdMap"]
+    ]
 
     # Rename the columns
     products = products.rename(
-        columns={"attributes.skuCode": "sku", "attributes.updatedAt": "updated_at"}
+        columns={
+            "attributes.skuCode": "sku",
+            "attributes.updatedAt": "updated_at",
+            "attributes.remoteIdMap": "product_remoteId",
+        }
     )
+
+    products["product_remoteId"].fillna({})
+    products["product_remoteId"] = products["product_remoteId"].apply(extract_remoteId)
 
     # Snapshot it
     snapshot_records(products, "export_optiply_products", SNAPSHOT_DIR, pk="id")
@@ -421,59 +439,83 @@ if buyOrders is not None and not buyOrders.empty:
         # Getting data for suppliers
         data = auth.get_data(bo_row["relationships.buyOrderLines.links.related"])
         bo_lines = pd.DataFrame(data)
-        bo_lines = gs.explode_json_to_cols(bo_lines, "attributes")
-        bo_lines = bo_lines[["attributes.quantity", "attributes.productId"]]
-        bo_lines = bo_lines.rename(columns={"attributes.quantity": "quantity"})
 
-        # Merge with products table
-        bo_lines = bo_lines.merge(
-            products_snap, how="left", left_on="attributes.productId", right_on="id"
-        )
+        if not bo_lines.empty:
+            bo_lines = gs.explode_json_to_cols(bo_lines, "attributes")
+            bo_lines = bo_lines[
+                [
+                    "attributes.quantity",
+                    "attributes.productId",
+                    "attributes.remoteIdMap",
+                ]
+            ]
+            bo_lines = bo_lines.rename(
+                columns={
+                    "attributes.quantity": "quantity",
+                    "attributes.remoteIdMap": "remoteId",
+                }
+            )
 
-        # Filling up products that were not in the snpashots
-        bo_lines = fill_products(bo_lines)
+            bo_lines["remoteId"].fillna({})
+            bo_lines["remoteId"] = bo_lines["remoteId"].apply(extract_remoteId)
+            # Merge with products table
+            bo_lines = bo_lines.merge(
+                products_snap, how="left", left_on="attributes.productId", right_on="id"
+            )
 
-        # Filtering out deleted products
-        bo_lines = bo_lines[~bo_lines["sku"].isna()]
+            # Filling up products that were not in the snpashots
+            bo_lines = fill_products(bo_lines)
 
-        # just keep the quantity and sku
-        bo_lines = bo_lines[["quantity", "sku"]]
-        # bo_lines = bo_lines.dropna('sku')
-        buyOrders.loc[_, "lines"] = bo_lines.to_json(orient="records")
+            # Filtering out deleted products
+            bo_lines = bo_lines[~bo_lines["sku"].isna()]
+
+            # just keep the quantity and sku
+            bo_lines = bo_lines[["quantity", "sku", "remoteId", "product_remoteId"]]
+            # bo_lines = bo_lines.dropna('sku')
+            buyOrders.loc[_, "lines"] = bo_lines.to_json(orient="records")
 
     buyOrders = buyOrders.drop(columns="relationships.buyOrderLines.links.related")
 
+if buyOrders is not None and not buyOrders.empty and second_flavor is False:
+    # Keeping only necessary columns
+    buyOrders = buyOrders[
+        [
+            "id",
+            "placed",
+            "delivery_date",
+            "lines",
+            "supplierId",
+            "remoteId",
+            "supplier_name",
+        ]
+    ]
 
-if buyOrders is not None and not buyOrders.empty:
-    if second_flavor is True:
-        # Keeping only necessary columns
-        buyOrders = buyOrders[["id", "placed", "delivery_date", "lines", "Code"]]
+    # Transforming the information into unified schema.
+    buyOrders = buyOrders.rename(
+        columns={
+            "id": "id",
+            "supplierId": "customer_id",
+            "placed": "transaction_date",
+            "delivery_date": "created_at",
+            "lines": "line_items",
+        }
+    )
+    # Creating the singer file
+    gs.to_singer(buyOrders, "BuyOrders", OUTPUT_DIR)
 
-        # Transforming the information into unified schema.
-        buyOrders = buyOrders.rename(
-            columns={
-                "id": "id",
-                "Code": "customer_id",
-                "placed": "transaction_date",
-                "delivery_date": "created_at",
-                "lines": "line_items",
-            }
-        )
-        # Creating the singer file
-        gs.to_singer(buyOrders, "BuyOrders", OUTPUT_DIR)
-    else:
-        # Keeping only necessary columns
-        buyOrders = buyOrders[["id", "placed", "delivery_date", "lines", "supplierId"]]
+if buyOrders is not None and not buyOrders.empty and second_flavor is True:
+    # Keeping only necessary columns
+    buyOrders = buyOrders[["id", "placed", "delivery_date", "lines", "Code"]]
 
-        # Transforming the information into unified schema.
-        buyOrders = buyOrders.rename(
-            columns={
-                "id": "id",
-                "supplierId": "customer_id",
-                "placed": "transaction_date",
-                "delivery_date": "created_at",
-                "lines": "line_items",
-            }
-        )
-        # Creating the singer file
-        gs.to_singer(buyOrders, "BuyOrders", OUTPUT_DIR)
+    # Transforming the information into unified schema.
+    buyOrders = buyOrders.rename(
+        columns={
+            "id": "id",
+            "Code": "customer_id",
+            "placed": "transaction_date",
+            "delivery_date": "created_at",
+            "lines": "line_items",
+        }
+    )
+    # Creating the singer file
+    gs.to_singer(buyOrders, "BuyOrders", OUTPUT_DIR)
