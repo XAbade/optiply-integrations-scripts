@@ -2,6 +2,9 @@
 !expected_output/*
 
 output/
+sync-output
+etl-output
+snapshots
 
 sync-output/*
 !input/sync-output/*
