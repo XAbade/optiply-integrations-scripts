@@ -828,6 +828,7 @@ if supplier_products is not None:
         supplier_products = supplier_products[supplier_products['suppliers'] != "[]"]
         if not len(supplier_products):
             supplier_products["supplierName"] = ""
+            supplier_products["supplierId"] = ""
         else:
             supplier_products = gs.explode_json_to_rows(supplier_products, "suppliers")
             supplier_products = supplier_products.rename(
