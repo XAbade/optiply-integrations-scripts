@@ -242,17 +242,18 @@ if not buyOrders.empty:
     buyOrders = gs.explode_json_to_cols(buyOrders, "relationships.buyOrderLines")
     buyOrders = gs.explode_json_to_cols(buyOrders, "relationships.buyOrderLines.links")
 
-    # Selecting only relevant columns
-    buyOrders = buyOrders[
-        [
-            "id",
-            "attributes.placed",
-            "attributes.updatedAt",
-            "attributes.remoteIdMap",
-            "attributes.supplierId",  # Will merge with suppliers data
-            "relationships.buyOrderLines.links.related",  # Necessary to get the order lines
-        ]
+    filter_cols = [
+        "id",
+        "attributes.placed",
+        "attributes.updatedAt",
+        "attributes.remoteIdMap",
+        "attributes.supplierId",  # Will merge with suppliers data
+        "relationships.buyOrderLines.links.related",  # Necessary to get the order lines
     ]
+
+    # Selecting only relevant columns
+    filter_cols = [col for col in filter_cols if col in buyOrders.columns]
+    buyOrders = buyOrders[filter_cols]
 
     buyOrders = buyOrders.rename(
         columns={
@@ -263,8 +264,10 @@ if not buyOrders.empty:
         }
     )
 
-    buyOrders["remoteId"].fillna({})
-    buyOrders["remoteId"] = buyOrders["remoteId"].apply(extract_remoteId)
+    if "remoteId" in buyOrders.columns:
+        buyOrders["remoteId"].fillna({})
+        buyOrders["remoteId"] = buyOrders["remoteId"].apply(extract_remoteId)
+
     # Save snapshot
     snapshot_records(
         buyOrders[["id", "updated_at"]],
@@ -442,13 +445,16 @@ if buyOrders is not None and not buyOrders.empty:
 
         if not bo_lines.empty:
             bo_lines = gs.explode_json_to_cols(bo_lines, "attributes")
-            bo_lines = bo_lines[
-                [
-                    "attributes.quantity",
-                    "attributes.productId",
-                    "attributes.remoteIdMap",
-                ]
+
+            # Selecting only relevant columns
+            filter_cols = [
+                "attributes.quantity",
+                "attributes.productId",
+                "attributes.remoteIdMap",
             ]
+
+            filter_cols = [col for col in filter_cols if col in bo_lines.columns]
+            bo_lines = bo_lines[filter_cols]
             bo_lines = bo_lines.rename(
                 columns={
                     "attributes.quantity": "quantity",
@@ -456,8 +462,10 @@ if buyOrders is not None and not buyOrders.empty:
                 }
             )
 
-            bo_lines["remoteId"].fillna({})
-            bo_lines["remoteId"] = bo_lines["remoteId"].apply(extract_remoteId)
+            if "remoteId" in bo_lines.columns:
+                bo_lines["remoteId"].fillna({})
+                bo_lines["remoteId"] = bo_lines["remoteId"].apply(extract_remoteId)
+
             # Merge with products table
             bo_lines = bo_lines.merge(
                 products_snap, how="left", left_on="attributes.productId", right_on="id"
@@ -470,7 +478,10 @@ if buyOrders is not None and not buyOrders.empty:
             bo_lines = bo_lines[~bo_lines["sku"].isna()]
 
             # just keep the quantity and sku
-            bo_lines = bo_lines[["quantity", "sku", "remoteId", "product_remoteId"]]
+            filter_cols = ["quantity", "sku", "remoteId", "product_remoteId"]
+            filter_cols = [col for col in filter_cols if col in bo_lines.columns]
+            bo_lines = bo_lines[filter_cols]
+
             # bo_lines = bo_lines.dropna('sku')
             buyOrders.loc[_, "lines"] = bo_lines.to_json(orient="records")
 
@@ -478,8 +489,8 @@ if buyOrders is not None and not buyOrders.empty:
 
 if buyOrders is not None and not buyOrders.empty and second_flavor is False:
     # Keeping only necessary columns
-    buyOrders = buyOrders[
-        [
+
+    filter_cols = [
             "id",
             "placed",
             "delivery_date",
@@ -488,7 +499,8 @@ if buyOrders is not None and not buyOrders.empty and second_flavor is False:
             "remoteId",
             "supplier_name",
         ]
-    ]
+    filter_cols = [col for col in filter_cols if col in buyOrders.columns]
+    buyOrders = buyOrders[filter_cols]
 
     # Transforming the information into unified schema.
     buyOrders = buyOrders.rename(
