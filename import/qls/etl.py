@@ -291,8 +291,44 @@ if orders is not None:
     orders = orders.merge(sell_order_lines, how="left", left_on="id", right_on="orderId")
     orders["products"] = orders["products"].fillna("[]")
     orders = orders[orders['products'] != "[]"]
+    if not orders.empty:
+        order_lines_copy = orders.copy()
+        order_lines_copy = gs.explode_json_to_rows(order_lines_copy, "products")
+        order_lines_copy = order_lines_copy[
+            [
+                "id",
+                "products.product.id",
+                "products.product.price_store",
+                "products.product.amount_total",
+                "products.product.name",
+                "products.product.sku",
+                "products.product.ean",
+                "products.amount_ordered",
+            ]
+        ]
 
+        order_lines_copy = order_lines_copy.rename(
+            columns={
+                "products.amount_ordered": "quantity",
+                "products.product.id": "articleCode",
+                "products.product.price_store": "price",
+                "products.product.amount_total": "stockLevel",
+                "products.product.name": "name",
+                "products.product.sku": "skuCode",
+                "products.product.ean": "eanCode",
+            }
+        )
+        order_lines_copy["eanCode"] = order_lines_copy["eanCode"].apply(integer_converter)
+        order_lines_copy["eanCode"] = order_lines_copy["eanCode"].fillna("")
+        order_lines_copy["price"] = order_lines_copy["price"].fillna(0)
+        order_lines_copy["quantity"] = order_lines_copy["quantity"].fillna(0)
+
+sell_orders_lines_snapshot = get_snapshot("sell_orders_lines", SNAPSHOT_DIR)
+        
 orders_snapshot = get_snapshot("orders", SNAPSHOT_DIR)
+
+
+
 if orders_snapshot is not None:
     orders_snapshot["id"] = orders_snapshot["id"].astype(str)
 
@@ -351,6 +387,9 @@ if new_orders is not None:
     # Iterating new_orders
     try:
         for i, row in new_orders_.iterrows():
+
+            order_lines_dummy = order_lines_copy[order_lines_copy["id"] == row["id"]]
+            
 
             # preparing payload for orders
             payload = json.dumps(
