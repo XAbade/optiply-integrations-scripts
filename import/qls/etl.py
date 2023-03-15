@@ -283,7 +283,7 @@ sell_order_lines = input_data.get("sell_orders_by_id")
 products = get_snapshot("products", SNAPSHOT_DIR)
 if orders is not None:
 
-    orders = orders[["created", "modified", "id"]]
+    orders = orders[["created", "modified", "id", "status"]]
     orders = orders.rename(columns={"modified": "updatedAt", "created": "createdAt"})
     sell_order_lines = sell_order_lines[["id", "products", "total_price"]]
     sell_order_lines = sell_order_lines.rename(columns={"id": "orderId", "total_price": "totalValue"})
@@ -349,9 +349,13 @@ if orders_snapshot is not None and orders is not None:
 
     # Applying the Mask
     new_orders = orders[~mask]
+    new_orders = new_orders[new_orders["status"] == "canceled"]
+
     update_orders = orders[mask]
 
     del mask
+
+    deleted_sell_orders = update_orders[update_orders["status"] == "canceled"]
 
     # If there are updatable orders check the date modified
     # and filter it by it
@@ -371,10 +375,22 @@ if orders_snapshot is not None and orders is not None:
     else:
         # If no updateble orders are given, then this should be none
         update_orders = None
+
+    # If there are updatable orders check the date modified
+    # and filter it by it
+    if not deleted_sell_orders.empty:
+        deleted_sell_orders = deleted_sell_orders.merge(
+            orders_snapshot[["optiply_id", "id"]],
+            how="left",
+            on="id",
+        )
+    else:
+        # If no updateble orders are given, then this should be none
+        deleted_sell_orders = None
 else:
     new_orders = orders
     update_orders = None
-
+    deleted_sell_orders = None
 
 ## If the state id is in the new_orders table, then discart it!
 
@@ -494,6 +510,31 @@ if new_orders is not None:
         del new_orders_
         orders = get_snapshot("orders", SNAPSHOT_DIR)
 
+deleted_sell_orders_snapshot = get_snapshot("deleted_sell_orders", SNAPSHOT_DIR)
+if deleted_sell_orders is not None:
+    deleted_sell_orders["id"] = deleted_sell_orders["id"].astype(str)
+    mask = deleted_sell_orders["optiply_id"].isin(list(deleted_sell_orders_snapshot["optiply_id"]))
+
+    # Applying the Mask
+    deleted_sell_orders = deleted_sell_orders[~mask]
+    del mask
+
+    # Iterating produtcs
+    for i, row in deleted_sell_orders.iterrows():
+
+        sell_order_id = int(row['optiply_id'])
+        # Preparing the URL
+        url = f"https://api.optiply.com/v1/sellOrders/{sell_order_id}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+
+         # Send the updated product
+        response = auth._request("DELETE", url=url, data=payload)
+
+    # Creating a snapshot of the deleted sell_orders table 
+    snapshot_records(deleted_sell_orders, "deleted_sell_orders", SNAPSHOT_DIR, pk="id")
+
+    deleted_sell_orders = get_snapshot("deleted_sell_orders", SNAPSHOT_DIR)
+
+deleted_sell_orders_snapshot = get_snapshot("deleted_sell_orders", SNAPSHOT_DIR)
 
 ## suppliers
 
@@ -1285,7 +1326,7 @@ buy_order_lines = input_data.get("buy_orders_by_id")
 
 if buy_orders is not None:
     # Keeping only relevant columns
-    buy_orders = buy_orders[["id", "created", "supplier_name"]]
+    buy_orders = buy_orders[["id", "created", "supplier_name", "status"]]
     buy_order_lines = buy_order_lines[["id", "products"]]
     buy_order_lines = buy_order_lines.rename(columns={"id": "buyOrderId"})
 
@@ -1317,8 +1358,13 @@ if buy_orders_snapshot is not None and buy_orders is not None:
     # Applying the Mask
     new_buy_orders = buy_orders[~mask]
     update_buy_orders = buy_orders[mask]
-
     del mask
+
+    #removing deleted buy_orders from updated_buy_orders
+    update_buy_orders = update_buy_orders[update_buy_orders["status"] != "canceled"]
+
+    #getting deleted buy_orders
+    deleted_buy_orders = update_buy_orders[update_buy_orders["status"] == "canceled"]
 
     # If there are updatable buy_orders check the date modified
     # and filter it by it
@@ -1331,9 +1377,21 @@ if buy_orders_snapshot is not None and buy_orders is not None:
     else:
         # If no updateble buy_orders are given, then this should be none
         update_buy_orders = None
+    
+    if not deleted_buy_orders.empty:
+        deleted_buy_orders = deleted_buy_orders.merge(
+            buy_orders_snapshot[["buyOrderId", "optiply_id"]],
+            how="left",
+            on="buyOrderId",
+        )
+    else:
+        # If no updateble orders are given, then this should be none
+        deleted_buy_orders = None
+    
 else:
     new_buy_orders = buy_orders
     update_buy_orders = None
+    deleted_buy_orders = None
 
 
 ## If the state id is in the new_buy_orders table, then discart it!
@@ -1449,16 +1507,53 @@ if update_buy_orders is not None:
 
 buy_orders_snapshot = get_snapshot("buy_orders", SNAPSHOT_DIR)
 
+deleted_buy_orders_snapshot = get_snapshot("deleted_buy_orders", SNAPSHOT_DIR)
+if deleted_buy_orders is not None:
+    deleted_buy_orders = deleted_buy_orders[~deleted_buy_orders["optiply_id"].isna()]
+    deleted_buy_orders["optiply_id"] = deleted_buy_orders["optiply_id"].astype(str)
+    mask = deleted_buy_orders["optiply_id"].isin(list(deleted_buy_orders_snapshot["optiply_id"]))
+
+    # Applying the Mask
+    deleted_buy_orders = deleted_buy_orders[~mask]
+    del mask
+
+    # Iterating produtcs
+    for i, row in deleted_buy_orders.iterrows():
+
+        buy_order_id = int(row['optiply_id'])
+        # Preparing the URL
+        url = f"https://api.optiply.com/v1/buyOrders/{buy_order_id}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+
+         # Send the updated product
+        response = auth._request("DELETE", url=url, data=payload)
+
+    # Creating a snapshot of the deleted sell_orders table 
+    snapshot_records(deleted_buy_orders, "deleted_buy_orders", SNAPSHOT_DIR, pk="id")
+
+    deleted_buy_orders = get_snapshot("deleted_buy_orders", SNAPSHOT_DIR)
+
+deleted_buy_orders_snapshot = get_snapshot("deleted_buy_orders", SNAPSHOT_DIR)
+
 ### order_lines (buy order by Id) - 
 
 orders_lines = input.get("buy_orders_by_id", dtype="object")
 buy_orders_ids = get_snapshot("buy_orders", SNAPSHOT_DIR)
 products = get_snapshot("products", SNAPSHOT_DIR)
+deleted_buy_orders_snapshot = get_snapshot("deleted_buy_orders", SNAPSHOT_DIR)
+
+# removing order lines that belong to deleted buy_orders
+if buy_orders_ids is not None:
+    buy_orders_ids = buy_orders_ids[["optiply_id", "buyOrderId"]]
+
+if deleted_buy_orders_snapshot is not None:
+    buy_orders_ids["buyOrderId"] = buy_orders_ids["buyOrderId"].astype(str)
+    mask = buy_orders_ids["buyOrderId"].isin(list(deleted_buy_orders_snapshot["buyOrderId"]))
+    buy_orders_ids = buy_orders_ids[~mask]
+    del mask
 
 if orders_lines is not None and products is not None:
     # Keeping only relevant columns
     orders_lines = orders_lines[["id", "products", "supplier_name"]]
-    buy_orders_ids = buy_orders_ids[["optiply_id", "buyOrderId"]]
     orders_lines["products"] = orders_lines["products"].fillna("[]")
     orders_lines = orders_lines[orders_lines['products'] != "[]"]
 
@@ -1533,8 +1628,12 @@ if orders_lines_snapshot is not None and orders_lines is not None:
     # Applying the Mask
     new_orders_lines = orders_lines[~mask]
     update_orders_lines = orders_lines[mask]
-
     del mask
+
+    if not update_orders_lines.empty and deleted_buy_orders_snapshot is not None:
+        if not deleted_buy_orders_snapshot.empty:
+            deleted_mask = update_orders_lines["buyOrderId"].isin(list(deleted_buy_orders_snapshot["buyOrderId"]))
+            update_orders_lines = update_orders_lines[~deleted_mask]
 
     if not update_orders_lines.empty:
         update_orders_lines = update_orders_lines.merge(
@@ -1545,6 +1644,7 @@ if orders_lines_snapshot is not None and orders_lines is not None:
     else:
         # If no updateble orders_lines are given, then this should be none
         update_orders_lines = None
+
 else:
     new_orders_lines = orders_lines
     update_orders_lines = None
@@ -1731,16 +1831,24 @@ if update_orders_lines is not None:
 
 orders_lines_snapshot = get_snapshot("orders_lines", SNAPSHOT_DIR)
 
-
 ### receipt_lines
 
 receipt_lines = input_data.get("receipt_lines")
 buy_orders_lines_ids = get_snapshot("orders_lines", SNAPSHOT_DIR)
+deleted_buy_orders_snapshot = get_snapshot("deleted_buy_orders", SNAPSHOT_DIR)
+
+if buy_orders_lines_ids is not None:
+    buy_orders_lines_ids = buy_orders_lines_ids[["optiply_id", "id", "articleCode", "buyOrderId"]]
+
+if deleted_buy_orders_snapshot is not None:
+    buy_orders_lines_ids["buyOrderId"] = buy_orders_lines_ids["buyOrderId"].astype(str)
+    mask = buy_orders_lines_ids["buyOrderId"].isin(list(deleted_buy_orders_snapshot["buyOrderId"]))
+    buy_orders_lines_ids = buy_orders_lines_ids[~mask]
+    del mask
 
 if receipt_lines is not None and buy_orders_lines_ids is not None:
     # Keeping only relevant columns
     receipt_lines = receipt_lines[["id", "created", "purchase_order_id", "receipt_products"]]
-    buy_orders_lines_ids = buy_orders_lines_ids[["optiply_id", "id", "articleCode", "buyOrderId"]]
     receipt_lines["receipt_products"] = receipt_lines["receipt_products"].fillna("[]")
     receipt_lines = receipt_lines[receipt_lines['receipt_products'] != '[]']
 
@@ -1785,6 +1893,11 @@ if receipt_lines_snapshot is not None and receipt_lines is not None:
     update_receipt_lines = receipt_lines[mask]
 
     del mask
+
+    if not update_receipt_lines.empty and deleted_buy_orders_snapshot is not None:
+        if not deleted_buy_orders_snapshot.empty:
+            deleted_mask = update_receipt_lines["buyOrderId"].isin(list(deleted_buy_orders_snapshot["buyOrderId"]))
+            update_receipt_lines = update_receipt_lines[~deleted_mask]
 
     # If there are updatable receipt_lines 
     if not update_receipt_lines.empty:
