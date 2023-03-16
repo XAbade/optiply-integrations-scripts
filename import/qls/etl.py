@@ -390,7 +390,7 @@ if orders_snapshot is not None and orders is not None:
         # If no updateble orders are given, then this should be none
         deleted_sell_orders = None
 else:
-    new_orders = orders
+    new_orders = orders[orders["cancelled"] == ""]
     update_orders = None
     deleted_sell_orders = None
 
@@ -1397,7 +1397,7 @@ if buy_orders_snapshot is not None and buy_orders is not None:
         deleted_buy_orders = None
     
 else:
-    new_buy_orders = buy_orders
+    new_buy_orders = buy_orders[buy_orders["cancelled"] == ""]
     update_buy_orders = None
     deleted_buy_orders = None
 
