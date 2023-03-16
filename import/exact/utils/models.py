@@ -48,7 +48,6 @@ class SellOrderLine(BaseModel):
     optiplyWebshopProductArticleCode: Optional[str]
     quantity: int
     subtotalValue: float
-    sellOrderId: str
     productId: str
 
 class BuyOrder(BaseModel):
