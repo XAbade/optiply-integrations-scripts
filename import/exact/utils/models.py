@@ -1,8 +1,6 @@
 from datetime import datetime
-from locale import currency
 from typing import List, Optional
-from typing_extensions import Literal
-from pydantic import BaseModel, Field, validator, constr
+from pydantic import BaseModel
 
 
 class Product(BaseModel):
