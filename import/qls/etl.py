@@ -1665,7 +1665,7 @@ else:
     update_orders_lines = None
 
 
-## If the state id is in the new_orders_lines table, then discart it!
+# If the state id is in the new_orders_lines table, then discart it!
 
 if (
     state_json is not None
@@ -1935,7 +1935,7 @@ if (
 ):
     state_json = None
 
-if new_receipt_lines is not None and buy_orders_lines_ids is not None:
+if new_receipt_lines is not None and buy_orders_lines_ids is not None and not buy_orders_lines_ids.empty:
     # Preparing the URL
     new_receipt_lines_ = new_receipt_lines.copy()
     new_receipt_lines_ = new_receipt_lines_.reset_index()
