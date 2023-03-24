@@ -36,10 +36,14 @@ def get_product_payload(row, map, multiple_warehouses, unit_factors, unit_filter
     return product_payload
 
 def get_supplier_payload(row, map, optional_mapping):
+    emails = []
+    if optional_mapping["emails"] and get_row_value(row, map, "emails"):
+        emails.append(get_row_value(row, map, "emails"))
+        
     supplier = {
         "name": get_row_value(row, map, "name"),
         "remoteId": get_row_value(row, map, "remoteId"),
-        "emails": get_row_value(row, map, "emails") if optional_mapping["emails"] else None,
+        "emails": emails if len(emails) else None,
         "deliveryTime": get_row_value(row, map, "deliveryTime")if optional_mapping["deliveryTime"] else None,
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
             "%Y-%m-%dT%H:%M:%SZ"
@@ -60,9 +64,29 @@ def get_supplier_product_payload(row, map, useMOQ, useLOT, unit_factors, optiona
         unit_factor = 1
 
     price = float(row["PurchasePrice"]) / unit_factor
-    deliveryTime = int(get_row_value(row, map, "deliveryTime")) if optional_mapping["deliveryTime"] else None
-    minimumPurchaseQuantity = get_row_value(row, map, "MinimumQuantity") * unit_factor if useMOQ else None
-    lotSize = get_row_value(row, map, "MinimumQuantity") * unit_factor if useLOT else None
+
+    minimumPurchaseQuantity = None
+    if useMOQ:
+        minimumPurchaseQuantity = int(get_row_value(row, map, "MinimumQuantity")) * unit_factor 
+        if minimumPurchaseQuantity > 0:
+            minimumPurchaseQuantity = minimumPurchaseQuantity
+        else:
+            minimumPurchaseQuantity = None
+
+    lotSize = None
+    if useLOT:
+        lotSize = int(get_row_value(row, map, "PurchaseUnitFactor")) * unit_factor 
+        if lotSize > 0:
+            lotSize = lotSize
+        else:
+            lotSize = 1   
+
+    deliveryTime = None
+    if optional_mapping["deliveryTime"] and get_row_value(row, map, "deliveryTime"):
+        deliveryTime = int(get_row_value(row, map, "deliveryTime"))
+        if deliveryTime:
+            if deliveryTime > 0:
+                deliveryTime = deliveryTime
 
     supplier_product= {
         "name": get_row_value(row, map, "name"),
@@ -72,7 +96,7 @@ def get_supplier_product_payload(row, map, useMOQ, useLOT, unit_factors, optiona
         "eanCode": get_row_value(row, map, "eanCode"),
         "preferred": get_row_value(row, map, "preferred"),
         "price": price,
-        "deliveryTime": deliveryTime if deliveryTime > 0 else None,
+        "deliveryTime": deliveryTime,
         "status": "enabled",
         "productId": get_row_value(row, map, "productId"),
         "supplierId": get_row_value(row, map, "supplierId"),
