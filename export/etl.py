@@ -2,6 +2,7 @@ import gluestick as gs
 import pandas as pd
 from numpy import nan as npnan
 import os
+import backoff
 import requests
 import json
 from utils.auth import OptiplyAuthenticator
@@ -14,6 +15,13 @@ OUTPUT_DIR = f"{ROOT_DIR}/etl-output"
 SNAPSHOT_DIR = f"{ROOT_DIR}/snapshots"
 ENV_ID = os.environ.get("ENV_ID", "dev.hotglue.optiply.nl")
 TENANT_ID = os.environ.get('USER_ID', os.environ.get('TENANT', 'test-user'))
+
+@backoff.on_exception(backoff.expo,requests.exceptions.RequestException,max_tries=5,factor=2)
+def _request(url,headers):
+    response = requests.get(url=url, headers=headers)
+    response.raise_for_status()
+    data = response.json()
+    return data
 
 # Get tenant config
 config_path = f"{SNAPSHOT_DIR}/tenant-config.json"
@@ -36,8 +44,7 @@ flow_id = "p6BFCREDz"
 url = f'https://client-api.hotglue.xyz/{ENV_ID}/{flow_id}/{TENANT_ID}/linkedSources?config=true'
 headers={"Content-Type": "application/json", "x-api-key": api_key}
 
-response = requests.get(url=url, headers=headers)
-data = response.json()
+data = _request(url,headers)
 source = next((x for x in data if x['tap'] == "montapacking"), None)
 
 if source:
