@@ -35,16 +35,16 @@ def get_product_payload(row, map, multiple_warehouses, unit_factors, unit_filter
     product_payload = clean_payload(product.dict())
     return product_payload
 
-def get_supplier_payload(row, map, optional_mapping):
+def get_supplier_payload(row, map, map_supplier_mail, use_lead_time):
     emails = []
-    if optional_mapping["emails"] and get_row_value(row, map, "emails"):
+    if map_supplier_mail and get_row_value(row, map, "emails"):
         emails.append(get_row_value(row, map, "emails"))
         
     supplier = {
         "name": get_row_value(row, map, "name"),
         "remoteId": get_row_value(row, map, "remoteId"),
         "emails": emails if len(emails) else None,
-        "deliveryTime": get_row_value(row, map, "deliveryTime")if optional_mapping["deliveryTime"] else None,
+        "deliveryTime": get_row_value(row, map, "deliveryTime")if use_lead_time else None,
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
             "%Y-%m-%dT%H:%M:%SZ"
         ),
@@ -55,7 +55,7 @@ def get_supplier_payload(row, map, optional_mapping):
     supplier_payload = clean_payload(supplier.dict())
     return supplier_payload
 
-def get_supplier_product_payload(row, map, useMOQ, useLOT, unit_factors, optional_mapping, unit_filter):
+def get_supplier_product_payload(row, map, useMOQ, useLOT, unit_factors, use_lead_time, unit_filter):
 
     purchase_unit = get_row_value(row, map, "Unit")
     if unit_filter and purchase_unit:
@@ -82,7 +82,7 @@ def get_supplier_product_payload(row, map, useMOQ, useLOT, unit_factors, optiona
             lotSize = 1   
 
     deliveryTime = None
-    if optional_mapping["deliveryTime"] and get_row_value(row, map, "deliveryTime"):
+    if use_lead_time and get_row_value(row, map, "deliveryTime"):
         deliveryTime = int(get_row_value(row, map, "deliveryTime"))
         if deliveryTime:
             if deliveryTime > 0:
