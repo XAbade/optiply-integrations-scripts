@@ -633,7 +633,7 @@ if snapshoted_orders is not None and orders is not None:
     new_orders["id"] = new_orders["id"].astype(int)
 else:
     new_orders = orders
-
+"""
 if update_orders is not None:
 
     # Get only completed as default (pullAllOrders == True)
@@ -739,7 +739,7 @@ if update_orders is not None:
             print(f"Payload: {payload}")
             raise Exception(response.text)
     orders = snapshot_records(update_orders_, "orders", SNAPSHOT_DIR, pk="id")
-
+"""
 ### Uploading Sell Orders
 
 if new_orders is not None:
@@ -821,10 +821,21 @@ if new_orders is not None:
         # Snapshotting orders
         orders = snapshot_records(new_orders, "orders", SNAPSHOT_DIR, pk="id")
 
-### Updating Changed Orders
+
+### Define update_orders according to a list of "Cancelled" statuses
+if update_orders is not None:
+    # Set list of possible cancelled statuses
+    cancelled_status = [
+        "cancelled",
+        "refunded",
+        "failed"
+    ]
+
+    # Create cancelled_mask with orders where status is in cancelled_status list
+    cancelled_mask = update_orders["status"].isin(cancelled_status)
+    update_orders["status"][cancelled_mask] = "cancelled"
 
 ### Deleting Cancelled Orders
-
 if update_orders is not None:
 
     update_orders_ = update_orders[update_orders["status"] == "cancelled"]
