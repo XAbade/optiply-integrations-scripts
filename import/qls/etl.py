@@ -97,6 +97,15 @@ def integer_converter(value):
 def extract_decimals(value):
     return value.replace("Decimal", "")
 
+# Check numbers and round to 2 decimal
+# Used for product.price, supplierProduct.price
+def round_to_2(value):
+    if pd.isna(value) or not value or not str(value).replace(".", "").isnumeric():
+        return 0
+    else:
+        return round(float(value), 2)
+
+
 ###
 products = input.get("products", dtype="object")
 
@@ -126,11 +135,13 @@ if products is not None:
         }
     )
 
-    if products["price_store"].any():
-        products["price"] = products["price_store"].astype(float)
-    else:
-        products["price"] = 0
-
+    products["price"] = products["price_store"].apply(round_to_2)
+    
+#    if products["price_store"].any():
+#        products["price"] = products["price_store"].astype(float)
+#    else:
+#        products["price"] = 0
+    
     products["eanCode"] = products["eanCode"].apply(integer_converter)
     products["skuCode"] = products["skuCode"].fillna("")
     products["eanCode"] = products["eanCode"].fillna("")
