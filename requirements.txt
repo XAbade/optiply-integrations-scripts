@@ -2,3 +2,4 @@ gluestick==2.0.4
 pandas>=1.3.0
 requests==2.26.0
 backoff>=1.6
+xmltodict==0.13.0
