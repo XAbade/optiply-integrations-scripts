@@ -22,6 +22,7 @@ class Supplier(BaseModel):
     remoteId: str
     emails: Optional[List[str]]
     deliveryTime: Optional[int]
+    remoteDataSyncedToDate: datetime
 
 class SupplierProduct(BaseModel):
     name: str
@@ -35,12 +36,14 @@ class SupplierProduct(BaseModel):
     deliveryTime: Optional[int]
     productId: str
     supplierId: str
+    remoteDataSyncedToDate: datetime
 
 class SellOrder(BaseModel):
     totalValue: str
     remoteId: str
     placed: datetime
     completed: Optional[datetime]
+    remoteDataSyncedToDate: datetime
 
 class SellOrderLine(BaseModel):
     optiplyWebshopProductArticleCode: Optional[str]
@@ -53,6 +56,7 @@ class BuyOrder(BaseModel):
     supplierId: str
     placed: datetime
     totalValue: float
+    remoteDataSyncedToDate: datetime
 
 class BuyOrderLine(BaseModel):
     optiplyWebshopProductArticleCode: Optional[str]
@@ -61,3 +65,4 @@ class BuyOrderLine(BaseModel):
     buyOrderId: str
     productId: str
     remoteId: str
+    remoteDataSyncedToDate: datetime
