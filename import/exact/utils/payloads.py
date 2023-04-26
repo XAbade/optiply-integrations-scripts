@@ -57,14 +57,14 @@ def get_supplier_payload(row, map, map_supplier_mail, use_lead_time):
 
 def get_supplier_product_payload(row, map, useMOQ, useLOT, unit_factors, use_lead_time, unit_filter):
 
-    purchase_unit = get_row_value(row, map, "Unit")
+    purchase_unit = get_row_value(row, map, "PurchaseUnit")
     if unit_filter and purchase_unit:
         unit_factor = unit_factors[row[purchase_unit]]
     else:
         unit_factor = 1
 
     price = float(row["PurchasePrice"]) / unit_factor
-
+    
     minimumPurchaseQuantity = None
     if useMOQ:
         minimumPurchaseQuantity = int(get_row_value(row, map, "MinimumQuantity")) * unit_factor 
@@ -164,10 +164,17 @@ def get_buy_order_payload(row, map):
     buy_order_payload = clean_payload(buy_order.dict())
     return buy_order_payload
 
-def get_buy_order_line_payload(row, map):
+def get_buy_order_line_payload(row, map, useLOT):
+
+    if get_row_value(row, map, "lotsize") and useLOT:
+        quantity = int(get_row_value(row, map, "quantity"))/int(get_row_value(row, map, "lotsize"))
+    else:
+        quantity = get_row_value(row, map, "quantity")
+
+
     buy_order_line = {
         "optiplyWebshopProductArticleCode": get_row_value(row, map, "optiplyWebshopProductArticleCode"),
-        "quantity": 0,
+        "quantity": quantity,
         "subtotalValue": 0,
         "buyOrderId":get_row_value(row, map, "buyOrderId"),
         "productId":get_row_value(row, map, "productId"),
