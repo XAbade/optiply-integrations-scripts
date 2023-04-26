@@ -81,6 +81,7 @@ def get_supplier_product_payload(row, map, useMOQ, useLOT, unit_factors, use_lea
         else:
             lotSize = 1   
 
+    deliveryTime = None
     if use_lead_time and get_row_value(row, map, "deliveryTime"):
         deliveryTime = int(get_row_value(row, map, "deliveryTime"))
         if deliveryTime != None:
