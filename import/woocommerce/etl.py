@@ -80,6 +80,15 @@ if os.path.exists(config_path):
 else:
     pullAllOrders = False
 
+# FUNCTIONS
+# Products Variants: Function to get option_values
+def parse_option_values(x):
+    try:
+        return literal_eval(x)
+    except:
+        return []
+
+
 ## Mapping products
 # Mapping the products from WooCommerce to send them to the Optiply's fields.
 
@@ -114,7 +123,6 @@ if products is not None:
     products = products[~mask].drop(columns=["variations"])
 
     if variants is not None:
-
         variants = variants[
             [
                 "sku",
@@ -131,6 +139,7 @@ if products is not None:
         ]
 
         products_with_variants = products_with_variants[["name", "variations"]]
+
         products_with_variants["variations"] = products_with_variants[
             "variations"
         ].apply(literal_eval)
@@ -140,11 +149,21 @@ if products is not None:
         products_with_variants["id"] = products_with_variants["id"].astype(str)
 
         variants = variants.merge(products_with_variants, how="left", on="id")
-        variants = gs.explode_json_to_rows(variants, "attributes")
+        #variants = gs.explode_json_to_rows(variants, "attributes")
+
+        # Setting the correct finalName
+        # Get option_values and concatenate label to finalName
+        variants['attributes'] = variants['attributes'].apply(parse_option_values)
+        variants['concatVarName'] = variants['attributes'].apply(lambda x: ' '.join([i['option'] for i in x]))
+
         variants = variants.drop_duplicates("id", keep="last")
 
-        if "attributes.option" in variants:
-            variants["name"] = (variants["name"].fillna("") + " " + variants["attributes.option"].fillna("")).str.strip()
+        #if "attributes.option" in variants:
+        #    variants["name"] = (variants["name"].fillna("") + " " + variants["attributes.option"].fillna("")).str.strip()
+
+        # If concatVarName is not empty, add it to variants['name']
+        if variants['concatVarName'].notnull().any():
+            variants['name'] = variants['name'] + ' ' + variants['concatVarName']
 
         variants["sku"] = variants["sku"].astype(str)
 
@@ -298,8 +317,11 @@ if (
 
 ### Posting New Products
 
-# Sending new products
+# NEW PRODUCTS: We don't want to try to POST disabled Products, remove them from new_products
+if new_products is not None:
+    new_products = new_products[new_products["status"] != "disabled"]
 
+# Sending new products
 if new_products is not None:
 
     # Preparing the URL
