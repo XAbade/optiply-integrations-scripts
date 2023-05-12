@@ -136,9 +136,10 @@ def get_sell_order_line_payload(row, map):
     sell_order_line = {
         "optiplyWebshopProductArticleCode": get_row_value(row, map, "optiplyWebshopProductArticleCode"),
         "quantity": get_row_value(row, map, "quantity"),
-        "subtotalValue": 0,
+        "subtotalValue": get_row_value(row, map, "subtotalValue"),
         "sellOrderId":get_row_value(row, map, "sellOrderId"),
         "productId":get_row_value(row, map, "productId"),
+        "remoteId": get_row_value(row, map, "remoteId"),
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
             "%Y-%m-%dT%H:%M:%SZ"
         ),
