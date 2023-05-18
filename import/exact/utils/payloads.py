@@ -136,7 +136,6 @@ def get_sell_order_line_payload(row, map):
     sell_order_line = {
         "optiplyWebshopProductArticleCode": get_row_value(row, map, "optiplyWebshopProductArticleCode"),
         "quantity": get_row_value(row, map, "quantity"),
-        "subtotalValue": get_row_value(row, map, "subtotalValue"),
         "sellOrderId":get_row_value(row, map, "sellOrderId"),
         "productId":get_row_value(row, map, "productId"),
         "remoteId": get_row_value(row, map, "remoteId"),
@@ -144,6 +143,9 @@ def get_sell_order_line_payload(row, map):
             "%Y-%m-%dT%H:%M:%SZ"
         ),
     }
+
+    if get_row_value(row, map, "subtotalValue"):
+        sell_order_line["subtotalValue"] = abs(float(get_row_value(row, map, "subtotalValue")))
 
     #validating and cleaning the product payload
     sell_order_line = SellOrderLine(**sell_order_line)
@@ -155,7 +157,7 @@ def get_buy_order_payload(row, map):
         "remoteId": get_row_value(row, map, "remoteId"),
         "supplierId": get_row_value(row, map, "supplierId"),
         "placed": get_row_value(row, map, "placed"),
-        "totalValue": 0,
+        "totalValue": get_row_value(row, map, "totalValue"),
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
             "%Y-%m-%dT%H:%M:%SZ"
         ),
@@ -177,7 +179,7 @@ def get_buy_order_line_payload(row, map, useLOT):
     buy_order_line = {
         "optiplyWebshopProductArticleCode": get_row_value(row, map, "optiplyWebshopProductArticleCode"),
         "quantity": quantity,
-        "subtotalValue": 0,
+        "subtotalValue": get_row_value(row, map, "subtotalValue"),
         "buyOrderId":get_row_value(row, map, "buyOrderId"),
         "productId":get_row_value(row, map, "productId"),
         "remoteId": get_row_value(row, map, "remoteId"),
