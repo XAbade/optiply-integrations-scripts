@@ -332,7 +332,7 @@ if buyOrders is not None and not buyOrders.empty:
 
     # Keeping necessary columns
     suppliers_snap = get_snaphot("export_optiply_suppliers", SNAPSHOT_DIR)
-    suppliers_monta = get_snaphot("suppliers_monta", SNAPSHOT_DIR)
+    suppliers_monta = get_snaphot("suppliers_monta", SNAPSHOT_DIR, converters ={"Code": str})
 
     # Ensuring type for merge and other operations.
     suppliers_snap["id"] = suppliers_snap["id"].astype("int64")
