@@ -1,6 +1,5 @@
 import json
 import os
-
 import gluestick as gs
 import numpy as np
 import pandas as pd
@@ -12,15 +11,14 @@ from ast import literal_eval
 
 # standard directory for hotglue
 ROOT_DIR = os.environ.get("ROOT_DIR", ".")
-INPUT_DIR = f"{ROOT_DIR}/sync-output"
-OUTPUT_DIR = f"{ROOT_DIR}/etl-output"
-SNAPSHOT_DIR = f"{ROOT_DIR}/snapshots"
+INPUT_DIR = f"{ROOT_DIR}/sync-output/"
+OUTPUT_DIR = f"{ROOT_DIR}/etl-output/"
+SNAPSHOT_DIR = f"{ROOT_DIR}/snapshots/"
 
 # Read input data
 input_data = gs.read_csv_folder(INPUT_DIR)
 
 # Read Webhook Output to handle deletions
-
 state_path = "./state.json"
 
 products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
@@ -105,6 +103,14 @@ def round_to_2(value):
     else:
         return round(float(value), 2)
 
+# Concatenate columns - Used to compare product changes
+def concat_columns(df, columns, sep='_|_'):
+    # Select the specified columns and convert them to strings
+    selected = df[columns].astype(str)
+    
+    # Concatenate the selected columns for each row
+    concatenated = selected.apply(lambda x: sep.join(x), axis=1)
+    return concatenated
 
 ###
 products = input.get("products", dtype="object")
@@ -120,7 +126,7 @@ if products is not None:
             "sku",
             "price_store",
             "amount_available",
-            "ean",
+            "ean",  
         ]
     ]
 
@@ -135,24 +141,122 @@ if products is not None:
         }
     )
 
+    #copy amount_available to new column stockQLS
+    products["stockQLS"] = products["stockLevel"]
     products["price"] = products["price_store"].apply(round_to_2)
-    
-#    if products["price_store"].any():
-#        products["price"] = products["price_store"].astype(float)
-#    else:
-#        products["price"] = 0
-    
     products["eanCode"] = products["eanCode"].apply(integer_converter)
+    products["eanCode"] = products["eanCode"].astype(str)
     products["skuCode"] = products["skuCode"].fillna("")
     products["eanCode"] = products["eanCode"].fillna("")
-    
-
     products["unlimitedStock"] = False
+
+#import backorders
+backorders = input.get("backorders", dtype="object")
+prod_missing = None
+prod_exists = None
+
+if backorders is not None and products is not None:
+    backorders = gs.explode_json_to_rows(backorders, "product")
+    backorders = backorders[
+        [
+            "amount",
+            "product.id"
+        ]
+    ]
+    backorders["product.id"] = backorders["product.id"].astype(str)
+    products["articleCode"] = products["articleCode"].astype(str)
+    ###
+    maska = backorders["product.id"].isin(list(products["articleCode"]))
+
+    # Applying the Mask
+    prod_missing = backorders[~maska]
+    prod_exists = backorders[maska]
+    del maska
+    del backorders
+
+if products is not None and prod_exists is not None:
+    #convert amount and stocklevel to int
+    products["stockQLS"] = products["stockQLS"].astype(int)
+    prod_exists["amount"] = prod_exists["amount"].astype(int)
+    #for each row in prod_exists, subtract the amount to the stocklevel of the product comaring the strings in the articleCode column and the product.id column
+    for index, row in prod_exists.iterrows():
+        products.loc[products["articleCode"] == row["product.id"], "stockLevel"] = products["stockQLS"] - row["amount"]
+
+    del prod_exists
 
 products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
 if products_snapshot is not None:
+    #create column stockQLS and copy stockLevel if it doesn't exist
+    if "stockQLS" not in products_snapshot.columns:
+        products_snapshot["stockQLS"] = products_snapshot["stockLevel"]
     products_snapshot["articleCode"] = products_snapshot["articleCode"].astype(str)
+    #check if concat_attributes exists in products_snapshot and if it doesn't, create it empty
+    if "concat_attributes" not in products_snapshot.columns:
+        products_snapshot["concat_attributes"] = ""
 
+    #check if concat_attributes is nan in any row and if it is, replace it with a string containing info from columns "price","name","skuCode","stockLevel","articleCode","eanCode" using _|_ as separator
+    products_snapshot["concat_attributes"] = products_snapshot["concat_attributes"].fillna(products_snapshot[["price","name","skuCode","stockLevel","articleCode","eanCode"]].astype(str).agg('_|_'.join, axis=1))
+
+#concat prod_missing and products_snapshot info left join
+if products is not None and prod_missing is not None and products_snapshot is not None:
+    prod_missing = prod_missing.merge(products_snapshot, left_on="product.id", right_on="articleCode", how="left")
+    #delete any rows where articleCode is nan
+    prod_missing = prod_missing[prod_missing["articleCode"].notna()]
+    prod_missing["stockQLS"] = prod_missing["stockQLS"].astype(int)
+    prod_missing["amount"] = prod_missing["amount"].astype(int)
+    prod_missing["stockLevel"] = prod_missing["stockLevel"].astype(int)
+    prod_missing["stockLevel"] = prod_missing["stockQLS"] - prod_missing["amount"]
+    prod_missing = prod_missing[
+        [
+            "name",
+            "articleCode",
+            "suppliers",
+            "skuCode",
+            "price_store",
+            "stockLevel",
+            "eanCode",
+            "price",
+            "unlimitedStock",
+            "stockQLS"
+        ]
+    ]
+
+    products = pd.concat([products, prod_missing], ignore_index=True)
+    del prod_missing
+
+if products_snapshot is not None:
+
+    df_temp = products_snapshot
+    df_temp = df_temp[df_temp["stockLevel"] != df_temp["stockQLS"]]
+    df_temp["articleCode"] = df_temp["articleCode"].astype(str)
+    if products is not None:
+        products["articleCode"] = products["articleCode"].astype(str)
+        reset_stock = df_temp[~df_temp["articleCode"].isin(list(products["articleCode"]))]
+    else:
+        reset_stock = df_temp
+    
+    del df_temp
+    reset_stock = reset_stock[
+        [
+            "name",
+            "articleCode",
+            "suppliers",
+            "skuCode",
+            "price_store",
+            "stockLevel",
+            "eanCode",
+            "price",
+            "unlimitedStock",
+            "stockQLS"
+        ]
+    ]
+
+    #copy value of stockQLS to stockLevel
+    reset_stock["stockLevel"] = reset_stock["stockQLS"]
+    #concat products and reset_stock info left join
+    products = pd.concat([products, reset_stock], ignore_index=True)
+    del reset_stock
+    
 if products_snapshot is not None and products is not None:
 
     # mask to filter in/out the products present on the snapshot
@@ -176,7 +280,7 @@ if products_snapshot is not None and products is not None:
         )
 
         update_products = update_products.merge(
-            products_snapshot[["articleCode", "updated_at_old", "optiply_id"]],
+            products_snapshot[["articleCode", "updated_at_old", "optiply_id", "concat_attributes"]],
             how="left",
             on="articleCode",
         )
@@ -187,6 +291,28 @@ else:
     new_products = products
     update_products = None
 
+if update_products is not None:
+    update_products["concat_new_attributes"] = concat_columns(
+        update_products,
+        [
+            "price",
+            "name",
+            "skuCode",
+            "stockLevel",
+            "articleCode",
+            "eanCode"
+        ]
+    )
+
+    #delete line where concat_new_attributes is equal to concat_attributes
+    update_products = update_products[update_products["concat_new_attributes"] != update_products["concat_attributes"]]
+
+    #delete columns concat_attributes and rename concat_new_attributes to concat_attributes
+    update_products = update_products.drop(columns=["concat_attributes"])
+    update_products = update_products.rename(columns={"concat_new_attributes": "concat_attributes"})
+
+    #set updated_at to now
+    update_products["updated_at"] = datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
 
 ## If the state id is in the new_products table, then discart it!
 
@@ -243,6 +369,21 @@ if new_products is not None:
     finally:
         # Filter out products without 'optiply_id' (Non posted records)
         new_products_ = new_products_[~new_products_["optiply_id"].isna()]
+
+        #force price to float with 2 decimals
+        new_products_["price"] = new_products_["price"].astype(float).round(2)
+        new_products_["concat_attributes"] = concat_columns(
+            new_products_,
+            [
+            "price",
+            "name",
+            "skuCode",
+            "stockLevel",
+            "articleCode",
+            "eanCode"
+            ]
+        )
+
         snapshot_records(new_products_, "products", SNAPSHOT_DIR, pk="articleCode")
         del new_products_
         products = get_snapshot("products", SNAPSHOT_DIR)
@@ -255,6 +396,7 @@ if update_products is not None:
     for i, row in update_products.iterrows():
 
         product_optiplyId = int(row['optiply_id'])
+
         # Preparing the URL
         url = f"https://api.optiply.com/v1/products/{product_optiplyId}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
@@ -277,18 +419,16 @@ if update_products is not None:
                 }
             }
         )
-
         # Send the updated product
         response = auth._request("PATCH", url=url, data=payload)
 
     # Appending product information on optiply_products table
     snapshot_records(update_products, "products", SNAPSHOT_DIR, pk="articleCode")
-
     products = get_snapshot("products", SNAPSHOT_DIR)
 
 products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
 
-##
+###beginning of orders
 orders = input_data.get("orders")
 sell_order_lines = input_data.get("sell_orders_by_id")
 products = get_snapshot("products", SNAPSHOT_DIR)
@@ -450,7 +590,7 @@ if new_orders is not None:
                                         "articleCode": row2["articleCode"],
                                         "eanCode": row2["eanCode"],
                                         "unlimitedStock": False,
-                                        "remoteId": row2["articleCode"],
+                                        #"remoteId": row2["articleCode"],
                                         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
                                             "%Y-%m-%dT%H:%M:%SZ"
                                         ),
@@ -837,7 +977,7 @@ if new_supplier_products is not None:
                                         "articleCode": row["articleCode"],
                                         "eanCode": row["eanCode"],
                                         "unlimitedStock": False,
-                                        "remoteId": row["articleCode"],
+                                        #"remoteId": row["articleCode"],
                                         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
                                             "%Y-%m-%dT%H:%M:%SZ"
                                         ),
@@ -1022,7 +1162,7 @@ if update_supplier_products is not None:
         product_data = auth._request(
             "GET",
             url="https://api.optiply.com/v1/supplierProducts",
-            params={"filter[name]": row["name"]},
+            params={"filter[articleCode]": row["articleCode"]},
         )
 
         product_data_json = product_data.json()
@@ -1165,7 +1305,7 @@ if update_supplier_products is not None:
                                             "articleCode": row["articleCode"],
                                             "eanCode": row["eanCode"],
                                             "unlimitedStock": False,
-                                            "remoteId": row["articleCode"],
+                                            #"remoteId": row["articleCode"],
                                             "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
                                                 "%Y-%m-%dT%H:%M:%SZ"
                                             ),
@@ -1725,7 +1865,7 @@ if new_orders_lines is not None and buy_orders_ids is not None:
                                         "articleCode": row["articleCode"],
                                         "eanCode": row["eanCode"],
                                         "unlimitedStock": False,
-                                        "remoteId": row["articleCode"],
+                                        #"remoteId": row["articleCode"],
                                         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
                                             "%Y-%m-%dT%H:%M:%SZ"
                                         ),
