@@ -3,9 +3,9 @@ import pandas as pd
 import requests
 import hashlib 
 
-def get_snaphot(stream,snapshot_dir):
+def get_snaphot(stream,snapshot_dir, converters={}):
     if os.path.isfile(f"{snapshot_dir}/{stream}.snapshot.csv"):
-        snapshot = pd.read_csv(f"{snapshot_dir}/{stream}.snapshot.csv")
+        snapshot = pd.read_csv(f"{snapshot_dir}/{stream}.snapshot.csv", converters=converters)
     else:
         snapshot = None
 
