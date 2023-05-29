@@ -11,9 +11,9 @@ from ast import literal_eval
 
 # standard directory for hotglue
 ROOT_DIR = os.environ.get("ROOT_DIR", ".")
-INPUT_DIR = f"{ROOT_DIR}/sync-output/"
-OUTPUT_DIR = f"{ROOT_DIR}/etl-output/"
-SNAPSHOT_DIR = f"{ROOT_DIR}/snapshots/"
+INPUT_DIR = f"{ROOT_DIR}/sync-output"
+OUTPUT_DIR = f"{ROOT_DIR}/etl-output"
+SNAPSHOT_DIR = f"{ROOT_DIR}/snapshots"
 
 # Read input data
 input_data = gs.read_csv_folder(INPUT_DIR)
