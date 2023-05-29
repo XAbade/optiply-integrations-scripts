@@ -11,9 +11,9 @@ from ast import literal_eval
 
 # standard directory for hotglue
 ROOT_DIR = os.environ.get("ROOT_DIR", ".")
-INPUT_DIR = f"{ROOT_DIR}/sync-output/"
-OUTPUT_DIR = f"{ROOT_DIR}/etl-output/"
-SNAPSHOT_DIR = f"{ROOT_DIR}/snapshots/"
+INPUT_DIR = f"{ROOT_DIR}/sync-output"
+OUTPUT_DIR = f"{ROOT_DIR}/etl-output"
+SNAPSHOT_DIR = f"{ROOT_DIR}/snapshots"
 
 # Read input data
 input_data = gs.read_csv_folder(INPUT_DIR)
@@ -142,6 +142,7 @@ if products is not None:
     )
 
     #copy amount_available to new column stockQLS
+    products["stockLevel"] = products["stockLevel"].apply(round_to_2)
     products["stockQLS"] = products["stockLevel"]
     products["price"] = products["price_store"].apply(round_to_2)
     products["eanCode"] = products["eanCode"].apply(integer_converter)
@@ -149,6 +150,20 @@ if products is not None:
     products["skuCode"] = products["skuCode"].fillna("")
     products["eanCode"] = products["eanCode"].fillna("")
     products["unlimitedStock"] = False
+else:
+    products = pd.DataFrame(
+        columns=[
+            "articleCode",
+            "name",
+            "stockLevel",
+            "stockQLS",
+            "price",
+            "eanCode",
+            "skuCode",
+            "unlimitedStock",
+            "updated_at",
+        ]
+    )
 
 #import backorders
 backorders = input.get("backorders", dtype="object")
@@ -334,6 +349,10 @@ if new_products is not None:
     # Iterating produtcs
     try:
         for i, row in new_products_.iterrows():
+            #replace Nan in eanCode with null
+            if pd.isnull(row["eanCode"]):
+                row["eanCode"] = None
+
 
             # preparing payload for products
             payload = json.dumps(
@@ -399,6 +418,10 @@ if update_products is not None:
 
         # Preparing the URL
         url = f"https://api.optiply.com/v1/products/{product_optiplyId}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+
+        #replace Nan in eanCode with null
+        if pd.isnull(row["eanCode"]):
+            row["eanCode"] = ""
 
         # preparing payload
         payload = json.dumps(
@@ -577,6 +600,10 @@ if new_orders is not None:
 
                 if not row2["product_optiply_id"]:
                     try:
+
+                        #replace Nan in eanCode with null
+                        if pd.isnull(row["eanCode"]):
+                            row["eanCode"] = ""
                         # preparing payload for products
                         payload = json.dumps(
                             {
@@ -964,6 +991,9 @@ if new_supplier_products is not None:
                     product_id = product_data_json["data"][0]["id"]
                 else:
                     try:
+                        #replace Nan in eanCode with null
+                        if pd.isnull(row["eanCode"]):
+                            row["eanCode"] = ""
                         # preparing payload for products
                         payload = json.dumps(
                             {
@@ -1292,6 +1322,9 @@ if update_supplier_products is not None:
                         product_id = product_data_json["data"][0]["id"]
                     else:
                         try:
+                            #replace Nan in eanCode with null
+                            if pd.isnull(row["eanCode"]):
+                                row["eanCode"] = ""
                             # preparing payload for products
                             payload = json.dumps(
                                 {
@@ -1852,6 +1885,9 @@ if new_orders_lines is not None and buy_orders_ids is not None:
                     product_id = row["product_optiply_id"]
                 else:
                     try:
+                        #replace Nan in eanCode with null
+                        if pd.isnull(row["eanCode"]):
+                            row["eanCode"] = ""
                         # preparing payload for products
                         payload = json.dumps(
                             {
