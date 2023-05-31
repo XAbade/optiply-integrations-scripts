@@ -364,7 +364,9 @@ if orders is not None:
 
 #delete orders with no items
 if orders is not None:
-    orders = orders[orders["items"] != "[]"]
+    orders["length"] = orders["items"].str.len()
+    orders = orders[orders["length"] != 0]
+    orders = orders.drop(columns = ["length"])
     #delete rows that do not contain strinf "optiply_id" in items
     orders = orders[orders["items"].str.contains("optiply_id")]
 
