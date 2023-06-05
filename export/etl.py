@@ -275,6 +275,9 @@ if not buyOrders.empty:
         buyOrders["remoteId"].fillna({})
         buyOrders["remoteId"] = buyOrders["remoteId"].apply(extract_remoteId)
 
+        # Keep only the ones that have no remoteId, those are the only ones created in Optiply
+        buyOrders = buyOrders[buyOrders["remoteId"].str.len() == 0]
+
     # Save snapshot
     snapshot_records(
         buyOrders[["id", "updated_at"]],
