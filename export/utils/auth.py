@@ -79,7 +79,8 @@ class OptiplyAuthenticator:
         # Preparing Parameters
         parameters = {
             "page[limit]" : 100,
-            "page[offset]": 0
+            "page[offset]": 0,
+            "sort": "id"
         }
 
         # Array to save the data
