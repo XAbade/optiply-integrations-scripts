@@ -132,7 +132,7 @@ if receiptLines is not None:
 
         # Getting the repsonse from the endpoint
         print(f"DEBUG: GET [receiptLines/{row['id']}/buyOrderLine]")
-        response = requests.request("GET", url, headers=headers)
+        response = auth._request("GET", url)
 
         if response.status_code == 200:
 
