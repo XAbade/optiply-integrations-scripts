@@ -69,7 +69,7 @@ else:
 # Getting snapshots to filter only new receiptLines
 snap_receiptLines = get_snaphot("receipt_export", SNAPSHOT_DIR)
 print(f"DEBUG: Getting snapshot for receiptLines")
-if snap_receiptLines is not None:
+if snap_receiptLines is not None and not snap_receiptLines.empty:
     # getting the last sent id
     the_ID = snap_receiptLines["id"].max()
     print(f"DEBUG: Getting receiptLines with id > {the_ID}")
@@ -218,7 +218,7 @@ def extract_remoteId(remoteId):
 # Getting snapshots to filter only new BuyOrders
 buy_orders_snap = get_snaphot("export_optiply_buy_orders", SNAPSHOT_DIR)
 
-if buy_orders_snap is not None:
+if buy_orders_snap is not None and not buy_orders_snap.empty:
     # getting the last updated_at value
     last_check = (
         pd.to_datetime(buy_orders_snap["updated_at"])
@@ -295,7 +295,7 @@ else:
 # and then save them to the snapshot for it to be used later.
 suppliers_snap = get_snaphot("export_optiply_suppliers", SNAPSHOT_DIR)
 
-if suppliers_snap is not None:
+if suppliers_snap is not None and not suppliers_snap.empty:
     last_check = (
         pd.to_datetime(suppliers_snap["updated_at"])
         .max()
@@ -370,7 +370,7 @@ if buyOrders is not None and not buyOrders.empty:
 # and then save them to the snapshot for it to be used later.
 products_snap = get_snaphot("export_optiply_products", SNAPSHOT_DIR)
 
-if products_snap is not None:
+if products_snap is not None and not products_snap.empty:
     last_check = (
         pd.to_datetime(products_snap["updated_at"]).max().strftime("%Y-%m-%dT%H:%M:%SZ")
     )
