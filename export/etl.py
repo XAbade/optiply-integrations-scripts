@@ -228,7 +228,7 @@ if buy_orders_snap is not None and not buy_orders_snap.empty:
 
     # Preparing url to filter the BuyOrders since the last updated_at registered
     #url = f"https://api.optiply.com/v1/buyOrders?filter[completed]=null&page[limit]=100&filter[updatedAt][gt]={last_check}"
-    url = f"https://api.optiply.com/v1/buyOrders?filter[completed]=null&filter[createdFromPublicApi]=false&filter[updatedAt][gt]={last_check}"
+    url = f"https://api.optiply.com/v1/buyOrders?filter[completed]=null&page[limit]=100&filter[createdFromPublicApi]=false&filter[updatedAt][gt]={last_check}"
 else:
     # Preparing url for no previous receipt lines ID
     #url = f"https://api.optiply.com/v1/buyOrders?filter[completed]=null&page[limit]=100"
