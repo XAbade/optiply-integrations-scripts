@@ -66,3 +66,8 @@ class BuyOrderLine(BaseModel):
     productId: str
     remoteId: str
     remoteDataSyncedToDate: datetime
+
+class ReceiptLine(BaseModel):
+    occurred: datetime
+    quantity: int
+    buyOrderLineId: str

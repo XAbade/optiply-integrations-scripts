@@ -1,5 +1,5 @@
 import datetime
-from utils.models import Product, Supplier, SupplierProduct, SellOrder, SellOrderLine, BuyOrder, BuyOrderLine
+from utils.models import Product, Supplier, SupplierProduct, SellOrder, SellOrderLine, BuyOrder, BuyOrderLine, ReceiptLine
 from utils.utils import get_row_value, get_status, clean_payload, str_to_datetime
 
 def get_product_payload(row, map, multiple_warehouses, unit_factors, unit_filter):
@@ -190,5 +190,24 @@ def get_buy_order_line_payload(row, map, useLOT):
 
     #validating and cleaning the product payload
     buy_order_line = BuyOrderLine(**buy_order_line)
+    buy_order_line_payload = clean_payload(buy_order_line.dict())
+    return buy_order_line_payload
+
+def get_receipt_line_payload(row, map, useLOT):
+    quantity = get_row_value(row, map, "quantity")
+    
+    if get_row_value(row, map, "lotsize") and useLOT:
+        quantity = int(quantity)/int(get_row_value(row, map, "lotsize"))
+
+    buy_order_line = {
+        "occurred": datetime.datetime.utcnow().strftime(
+            "%Y-%m-%dT%H:%M:%SZ"
+        ),
+        "quantity": quantity,
+        "buyOrderLineId":get_row_value(row, map, "buyOrderLineId"),
+    }
+
+    #validating and cleaning the product payload
+    buy_order_line = ReceiptLine(**buy_order_line)
     buy_order_line_payload = clean_payload(buy_order_line.dict())
     return buy_order_line_payload
