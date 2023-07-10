@@ -422,12 +422,11 @@ def filter_line_items(row):
         output.append({i: r.get(i) for i in columns})
     return output
 
-
 if orders is not None:
     orders = orders[
         [
             "total_price",
-            "created_at",
+            "processed_at",
             "closed_at",
             "updated_at",
             "id",
@@ -436,6 +435,9 @@ if orders is not None:
             "cancelled_at",
         ]
     ]
+
+    # Rename column processed_at to created_at
+    orders = orders.rename(columns={"processed_at": "created_at"})
 
     order_lines = orders[["id", "line_items"]]
     orders = orders[
