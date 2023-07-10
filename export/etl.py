@@ -217,14 +217,27 @@ def extract_remoteId(remoteId):
 
 # Getting snapshots to filter only new BuyOrders
 buy_orders_snap = get_snaphot("export_optiply_buy_orders", SNAPSHOT_DIR)
+posted_buy_orders = get_snaphot(f"BuyOrders_{flow_id}", SNAPSHOT_DIR)
 
 if buy_orders_snap is not None and not buy_orders_snap.empty:
-    # getting the last updated_at value
-    last_check = (
-        pd.to_datetime(buy_orders_snap["updated_at"])
-        .max()
-        .strftime("%Y-%m-%dT%H:%M:%SZ")
-    )
+    # find the updated_at value of the latest successfully posted buy_order if posted buy_orders snapshot exists
+    if posted_buy_orders is not None and not posted_buy_orders.empty:
+        max_bo_posted_id = posted_buy_orders["RemoteId"].astype(int).max()
+        last_check_row = buy_orders_snap[buy_orders_snap["id"] == max_bo_posted_id]
+        if not last_check_row.empty:
+            last_check = (
+                pd.to_datetime(last_check_row["updated_at"])
+                .iloc[0]
+                .strftime("%Y-%m-%dT%H:%M:%SZ")
+            )
+    
+    else:
+        # getting the last updated_at value
+        last_check = (
+            pd.to_datetime(buy_orders_snap["updated_at"])
+            .max()
+            .strftime("%Y-%m-%dT%H:%M:%SZ")
+        )
 
     # Preparing url to filter the BuyOrders since the last updated_at registered
     #url = f"https://api.optiply.com/v1/buyOrders?filter[completed]=null&page[limit]=100&filter[updatedAt][gt]={last_check}"
@@ -257,6 +270,7 @@ if not buyOrders.empty:
         "attributes.updatedAt",
         "attributes.remoteIdMap",
         "attributes.supplierId",  # Will merge with suppliers data
+        "attributes.remoteDataSyncedToDate",
         "relationships.buyOrderLines.links.related",  # Necessary to get the order lines
     ]
 
@@ -270,6 +284,7 @@ if not buyOrders.empty:
             "attributes.placed": "placed",
             "attributes.supplierId": "supplierId",
             "attributes.remoteIdMap": "remoteId",
+            "attributes.remoteDataSyncedToDate": "syncedDate"
         }
     )
 
@@ -314,7 +329,7 @@ if not suppliers.empty:
     # Explode the attributes to get the updatedAt and the deliveryTime
     suppliers = gs.explode_json_to_cols(suppliers, "attributes")
     suppliers = suppliers[
-        ["id", "attributes.deliveryTime", "attributes.updatedAt", "attributes.name"]
+        ["id", "attributes.deliveryTime", "attributes.updatedAt", "attributes.name", "attributes.remoteIdMap"]
     ]
 
     # Rename the columns
@@ -323,9 +338,12 @@ if not suppliers.empty:
             "attributes.deliveryTime": "deliveryTime",
             "attributes.updatedAt": "updated_at",
             "attributes.name": "supplier_name",
+            "attributes.remoteIdMap": "supplier_remoteId",
         }
     )
-
+    if "supplier_remoteId" in suppliers.columns:
+        suppliers["supplier_remoteId"].fillna({})
+        suppliers["supplier_remoteId"] = suppliers["supplier_remoteId"].apply(extract_remoteId)
     # Snapshot it
     snapshot_records(suppliers, "export_optiply_suppliers", SNAPSHOT_DIR, pk="id")
 
@@ -334,6 +352,8 @@ del suppliers, data, suppliers_snap
 
 # Getting suppliers information into buyOrders
 if buyOrders is not None and not buyOrders.empty:
+    #get import buyOrders snapshot to get the warehouse uuid
+    import_buyOrders_snap = get_snaphot("buy_orders", SNAPSHOT_DIR)
 
     # Keeping necessary columns
     suppliers_snap = get_snaphot("export_optiply_suppliers", SNAPSHOT_DIR)
@@ -365,6 +385,11 @@ if buyOrders is not None and not buyOrders.empty:
     buyOrders["placed"] = pd.to_datetime(buyOrders["placed"])
     buyOrders["delivery_date"] = buyOrders["placed"] + buyOrders["deliveryTime"]
     buyOrders = buyOrders.drop(columns="deliveryTime")
+
+    if import_buyOrders_snap is not None and not import_buyOrders_snap.empty and "Warehouse" in import_buyOrders_snap.columns:
+        buyOrders = buyOrders.merge(
+            import_buyOrders_snap, how="left", left_on="id", right_on="optiply_id"
+        )
 
 # Getting products to relate productId with sku in BuyOrderLines
 # and then save them to the snapshot for it to be used later.
@@ -511,11 +536,14 @@ if buyOrders is not None and not buyOrders.empty and second_flavor is False:
             "supplierId",
             "remoteId",
             "supplier_name",
+            "Warehouse",
+            "supplier_remoteId",
+            "syncedDate"
         ]
     filter_cols = [col for col in filter_cols if col in buyOrders.columns]
     buyOrders = buyOrders[filter_cols]
 
-    # Transforming the information into unified schema.
+    # Transforming the information into unified schema. 
     buyOrders = buyOrders.rename(
         columns={
             "id": "id",
@@ -525,6 +553,8 @@ if buyOrders is not None and not buyOrders.empty and second_flavor is False:
             "lines": "line_items",
         }
     )
+    #add column externalId with optiply_ids
+    buyOrders["externalId"] = buyOrders["id"]
     # Creating the singer file
     gs.to_singer(buyOrders, "BuyOrders", OUTPUT_DIR)
 
