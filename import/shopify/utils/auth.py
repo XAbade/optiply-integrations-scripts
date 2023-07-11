@@ -5,6 +5,7 @@ import backoff
 import json
 import pandas as pd
 import random
+import time
 
 
 class OptiplyAuthenticator:
@@ -71,7 +72,7 @@ class OptiplyAuthenticator:
         elif 400 <= resp.status_code < 500:
             msg = resp.text
             raise Exception(msg)
-
+        print(f"DEBUG: Auth repsonse{resp.text}")
         resp = resp.json()
 
         self.last_refreshed = datetime.datetime.utcnow()
@@ -80,6 +81,8 @@ class OptiplyAuthenticator:
         self.config["refresh_token"] = resp["refresh_token"]
 
         # Updating the tenant-config
+        print("DEBUG: UPDATING TENANT CONFIG")
+        time.sleep(3)
         self.update_tenant_config(self.config["access_token"])
 
     def access_token(self):
@@ -95,9 +98,8 @@ class OptiplyAuthenticator:
     @backoff.on_exception(backoff.constant, Exception, max_tries=10,interval = 20)
     def _request(self, method, dummy=False, **kwargs):
         # Log the request
-        print(f"{method} URL=[{kwargs.get('url')}] Payload=[{kwargs.get('data')}]")
 
-        if self.test:
+        if self.test and method != "GET":
             # Create the mock response
             response = FakeResponse()
             response.status_code = 200
@@ -140,6 +142,7 @@ class OptiplyAuthenticator:
                 }
             )
 
+        print(f"{method} URL=[{kwargs.get('url')}] Payload=[{kwargs.get('data')}] kwargs=[{kwargs}]")
         response = requests.request(method, **kwargs)
         # Log the response status code
         print(f"STATUS CODE {response.status_code}")
@@ -178,6 +181,7 @@ class OptiplyAuthenticator:
         # Write it on the tenant_config.json
         json_f = open(self.config_path, "w")
         json.dump(data, json_f)
+        self.config['access_token'] = access_token
         print("DEBUG -- new access_token written in tenant_config.json")
 
     def check_access(self):
@@ -191,6 +195,51 @@ class OptiplyAuthenticator:
             return True
         print("DEBUG -- access_token in tenant_config.json is NOT VALID!")
         return False
+
+    def get_data(self,url,pagination = True,params = None):
+
+        # Preparing Parameters
+        parameters = {}
+        if pagination:
+            parameters.update({
+                "page[limit]" : 100,
+                "page[offset]": 0,
+                "sort": "id"
+            })
+
+        if params:
+            parameters.update(params)
+
+        # Array to save the data
+        data = []
+
+        # Looping on pages
+        paginate = 0
+        while paginate is not None:
+
+            # Getting the repsonse from the endpoint
+            # print(parameters) # ancient loop debugging method
+            response = self._request("GET", url=url,params=parameters)
+            paginate += 1 
+
+            if response.status_code == 200:
+                
+                # parsing the repsonse 
+                resp = response.json()
+                data += resp['data']
+
+                if pagination:
+                    # Stop paginating if the endpoint returns empty array
+                    if len(response.json()['data']) < 1:
+                        paginate = None
+                    else:
+                        parameters.update({"page[offset]": (paginate)*parameters['page[limit]']})
+                else:
+                    paginate = None
+            else:   
+                raise Exception(response.text)
+
+        return data
 
 
 class FakeResponse(requests.Response):
