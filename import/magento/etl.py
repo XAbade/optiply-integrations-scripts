@@ -1,4 +1,5 @@
 from sys import displayhook
+import time
 import pandas as pd
 import numpy as np
 import gluestick as gs
@@ -9,13 +10,14 @@ from ast import literal_eval
 import re
 import ast
 
+
 from utils.auth import OptiplyAuthenticator
 from utils.tools import (
     get_snapshot,
 )
 
 def round_to_2(value):
-    if pd.isna(value) or not value or not str(value).replace(".", "").isnumeric():
+    if pd.isna(value) or not value or not str(value).replace(".", "").replace("-", "").isnumeric():
         return 0
     else:
         return round(float(value), 2)
@@ -50,9 +52,9 @@ def correctSingleQuoteJSON(s):
 
 # standard directory for hotglue
 ROOT_DIR = os.environ.get("ROOT_DIR", ".")
-INPUT_DIR = f"{ROOT_DIR}/sync-output/"
-OUTPUT_DIR = f"{ROOT_DIR}/etl-output/"
-SNAPSHOT_DIR = f"{ROOT_DIR}/snapshots/"
+INPUT_DIR = f"{ROOT_DIR}/sync-output"
+OUTPUT_DIR = f"{ROOT_DIR}/etl-output"
+SNAPSHOT_DIR = f"{ROOT_DIR}/snapshots"
 
 # Get config
 config_path = f"./config.json"
@@ -311,169 +313,228 @@ if products_snapshot is not None:
     products_snapshot = products_snapshot[~products_snapshot["optiply_id"].isna()]
 
 
+
 #script to maintain only the columns created_at, entity_id, subtotal, updated_at, items from orders
 if orders is not None:
     orders = orders[["created_at", "entity_id", "subtotal", "updated_at", "items", "state"]]
-    delete_orders = orders[orders["state"] == "canceled"]
+
+    #order order items by updated_at date column from oldest to newest
+    orders = orders.sort_values(by=['updated_at'], ascending=True)
+    #reset index of orders
+    orders = orders.reset_index(drop=True)
+
+    if orders_snapshot is None or orders_snapshot.empty:
+
+        #define var to filter orders by date like today - 3 years
+        three_years_ago = (datetime.datetime.now() - datetime.timedelta(days=1095)).strftime("%Y-%m-%d %H:%M:%S").split(".")[0]
+
+        orders = orders[orders["created_at"] > three_years_ago]
+    else:
+        delete_orders = orders[orders["state"] == "canceled"]
+       
+
     # If pullAllOrders is False, keep only "Completed" orders, otherwise keep everything except "Cancelled"
-if orders is not None:
     if not pullAllOrders:
         orders = orders[orders["state"] == "complete"]
     else:
         orders = orders[orders["state"] != "canceled"]
 
-if delete_orders is not None:
+
+    if delete_orders is not None:
+        if orders_snapshot is not None:
+                #add column optiply_id to delete_orders from orders_snapshot
+                delete_orders = delete_orders.merge(orders_snapshot[["entity_id", "optiply_id"]], how = 'left', on = "entity_id")
+                #delete lines from delete_orders that have no optiply_id if column optiply_id exists
+                if "optiply_id" in delete_orders.columns:
+                    delete_orders = delete_orders[~delete_orders["optiply_id"].isna()]
+        for i, row in delete_orders.iterrows():
+            # Preparing the URL
+            url = f"https://api.optiply.com/v1/sellOrders/{int(row['optiply_id'])}?accountId={api_creds['account_id']}"
+            # Send the deleted order to API
+            response = auth._request("DELETE", url=url)
+
+            #if the answer is not 204, delete the order from the delete_orders dataframe
+            if response.status_code != 204:
+                delete_orders = delete_orders[delete_orders["entity_id"] != row["entity_id"]]
+
+        #delete orders from orders_snapshot csv file that are in delete_orders
+        orders_snapshot = orders_snapshot[~orders_snapshot["entity_id"].isin(delete_orders["entity_id"])]
+        #delete delete_orders
+        del delete_orders
+        orders_snapshot.to_csv(f"{SNAPSHOT_DIR}/orders.snapshot.csv", index=False)
+        
+
+
+
     if orders_snapshot is not None:
-        #add column optiply_id to delete_orders from orders_snapshot
-        delete_orders = delete_orders.merge(orders_snapshot[["entity_id", "optiply_id"]], how = 'left', on = "entity_id")
-        #delete lines from delete_orders that have no optiply_id
-        delete_orders = delete_orders[~delete_orders["optiply_id"].isna()]
+        orders_snapshot["entity_id"] = orders_snapshot["entity_id"].astype(str)
+        # mask to filter in/out the orders present on the snapshot
+        orders["entity_id"] = orders["entity_id"].astype(str)
+        mask = orders["entity_id"].isin(list(orders_snapshot["entity_id"]))
+        # Applying the Mask
+        orders = orders[~mask]
+        del mask
 
-if orders is not None:
+
+
+
+    #define orders_to_run as empty dataframe
+    orders_to_run = pd.DataFrame()
+   #create a copy of orders in orders_to_run
+    orders_to_run = orders.copy()
+    #delete all orders lines
+    del orders 
+
+
+    r=1000 #variable with amount of lines to be moved to orders_to_run
+    #create a cycle to  get chenks of 10 lines from orders, move them to orders_to_run, save a csv with orders_to_run and a growning number in the name, delete the lines from orders and repeat until orders is empty
+    while len(orders_to_run) > 0:
+        orders=None
+
+        orders_snapshot = get_snapshot("orders", SNAPSHOT_DIR)
+        orders = pd.concat([orders, orders_to_run.head(r)], ignore_index=True)
+        orders_to_run = orders_to_run.drop(orders_to_run.index[0:r])
+
+        
     
-    for i, row in orders.iterrows():
-        
-        df_items = row["items"].replace("\\xa0", " ")
-        df_items1= singleQuoteToDoubleQuote(df_items)
-        df_items2= correctSingleQuoteJSON(df_items)
-        #convert json to a dataframe called df_items and if error occurs, skip the row
-        try:
-            df_items = pd.read_json(df_items1)
-        
-        except:
-            try:
-                df_items = pd.read_json(df_items2)
-            except:
-                orders.at[i, 'items'] = []
-                continue
-        
-        df_items = df_items[["base_row_total", "product_id", "qty_ordered"]]
-
-        df_prods = products_snapshot[["articleCode" , "status", "optiply_id"]]
-        df_prods = df_prods.rename(columns={"articleCode": "product_id"})
-        df_items["product_id"] = df_items["product_id"].astype('int', errors='ignore')
-        df_prods["product_id"] = df_prods["product_id"].astype(int)
-        df_items = df_items.merge(df_prods, how = 'left', on = 'product_id')
-        df_items = df_items.dropna(subset = ['status'])
-        df_items = df_items[["base_row_total", "product_id", "qty_ordered", "optiply_id"]]
-        df_items = df_items.to_json(orient = 'records')
-
-        
-        #save df_items to row["items"]
-        orders.at[i, 'items'] = df_items
-
-#delete orders with no items
-if orders is not None:
-    orders["length"] = orders["items"].str.len()
-    orders = orders[orders["length"] != 0]
-    orders = orders.drop(columns = ["length"])
-    #delete rows that do not contain strinf "optiply_id" in items
-    orders = orders[orders["items"].str.contains("optiply_id")]
-
-if orders_snapshot is not None:
-    orders_snapshot["entity_id"] = orders_snapshot["entity_id"].astype(str)
-
-if orders_snapshot is not None and orders is not None:
-    # mask to filter in/out the orders present on the snapshot
-    orders["entity_id"] = orders["entity_id"].astype(str)
-    mask = orders["entity_id"].isin(list(orders_snapshot["entity_id"]))
-    # Applying the Mask
-    new_orders = orders[~mask]
-    del mask
-
-#convert date to the format with T in the middle and Z at the end
-
-if new_orders is not None and len(new_orders) > 0:
-    new_orders["created_at"] = new_orders["created_at"].str.replace(" ", "T") + "Z"
-    new_orders["updated_at"] = new_orders["updated_at"].str.replace(" ", "T") + "Z"
-    new_orders = new_orders.reset_index()
-    new_orders["optiply_id"] = None
-    url = f"https://api.optiply.com/v1/sellOrders?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
-    try:
-        for i, row in new_orders.iterrows():
-            #convert row[items] to string
- 
-            row["items"] = str(row["items"])
-            #convert json in items to a dataframe called order_lines
-            order_lines = row["items"]
-            order_lines = order_lines.replace("'", '"')            
+        if orders is not None:
             
-            order_lines = pd.read_json(order_lines)
-            order_lines = order_lines[["base_row_total", "product_id", "qty_ordered", "optiply_id"]]
-            order_lines = order_lines.rename(columns = {"base_row_total": "line_items.price", "qty_ordered": "line_items.quantity", "product_id": "product_id"})
-            order_lines["line_items.price"] = order_lines["line_items.price"].astype(float)
-            order_lines["line_items.quantity"] = order_lines["line_items.quantity"].astype(int)
-            order_lines["product_id"] = order_lines["product_id"].astype(int)
-            order_lines["optiply_id"] = order_lines["optiply_id"].astype(int)
-            order_lines = order_lines[["line_items.price", "line_items.quantity", "product_id", "optiply_id"]]
-            order_lines = order_lines.dropna(subset = ["optiply_id"])
-            order_lines = order_lines.reset_index()
-            order_lines = order_lines.drop(columns = ["index"])
+            for i, row in orders.iterrows():
+                
+                df_items = row["items"].replace("\\xa0", " ")
+                df_items1= singleQuoteToDoubleQuote(df_items)
+                df_items2= correctSingleQuoteJSON(df_items)
+                #convert json to a dataframe called df_items and if error occurs, skip the row
+                try:
+                    df_items = pd.read_json(df_items1)
+                
+                except:
+                    try:
+                        df_items = pd.read_json(df_items2)
+                    except:
+                        orders.at[i, 'items'] = []
+                        continue
+                
+                #delete row if column product_id does not exist
+                if "product_id" not in df_items.columns:
+                    orders.at[i, 'items'] = []
+                    continue
+
+                if "qty_ordered" not in df_items.columns:
+                    orders.at[i, 'items'] = []
+                    continue
+
+                if "base_row_total" not in df_items.columns:
+                    orders.at[i, 'items'] = []
+                    continue
+
+                df_items = df_items[["base_row_total", "product_id", "qty_ordered"]]
+
+                df_prods = products_snapshot[["articleCode" , "status", "optiply_id"]]
+                df_prods = df_prods.rename(columns={"articleCode": "product_id"})
+                df_items["product_id"] = df_items["product_id"].astype('int', errors='ignore')
+                df_prods["product_id"] = df_prods["product_id"].astype(int)
+                df_items = df_items.merge(df_prods, how = 'left', on = 'product_id')
+                df_items = df_items.dropna(subset = ['status'])
+                df_items = df_items[["base_row_total", "product_id", "qty_ordered", "optiply_id"]]
+                df_items = df_items.to_json(orient = 'records')
+
+                #save df_items to row["items"]
+                orders.at[i, 'items'] = df_items
+
+        #delete orders with no items
+        if orders is not None:
+            orders["length"] = orders["items"].str.len()
+            orders = orders[orders["length"] != 0]
+            orders = orders.drop(columns = ["length"])
+
+            #delete rows that do not contain string "optiply_id" in items
+            orders = orders[orders["items"].str.contains("optiply_id")]
+
+        #rename orders df to new_orders df
+        new_orders = orders.copy()
+
+        #delete orders 
+        del orders
+
+        #convert date to the format with T in the middle and Z at the end
+
+        if new_orders is not None and len(new_orders) > 0:
+            new_orders["created_at"] = new_orders["created_at"].str.replace(" ", "T") + "Z"
+            new_orders["updated_at"] = new_orders["updated_at"].str.replace(" ", "T") + "Z"
+            new_orders = new_orders.reset_index()
+            new_orders["optiply_id"] = None
+            url = f"https://api.optiply.com/v1/sellOrders?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+            try:
+                for i, row in new_orders.iterrows():
+                    #convert row[items] to string
+        
+                    row["items"] = str(row["items"])
+                    #convert json in items to a dataframe called order_lines
+                    order_lines = row["items"]
+                    order_lines = order_lines.replace("'", '"')            
+                    
+                    order_lines = pd.read_json(order_lines)
+                    order_lines = order_lines[["base_row_total", "product_id", "qty_ordered", "optiply_id"]]
+                    order_lines = order_lines.rename(columns = {"base_row_total": "line_items.price", "qty_ordered": "line_items.quantity", "product_id": "product_id"})
+                    order_lines["line_items.price"] = order_lines["line_items.price"].astype(float)
+                    order_lines["line_items.quantity"] = order_lines["line_items.quantity"].astype(int)
+                    order_lines["product_id"] = order_lines["product_id"].astype(int)
+                    order_lines["optiply_id"] = order_lines["optiply_id"].astype(int)
+                    order_lines = order_lines[["line_items.price", "line_items.quantity", "product_id", "optiply_id"]]
+                    order_lines = order_lines.dropna(subset = ["optiply_id"])
+                    order_lines = order_lines.reset_index()
+                    order_lines = order_lines.drop(columns = ["index"])
 
 
-
-            if not order_lines.empty:
-                lines = []
-                for j, row2 in order_lines.iterrows():
-                    lines.append(
-                        {
-                            "quantity": row2["line_items.quantity"],
-                            "subtotalValue": row2["line_items.price"],
-                            "productId": int(row2["optiply_id"])
-                        }
-                    )
-                    #convert row["subtotal"] to float with 2 decimals
-                row["subtotal"] = float("{:.2f}".format(row["subtotal"]))
-                payload = json.dumps(
-                    {
-                        "data": {
-                            "type": "sellOrders",
-                            "attributes": {
-                                "orderLines": lines,
-                                "remoteId": row["entity_id"],
-                                "completed": row["updated_at"],
-                                "placed": row["created_at"],
-                                "totalValue": row["subtotal"],
-                                "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
-                                    "%Y-%m-%dT%H:%M:%SZ"
-                                ),
-                            },
-                        }
-                    }
+                    if not order_lines.empty:
+                        lines = []
+                        for j, row2 in order_lines.iterrows():
+                            lines.append(
+                                {
+                                    "quantity": row2["line_items.quantity"],
+                                    "subtotalValue": row2["line_items.price"],
+                                    "productId": int(row2["optiply_id"])
+                                }
+                            )
+                            #convert row["subtotal"] to float with 2 decimals
+                        row["subtotal"] = float("{:.2f}".format(row["subtotal"]))
+                        payload = json.dumps(
+                            {
+                                "data": {
+                                    "type": "sellOrders",
+                                    "attributes": {
+                                        "orderLines": lines,
+                                        "remoteId": row["entity_id"],
+                                        "completed": row["updated_at"],
+                                        "placed": row["created_at"],
+                                        "totalValue": row["subtotal"],
+                                        "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
+                                            "%Y-%m-%dT%H:%M:%SZ"
+                                        ),
+                                    },
+                                }
+                            }
+                        )
+                        # If there are no lines the order is not sent
+                    else:
+                        continue
+                    # Create the order
+                    response = auth._request("POST", url=url, data=payload)
+                    # Update the snapshot
+                    new_orders.loc[i, "optiply_id"] = str(response.json()["data"]["id"])
+            except:
+                raise Exception(
+                    f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
                 )
-                # If there are no lines the order is not sent
-            else:
-                continue
-            # Create the order
-            response = auth._request("POST", url=url, data=payload)
-            # Update the snapshot
-            new_orders.loc[i, "optiply_id"] = str(response.json()["data"]["id"])
-    except:
-        raise Exception(
-            f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
-        )
-    finally:
-        new_orders = new_orders[~new_orders["optiply_id"].isna()]
+            finally:
+                new_orders = new_orders[~new_orders["optiply_id"].isna()]
 
-    #keep only new_orders columns entity_id, created_at, optiply_id
-    new_orders = new_orders[["entity_id", "created_at", "optiply_id"]]
-    #orders_snapshot = orders_snapshot.append(new_orders, ignore_index=True)
-    orders_snapshot = pd.concat([orders_snapshot, new_orders], ignore_index=True)
-    orders_snapshot.to_csv(f"{SNAPSHOT_DIR}/orders.snapshot.csv", index=False)
+            #keep only new_orders columns entity_id, created_at, optiply_id
+            new_orders = new_orders[["entity_id", "created_at", "optiply_id"]]
+            #orders_snapshot = orders_snapshot.append(new_orders, ignore_index=True)
+            orders_snapshot = pd.concat([orders_snapshot, new_orders], ignore_index=True)
+            orders_snapshot.to_csv(f"{SNAPSHOT_DIR}/orders.snapshot.csv", index=False)
 
-#if delete_orders exists and is not empty
-if delete_orders is not None:
-    for i, row in delete_orders.iterrows():
-        # Preparing the URL
-        url = f"https://api.optiply.com/v1/sellOrders/{int(row['optiply_id'])}?accountId={api_creds['account_id']}"
-        # Send the deleted order to API
-        response = auth._request("DELETE", url=url)
+            del new_orders
 
-        #if the answer is not 204, delete the order from the delete_orders dataframe
-        if response.status_code != 204:
-            delete_orders = delete_orders[delete_orders["entity_id"] != row["entity_id"]]
-
-    #delete orders from orders_snapshot csv file that are in delete_orders
-    orders_snapshot = orders_snapshot[~orders_snapshot["entity_id"].isin(delete_orders["entity_id"])]
-
-orders_snapshot.to_csv(f"{SNAPSHOT_DIR}/orders.snapshot.csv", index=False)
