@@ -57,6 +57,7 @@ class BuyOrder(BaseModel):
     placed: datetime
     totalValue: float
     remoteDataSyncedToDate: datetime
+    completed: datetime
 
 class BuyOrderLine(BaseModel):
     optiplyWebshopProductArticleCode: Optional[str]
