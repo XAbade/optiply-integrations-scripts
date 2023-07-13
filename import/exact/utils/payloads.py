@@ -153,6 +153,8 @@ def get_sell_order_line_payload(row, map):
     return sell_order_line_payload
 
 def get_buy_order_payload(row, map):
+    completed = datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ") if (get_row_value(row, map, "OrderStatus") in [30, 40] or get_row_value(row, map, "ReceiptStatus") in [30, 40] )else None
+
     buy_order = {
         "remoteId": get_row_value(row, map, "remoteId"),
         "supplierId": get_row_value(row, map, "supplierId"),
@@ -162,6 +164,8 @@ def get_buy_order_payload(row, map):
             "%Y-%m-%dT%H:%M:%SZ"
         ),
     }
+    if completed:
+        buy_order["completed"] = completed
 
     #validating and cleaning the product payload
     buy_order = BuyOrder(**buy_order)
