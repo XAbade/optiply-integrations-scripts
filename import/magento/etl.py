@@ -10,12 +10,74 @@ from ast import literal_eval
 import re
 import ast
 
-
 from utils.auth import OptiplyAuthenticator
-from utils.tools import (
-    get_snapshot,
-)
+from utils.tools import (get_snapshot)
 
+# standard directory for hotglue
+ROOT_DIR = os.environ.get("ROOT_DIR", ".")
+INPUT_DIR = f"{ROOT_DIR}/sync-output"
+OUTPUT_DIR = f"{ROOT_DIR}/etl-output"
+SNAPSHOT_DIR = f"{ROOT_DIR}/snapshots"
+
+# Read input data
+input_data = gs.read_csv_folder(INPUT_DIR)
+
+#--------------------------------------------------------------
+
+# check flags used for specific jobs
+def read_json_file(filename):
+    # read file
+    with open(f"{filename}", 'r') as filetoread:
+        data = filetoread.read()
+
+    # parse file
+    content = json.loads(data)
+
+    return content
+
+#ROOT_DIR = os.environ.get("ROOT_DIR", ".")
+job_state_path = os.path.join(ROOT_DIR, "state.json")
+
+if os.path.exists(job_state_path):
+    job_state = read_json_file(job_state_path)
+    # sync_product_deletions means that we are running a FULL Sync for Products and we want to delete all products in Optiply that are not in QLS anymore
+    sync_product_deletions = job_state.get("sync_product_deletions", False)
+    # patch_all_products means that we are running a FULL Sync for Products and we want to update all products in Optiply with the latest data from QLS - NOT IMPLEMENTED YET
+    #patch_all_products = job_state.get("patch_all_products", False) - NOT IMPLEMENTED YET
+else:
+    sync_product_deletions = False
+
+print(f"Sync product deletions: {sync_product_deletions}")
+
+#--------------------------------------------------------------
+
+# Get config
+config_path = f"./config.json"
+if os.path.exists(config_path):
+    with open(config_path) as f:
+        configjs = json.load(f)
+    pullAllOrders = configjs.get(
+        "pullAllOrders", False
+    )  # Only completed orders? No as default
+else:
+    pullAllOrders = False
+
+
+#state_path = "./state.json"
+# Get tenant config
+config_path = f"{SNAPSHOT_DIR}/tenant-config.json"
+if os.path.exists(config_path):
+    with open(config_path) as f:
+        config = json.load(f)
+else:
+    raise Exception("No 'tenant-config.json' provided.")
+
+api_creds = config["apiCredentials"]
+auth = OptiplyAuthenticator(api_creds, config_path, OUTPUT_DIR)
+
+#--------------------------------------------------------------
+
+# FUNCTIONS
 def round_to_2(value):
     if pd.isna(value) or not value or not str(value).replace(".", "").replace("-", "").isnumeric():
         return 0
@@ -50,23 +112,7 @@ def correctSingleQuoteJSON(s):
         rstr += c # append the correct json
     return rstr
 
-# standard directory for hotglue
-ROOT_DIR = os.environ.get("ROOT_DIR", ".")
-INPUT_DIR = f"{ROOT_DIR}/sync-output"
-OUTPUT_DIR = f"{ROOT_DIR}/etl-output"
-SNAPSHOT_DIR = f"{ROOT_DIR}/snapshots"
-
-# Get config
-config_path = f"./config.json"
-
-if os.path.exists(config_path):
-    with open(config_path) as f:
-        configjs = json.load(f)
-    pullAllOrders = configjs.get(
-        "pullAllOrders", False
-    )  # Only completed orders? No as default
-else:
-    pullAllOrders = False
+#--------------------------------------------------------------
 
 new_products = None
 update_products = None
@@ -75,28 +121,11 @@ new_orders = None
 delete_orders = None
 stock = None
 
-# Read input data
-input_data = gs.read_csv_folder(INPUT_DIR)
-state_path = "./state.json"
-products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
-
-# Get tenant config
-config_path = f"{SNAPSHOT_DIR}/tenant-config.json"
-
-if os.path.exists(config_path):
-    with open(config_path) as f:
-        config = json.load(f)
-else:
-    raise Exception("No 'tenant-config.json' provided.")
-
-api_creds = config["apiCredentials"]
-auth = OptiplyAuthenticator(api_creds, config_path, OUTPUT_DIR)
-
 # Importing products, stocks and orders information
 products = input_data.get("products")
 stock = input_data.get("product_item_stocks")
-orders = input_data.get("orders")
 
+products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
 # Do a distinct to all dataframes to avoid duplicated rows
 if products_snapshot is not None:
       products_snapshot = products_snapshot.sort_values("updated_at", ascending=False)
@@ -107,10 +136,6 @@ if products_snapshot is not None:
 if stock is not None:
     stock = stock.drop_duplicates(subset=["item_id"], keep="first")
     stock = stock.reset_index(drop=True)
-
-if orders is not None:
-    orders = orders.drop_duplicates(subset=["entity_id"], keep="first")
-    orders = orders.reset_index(drop=True)
 
 if products is not None:
     products = products.sort_values("updated_at", ascending=False)
@@ -156,7 +181,7 @@ if products is not None and stock is not None:
     products =  products.merge(stock)
     products = products.rename(
         columns={
-            "manage_stock": "UnlimitedStock"
+            "manage_stock": "UnlimitedStock" # nao faria sentido ter dado logo o rename da coluna mais acima no mesmo momento em que foram dados os outros renames para os stocks???
         }
     )
     #transform unlimited stock to non capital letters
@@ -166,7 +191,8 @@ if products is not None and stock is not None:
 if products is not None:
     products.loc[products["type_id"] != "simple", "qty"] = 0
     products.loc[products["type_id"] != "simple", "UnlimitedStock"] = "true"
-    products = products.drop(columns=["type_id"])
+    #products = products.drop(columns=["type_id"])
+    products = products.drop(columns=["type_id", "product_id"])
 
 if products_snapshot is not None and products is not None and stock is not None:
     products_snapshot["articleCode"] = products_snapshot["articleCode"].astype(str)
@@ -178,17 +204,22 @@ if products_snapshot is not None and products is not None and stock is not None:
     update_products = products[mask]
     del mask
 
-    #drop column product_id from products, update_products, new_products and delete_products dataframes if they are not empty and exists
-    if update_products is not None:
-        update_products = update_products.drop(columns=["product_id"])
-    if new_products is not None:
-        new_products = new_products.drop(columns=["product_id"])
-    if products is not None:
-        products = products.drop(columns=["product_id"])
+    # #drop column product_id from products, update_products, new_products and delete_products dataframes if they are not empty and exists
+    # if update_products is not None:
+    #     update_products = update_products.drop(columns=["product_id"])
+    # if new_products is not None:
+    #     new_products = new_products.drop(columns=["product_id"])
+    # if products is not None:
+    #     products = products.drop(columns=["product_id"])
 
-    remotettt = datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
+    #remotettt = datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
 
+    # POST only product where status is enabled, we don't need to post disabled products
     if new_products is not None:
+        new_products = new_products[new_products["status"] == "enabled"]
+
+    new_products_ = None
+    if new_products is not None and not new_products.empty:
         # Preparing the URL
         new_products_ = new_products.copy()
         new_products_ = new_products_.reset_index()
@@ -211,7 +242,8 @@ if products_snapshot is not None and products is not None and stock is not None:
                                 "unlimitedStock": row["UnlimitedStock"],
                                 "status": row["status"],
                                 "articleCode": row["articleCode"],
-                                "remoteDataSyncedToDate": remotettt,
+                                #"remoteDataSyncedToDate": remotettt,
+                                "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
                             },
                         }
                     }
@@ -231,28 +263,69 @@ if products_snapshot is not None and products is not None and stock is not None:
             #del new_products_
             products = get_snapshot("products", SNAPSHOT_DIR)
 
-    new_products_["price2"] = new_products_["price"].round(2).apply(lambda x: '{:.2f}'.format(x)) #transform price_x to 2 decimal places
-    new_products_["mergedinfo"] = new_products_["price2"].astype(str) + "_|_" + new_products_["name"].astype(str) + "_|_" + new_products_["skuCode"].astype(str) + "_|_" + new_products_["qty"].astype(str) + "_|_" + new_products_["UnlimitedStock"].astype(str) + "_|_" + new_products_["status"].astype(str)
-    #drop price2 column
-    new_products_ = new_products_.drop('price2', axis=1)
+    if new_products_ is not None and not new_products_.empty:
+        new_products_["price2"] = new_products_["price"].round(2).apply(lambda x: '{:.2f}'.format(x)) #transform price_x to 2 decimal places
+        new_products_["mergedinfo"] = new_products_["price2"].astype(str) + "_|_" + new_products_["name"].astype(str) + "_|_" + new_products_["skuCode"].astype(str) + "_|_" + new_products_["qty"].astype(str) + "_|_" + new_products_["UnlimitedStock"].astype(str) + "_|_" + new_products_["status"].astype(str)
+        #drop price2 column
+        new_products_ = new_products_.drop('price2', axis=1)
 
-    #products_snapshot = products_snapshot.append(new_products_, ignore_index=True)
-    products_snapshot = pd.concat([products_snapshot, new_products_], ignore_index=True)
-    products_snapshot = products_snapshot.drop('index', axis=1)
+        #products_snapshot = products_snapshot.append(new_products_, ignore_index=True)
+        products_snapshot = pd.concat([products_snapshot, new_products_], ignore_index=True)
+        products_snapshot = products_snapshot.drop('index', axis=1)
 
+
+# Update products
 if update_products is not None:
     products_snapshot["articleCode"] = products_snapshot["articleCode"].astype(str)
-    update_products = update_products.merge(products_snapshot[["articleCode", "optiply_id","mergedinfo"]], left_on="articleCode", right_on="articleCode", how="left")
+    update_products = update_products.merge(
+        products_snapshot[["articleCode", "optiply_id","mergedinfo"]],
+        left_on="articleCode",
+        right_on="articleCode",
+        how="left"
+        )
     update_products["UnlimitedStock"] = update_products["UnlimitedStock"].astype(str)
     update_products["UnlimitedStock"] = update_products["UnlimitedStock"].apply(lambda x: x.lower())
     update_products["price_x2"] = update_products["price"].round(2).apply(lambda x: '{:.2f}'.format(x)) #transform pric to 2 decimal places
+
     update_products["newinfo"] = update_products["price_x2"].astype(str) + "_|_" + update_products["name"].astype(str) + "_|_" + update_products["skuCode"].astype(str) + "_|_" + update_products["qty"].astype(str) + "_|_" + update_products["UnlimitedStock"].astype(str) + "_|_" + update_products["status"].astype(str)
+
     #compare oldinfo and newinfo columns and if they are the same, drop the row
     update_products = update_products[update_products["mergedinfo"] != update_products["newinfo"]]
     update_products = update_products.drop(columns=["mergedinfo", "price_x2"])
     update_products = update_products.rename(columns={"newinfo": "mergedinfo"})
     update_products["optiply_id"] = update_products["optiply_id"].astype(int)
 
+#--------------------------------------------------------------
+
+products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
+# PRODUCT DEELETIONS
+if sync_product_deletions and products is not None and products_snapshot is not None and not products_snapshot.empty:
+    print("Syncing product deletions...")
+
+    # keep only status=enabled products from products_snapshot
+    products_snapshot = products_snapshot[products_snapshot["status"] == "enabled"]
+
+    # create deleted_products dataframe with products that are in the snap_products but not in the products
+    products["articleCode"] = products["articleCode"].astype("int64")
+    products_snapshot["articleCode"] = products_snapshot["articleCode"].astype("int64")
+    deleted_products = products_snapshot[~products_snapshot['articleCode'].isin(products['articleCode'])]
+    if len(deleted_products) == 0:
+        deleted_products = None
+
+    if deleted_products is not None:
+        deleted_products['status'] = 'disabled'
+
+        deleted_products["mergedinfo"] = deleted_products["price"].astype(str) + "_|_" + deleted_products["name"].astype(str) + "_|_" + deleted_products["skuCode"].astype(str) + "_|_" + deleted_products["qty"].astype(str) + "_|_" + deleted_products["UnlimitedStock"].astype(str) + "_|_" + deleted_products["status"].astype(str)
+
+        if update_products is not None:
+            # Concatenate products and deleted_products
+            update_products = pd.concat([update_products,deleted_products],ignore_index=True)
+        else:
+            update_products = deleted_products
+
+    del deleted_products
+    
+#--------------------------------------------------------------
 
 if update_products is not None:
     update_products = update_products[~update_products["optiply_id"].isna()]
@@ -273,9 +346,7 @@ if update_products is not None:
                         "unlimitedStock": row["UnlimitedStock"],
                         "status": row["status"],
                         "articleCode": row["articleCode"],
-                        "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
-                            "%Y-%m-%dT%H:%M:%SZ"
-                        ),
+                        "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
                     },
                 }
             }
@@ -301,18 +372,9 @@ if update_products is not None:
 #save products_snapshot to csv on snapshot folder named products.snapshot.csv, replacing the old one
 products_snapshot.to_csv(f"{SNAPSHOT_DIR}/products.snapshot.csv", index=False)
 
-
 # Importing orders information
 orders = input_data.get("orders")
 orders_snapshot = get_snapshot("orders", SNAPSHOT_DIR)
-
-# Importing products snapshot
-products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
-#delete from products_snapshot the rows that have no optiply_id if products_snapshot exists
-if products_snapshot is not None:
-    products_snapshot = products_snapshot[~products_snapshot["optiply_id"].isna()]
-
-
 
 #script to maintain only the columns created_at, entity_id, subtotal, updated_at, items from orders
 if orders is not None:
@@ -362,9 +424,6 @@ if orders is not None:
         #delete delete_orders
         del delete_orders
         orders_snapshot.to_csv(f"{SNAPSHOT_DIR}/orders.snapshot.csv", index=False)
-        
-
-
 
     if orders_snapshot is not None:
         orders_snapshot["entity_id"] = orders_snapshot["entity_id"].astype(str)
@@ -375,28 +434,28 @@ if orders is not None:
         orders = orders[~mask]
         del mask
 
-
-
-
     #define orders_to_run as empty dataframe
     orders_to_run = pd.DataFrame()
-   #create a copy of orders in orders_to_run
+    #create a copy of orders in orders_to_run
     orders_to_run = orders.copy()
     #delete all orders lines
     del orders 
 
+    # Importing products snapshot
+    products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
+    #delete from products_snapshot the rows that have no optiply_id if products_snapshot exists
+    if products_snapshot is not None:
+        products_snapshot = products_snapshot[~products_snapshot["optiply_id"].isna()]
 
-    r=1000 #variable with amount of lines to be moved to orders_to_run
+    number_of_records = 1000 #variable with amount of lines to be moved to orders_to_run
     #create a cycle to  get chenks of 10 lines from orders, move them to orders_to_run, save a csv with orders_to_run and a growning number in the name, delete the lines from orders and repeat until orders is empty
     while len(orders_to_run) > 0:
-        orders=None
+        orders = None
 
         orders_snapshot = get_snapshot("orders", SNAPSHOT_DIR)
-        orders = pd.concat([orders, orders_to_run.head(r)], ignore_index=True)
-        orders_to_run = orders_to_run.drop(orders_to_run.index[0:r])
+        orders = pd.concat([orders, orders_to_run.head(number_of_records)], ignore_index=True)
+        orders_to_run = orders_to_run.drop(orders_to_run.index[0:number_of_records])
 
-        
-    
         if orders is not None:
             
             for i, row in orders.iterrows():
@@ -453,12 +512,10 @@ if orders is not None:
 
         #rename orders df to new_orders df
         new_orders = orders.copy()
-
         #delete orders 
         del orders
 
         #convert date to the format with T in the middle and Z at the end
-
         if new_orders is not None and len(new_orders) > 0:
             new_orders["created_at"] = new_orders["created_at"].str.replace(" ", "T") + "Z"
             new_orders["updated_at"] = new_orders["updated_at"].str.replace(" ", "T") + "Z"
@@ -468,12 +525,11 @@ if orders is not None:
             try:
                 for i, row in new_orders.iterrows():
                     #convert row[items] to string
-        
                     row["items"] = str(row["items"])
                     #convert json in items to a dataframe called order_lines
                     order_lines = row["items"]
-                    order_lines = order_lines.replace("'", '"')            
-                    
+                    order_lines = order_lines.replace("'", '"')
+
                     order_lines = pd.read_json(order_lines)
                     order_lines = order_lines[["base_row_total", "product_id", "qty_ordered", "optiply_id"]]
                     order_lines = order_lines.rename(columns = {"base_row_total": "line_items.price", "qty_ordered": "line_items.quantity", "product_id": "product_id"})
@@ -486,7 +542,7 @@ if orders is not None:
                     order_lines = order_lines.reset_index()
                     order_lines = order_lines.drop(columns = ["index"])
 
-
+                    # append order lines to the payload
                     if not order_lines.empty:
                         lines = []
                         for j, row2 in order_lines.iterrows():
@@ -497,7 +553,7 @@ if orders is not None:
                                     "productId": int(row2["optiply_id"])
                                 }
                             )
-                            #convert row["subtotal"] to float with 2 decimals
+                        #convert row["subtotal"] to float with 2 decimals
                         row["subtotal"] = float("{:.2f}".format(row["subtotal"]))
                         payload = json.dumps(
                             {
@@ -509,14 +565,12 @@ if orders is not None:
                                         "completed": row["updated_at"],
                                         "placed": row["created_at"],
                                         "totalValue": row["subtotal"],
-                                        "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
-                                            "%Y-%m-%dT%H:%M:%SZ"
-                                        ),
+                                        "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
                                     },
                                 }
                             }
                         )
-                        # If there are no lines the order is not sent
+                    # If there are no lines the order is not sent
                     else:
                         continue
                     # Create the order
@@ -537,4 +591,3 @@ if orders is not None:
             orders_snapshot.to_csv(f"{SNAPSHOT_DIR}/orders.snapshot.csv", index=False)
 
             del new_orders
-
