@@ -11,9 +11,9 @@ from ast import literal_eval
 
 # standard directory for hotglue
 ROOT_DIR = os.environ.get("ROOT_DIR", ".")
-INPUT_DIR = f"{ROOT_DIR}/sync-output"
-OUTPUT_DIR = f"{ROOT_DIR}/etl-output"
-SNAPSHOT_DIR = f"{ROOT_DIR}/snapshots"
+INPUT_DIR = f"{ROOT_DIR}/sync-output/"
+OUTPUT_DIR = f"{ROOT_DIR}/etl-output/"
+SNAPSHOT_DIR = f"{ROOT_DIR}/snapshots/"
 
 # Read input data
 input_data = gs.read_csv_folder(INPUT_DIR)
@@ -1172,9 +1172,9 @@ if update_supplier_products is not None:
         response = auth._request("PATCH", url=url, data=payload)
         #drop row from products_snapshot that have the item_id of the row in update_supplier_products if answer is 200
         if response.status_code == 200:
-            supplier_products_snapshot = supplier_products_snapshot[supplier_products_snapshot["articleCode"] != row["articleCode"]]
+            supplier_products_snapshot = supplier_products_snapshot[supplier_products_snapshot["supplierproduct_OP_id"] != row["supplierproduct_OP_id"]]
         else:
-            update_supplier_products = update_supplier_products[update_supplier_products["articleCode"] != row["articleCode"]]
+            update_supplier_products = update_supplier_products[update_supplier_products["supplierproduct_OP_id"] != row["supplierproduct_OP_id"]]
 
     #update products_snapshot with update_supplier_products
     supplier_products_snapshot = pd.concat([supplier_products_snapshot, update_supplier_products], ignore_index=True)
@@ -1248,7 +1248,7 @@ if buy_orders is not None and export_buy_orders_snap is not None and not export_
         op_buy_orders["optiply_id"] = op_buy_orders["customer_reference"]
 
         # drop column customer_reference
-        op_buy_orders = op_buy_orders.drop(columns=["customer_reference"])
+        op_buy_orders = op_buy_orders.drop(columns=["customer_reference"]) # XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 
         # append op_buy_orders to buy_orders.snapshot.csv
         snapshot_records(op_buy_orders, "buy_orders", SNAPSHOT_DIR, pk="buyOrderId")
