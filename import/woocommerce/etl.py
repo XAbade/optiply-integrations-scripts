@@ -125,8 +125,16 @@ def parse_option_values(x):
 products = input_data.get("products")
 variants = input_data.get("product_variance")
 
-# Mapping caracteristics from WooCommerce to Optiply's
 if products is not None:
+    # Remove duplicates
+    products = products.drop_duplicates("id", keep="first")
+
+if variants is not None:
+    # Remove duplicates, keep first
+    variants = variants.drop_duplicates("id", keep="first")
+
+# Mapping caracteristics from WooCommerce to Optiply's
+if products is not None and not products.empty:
     # Keeping only relevant columns
     products = products[
         [
@@ -151,7 +159,7 @@ if products is not None:
     products_with_variants = products[mask]
     products = products[~mask].drop(columns=["variations"])
 
-    if variants is not None:
+    if variants is not None and not variants.empty:
         variants = variants[
             [
                 "sku",
@@ -431,6 +439,8 @@ if update_products is not None:
     update_products = update_products[~update_products["optiply_id"].isna()]
     # Fill the price with 0.0 if it's NaN
     update_products["price"] = update_products["price"].fillna(0.0)
+    update_products["skuCode"] = update_products["skuCode"].fillna("")
+
     # Iterating produtcs
     for i, row in update_products.iterrows():
 
