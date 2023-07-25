@@ -1,3 +1,4 @@
+
 from sys import displayhook
 import time
 import pandas as pd
@@ -272,6 +273,8 @@ if products_snapshot is not None and products is not None and stock is not None:
         #products_snapshot = products_snapshot.append(new_products_, ignore_index=True)
         products_snapshot = pd.concat([products_snapshot, new_products_], ignore_index=True)
         products_snapshot = products_snapshot.drop('index', axis=1)
+        #save products_snapshot to csv on snapshot folder named products.snapshot.csv, replacing the old one
+        products_snapshot.to_csv(f"{SNAPSHOT_DIR}/products.snapshot.csv", index=False)
 
 
 # Update products
@@ -295,9 +298,10 @@ if update_products is not None:
     update_products = update_products.rename(columns={"newinfo": "mergedinfo"})
     update_products["optiply_id"] = update_products["optiply_id"].astype(int)
 
+
 #--------------------------------------------------------------
 
-products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
+#products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
 # PRODUCT DEELETIONS
 if sync_product_deletions and products is not None and products_snapshot is not None and not products_snapshot.empty:
     print("Syncing product deletions...")
@@ -308,6 +312,7 @@ if sync_product_deletions and products is not None and products_snapshot is not 
     # create deleted_products dataframe with products that are in the snap_products but not in the products
     products["articleCode"] = products["articleCode"].astype("int64")
     products_snapshot["articleCode"] = products_snapshot["articleCode"].astype("int64")
+    update_products["articleCode"] = update_products["articleCode"].astype("int64")
     deleted_products = products_snapshot[~products_snapshot['articleCode'].isin(products['articleCode'])]
     if len(deleted_products) == 0:
         deleted_products = None
@@ -491,8 +496,14 @@ if orders is not None:
 
                 df_prods = products_snapshot[["articleCode" , "status", "optiply_id"]]
                 df_prods = df_prods.rename(columns={"articleCode": "product_id"})
-                df_items["product_id"] = df_items["product_id"].astype('int', errors='ignore')
-                df_prods["product_id"] = df_prods["product_id"].astype(int)
+
+                #df_items["product_id"] = df_items["product_id"].astype('int', errors='ignore')
+                #df_prods["product_id"] = df_prods["product_id"].astype(int)
+
+                #changed to string to avoid errors in articlecodes/product_id with text
+                df_items["product_id"] = df_items["product_id"].astype(str)
+                df_prods["product_id"] = df_prods["product_id"].astype(str)
+
                 df_items = df_items.merge(df_prods, how = 'left', on = 'product_id')
                 df_items = df_items.dropna(subset = ['status'])
                 df_items = df_items[["base_row_total", "product_id", "qty_ordered", "optiply_id"]]
