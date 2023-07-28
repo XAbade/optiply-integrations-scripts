@@ -310,9 +310,10 @@ if sync_product_deletions and products is not None and products_snapshot is not 
     products_snapshot_ = products_snapshot[products_snapshot["status"] == "enabled"]
 
     # create deleted_products dataframe with products that are in the snap_products but not in the products
-    products["articleCode"] = products["articleCode"].astype("int64")
-    products_snapshot_["articleCode"] = products_snapshot_["articleCode"].astype("int64")
-    update_products["articleCode"] = update_products["articleCode"].astype("int64")
+    products["articleCode"] = products["articleCode"].astype("str")
+    products_snapshot_["articleCode"] = products_snapshot_["articleCode"].astype("str")
+    update_products["articleCode"] = update_products["articleCode"].astype("str")
+
     deleted_products = products_snapshot_[~products_snapshot_['articleCode'].isin(products['articleCode'])]
     if len(deleted_products) == 0:
         deleted_products = None
