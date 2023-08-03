@@ -6,14 +6,14 @@ from pydantic import BaseModel
 class Product(BaseModel):
     name: str
     unlimitedStock: bool = False
-    stockLevel: int
+    stockLevel: float
     skuCode: Optional[str]
     eanCode: Optional[str]
     articleCode: Optional[str]
     price: Optional[float]
     remoteId: str
     remoteDataSyncedToDate: datetime
-    currentStock: Optional[int]
+    currentStock: Optional[float]
     status: Optional[str]
     assembled: Optional[bool]
 
