@@ -39,7 +39,7 @@ class SupplierProduct(BaseModel):
     remoteDataSyncedToDate: datetime
 
 class SellOrder(BaseModel):
-    totalValue: str
+    totalValue: float
     remoteId: str
     placed: datetime
     completed: Optional[datetime]
