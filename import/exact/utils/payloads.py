@@ -163,9 +163,8 @@ def get_buy_order_payload(row, map):
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
             "%Y-%m-%dT%H:%M:%SZ"
         ),
+        "completed": completed
     }
-    if completed:
-        buy_order["completed"] = completed
 
     #validating and cleaning the product payload
     buy_order = BuyOrder(**buy_order)
