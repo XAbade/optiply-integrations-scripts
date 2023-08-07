@@ -23,6 +23,38 @@ state_path = "./state.json"
 
 products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
 
+
+#--------------------------------------------------------------
+
+# check flags used for specific jobs
+def read_json_file(filename):
+    # read file
+    with open(f"{filename}", 'r') as filetoread:
+        data = filetoread.read()
+
+    # parse file
+    content = json.loads(data)
+
+    return content
+
+#ROOT_DIR = os.environ.get("ROOT_DIR", ".")
+job_state_path = os.path.join(ROOT_DIR, "state.json")
+
+if os.path.exists(job_state_path):
+    job_state = read_json_file(job_state_path)
+    # sync_product_deletions means that we are running a FULL Sync for Products and we want to delete all products in Optiply that are not in QLS anymore
+    sync_product_deletions = job_state.get("sync_product_deletions", False)
+    # patch_all_products means that we are running a FULL Sync for Products and we want to update all products in Optiply with the latest data from QLS - NOT IMPLEMENTED YET
+    #patch_all_products = job_state.get("patch_all_products", False) - NOT IMPLEMENTED YET
+else:
+    sync_product_deletions = False
+
+print(f"Sync product deletions: {sync_product_deletions}")
+
+#--------------------------------------------------------------
+
+
+
 if os.path.exists(state_path):
     with open(state_path) as f:
         state_json = json.load(f)  # default as False (only get the)
@@ -150,6 +182,7 @@ if products is not None:
     products["skuCode"] = products["skuCode"].fillna("")
     products["eanCode"] = products["eanCode"].fillna("")
     products["unlimitedStock"] = False
+    products["status"] = "enabled"
 else:
     products = pd.DataFrame(
         columns=[
@@ -162,6 +195,7 @@ else:
             "skuCode",
             "unlimitedStock",
             "updated_at",
+            "status"
         ]
     )
 
@@ -188,16 +222,17 @@ if backorders is not None and products is not None:
     maska = backorders["product.id"].isin(list(products["articleCode"]))
 
     # Applying the Mask
-    prod_missing = backorders[~maska]
-    prod_exists = backorders[maska]
+    prod_missing = backorders[~maska] #products that are in backorders but not in products
+    prod_exists = backorders[maska] #products that are in backorders and in products
     del maska
     del backorders
 
+#products that are in backorders and in products to subtract the amount to the stocklevel
 if products is not None and prod_exists is not None:
     #convert amount and stocklevel to int
     products["stockQLS"] = products["stockQLS"].astype(int)
     prod_exists["amount"] = prod_exists["amount"].astype(int)
-    #for each row in prod_exists, subtract the amount to the stocklevel of the product comaring the strings in the articleCode column and the product.id column
+    #for each row in prod_exists, subtract the amount to the stocklevel of the product comparing the strings in the articleCode column and the product.id column
     for index, row in prod_exists.iterrows():
         products.loc[products["articleCode"] == row["product.id"], "stockLevel"] = products["stockQLS"] - row["amount"]
 
@@ -205,6 +240,14 @@ if products is not None and prod_exists is not None:
 
 products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
 if products_snapshot is not None:
+    #create column status and set it to enabled if it doesn't exist
+    if "status" not in products_snapshot.columns:
+        products_snapshot["status"] = "enabled"
+        #force concat_attributes to be string
+        products_snapshot["concat_attributes"] = products_snapshot["concat_attributes"].astype(str)
+        products_snapshot["concat_attributes"] = products_snapshot["concat_attributes"].apply(lambda x: x if x.endswith("_|_enabled") or x.endswith("deleted") else x + "_|_enabled")
+
+
     #create column stockQLS and copy stockLevel if it doesn't exist
     if "stockQLS" not in products_snapshot.columns:
         products_snapshot["stockQLS"] = products_snapshot["stockLevel"]
@@ -213,8 +256,17 @@ if products_snapshot is not None:
     if "concat_attributes" not in products_snapshot.columns:
         products_snapshot["concat_attributes"] = ""
 
-    #check if concat_attributes is nan in any row and if it is, replace it with a string containing info from columns "price","name","skuCode","stockLevel","articleCode","eanCode" using _|_ as separator
-    products_snapshot["concat_attributes"] = products_snapshot["concat_attributes"].fillna(products_snapshot[["price","name","skuCode","stockLevel","articleCode","eanCode"]].astype(str).agg('_|_'.join, axis=1))
+        #check if concat_attributes is nan in any row and if it is, replace it with a string containing info from columns "price","name","skuCode","stockLevel","articleCode","eanCode" using _|_ as separator
+        products_snapshot["concat_attributes"] = products_snapshot["concat_attributes"].fillna(products_snapshot[["price","name","skuCode","stockLevel","articleCode","eanCode", "status"]].astype(str).agg('_|_'.join, axis=1))
+    
+        #check if concat_attributes column ends with enabled or deleted and if it doesn't, add "_|_enabled" to the end of the string
+        #products_snapshot["concat_attributes"] = products_snapshot["concat_attributes"].apply(lambda x: x if x.endswith("_|_enabled") or x.endswith("deleted") else x + "_|_enabled")
+        #products_snapshot["concat_attributes"] = products_snapshot["concat_attributes"].apply(lambda x: x + "_|_enabled" if not x.endswith("_|_enabled") else x)
+    
+
+#save products_snapshot to csv
+    snapshot_records(products_snapshot, "products", SNAPSHOT_DIR, pk="articleCode")
+    products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
 
 #concat prod_missing and products_snapshot info left join
 if products is not None and prod_missing is not None and products_snapshot is not None:
@@ -224,6 +276,7 @@ if products is not None and prod_missing is not None and products_snapshot is no
     prod_missing["stockQLS"] = prod_missing["stockQLS"].astype(int)
     prod_missing["amount"] = prod_missing["amount"].astype(int)
     prod_missing["stockLevel"] = prod_missing["stockLevel"].astype(int)
+    #subtract amount to stockQLS and save to column stockLevel
     prod_missing["stockLevel"] = prod_missing["stockQLS"] - prod_missing["amount"]
     prod_missing = prod_missing[
         [
@@ -236,13 +289,17 @@ if products is not None and prod_missing is not None and products_snapshot is no
             "eanCode",
             "price",
             "unlimitedStock",
-            "stockQLS"
+            "stockQLS",
+            "status"
         ]
     ]
 
     products = pd.concat([products, prod_missing], ignore_index=True)
     del prod_missing
 
+
+
+#reset stockLevel to stockQLS if stockLevel is different from stockQLS in products_snapshot
 if products_snapshot is not None:
 
     df_temp = products_snapshot
@@ -311,6 +368,7 @@ else:
     update_products = None
 
 if update_products is not None:
+
     update_products["concat_new_attributes"] = concat_columns(
         update_products,
         [
@@ -319,7 +377,8 @@ if update_products is not None:
             "skuCode",
             "stockLevel",
             "articleCode",
-            "eanCode"
+            "eanCode",
+            "status"
         ]
     )
 
@@ -403,13 +462,55 @@ if new_products is not None:
             "skuCode",
             "stockLevel",
             "articleCode",
-            "eanCode"
+            "eanCode",
+            "status"
             ]
         )
 
         snapshot_records(new_products_, "products", SNAPSHOT_DIR, pk="articleCode")
         del new_products_
-        products = get_snapshot("products", SNAPSHOT_DIR)
+        #products = get_snapshot("products", SNAPSHOT_DIR)
+
+
+
+#--------------------------------------------------------------
+
+
+# PRODUCT DELETIONS
+if sync_product_deletions and products is not None and products_snapshot is not None and not products_snapshot.empty:
+    print("Syncing product deletions...")
+
+    # keep only status=enabled products from products_snapshot
+    products_snapshot_ = products_snapshot[products_snapshot["status"] == "enabled"]
+
+
+    # create deleted_products dataframe with products that are in the snap_products but not in the products
+    products["articleCode"] = products["articleCode"].astype("str")
+    products_snapshot_["articleCode"] = products_snapshot_["articleCode"].astype("str")
+    update_products["articleCode"] = update_products["articleCode"].astype("str")
+
+    deleted_products = products_snapshot_[~products_snapshot_['articleCode'].isin(products['articleCode'])]
+
+    if len(deleted_products) == 0:
+        deleted_products = None
+
+    if deleted_products is not None:
+        deleted_products['status'] = 'disabled'
+
+        #replace concat_attributes column with deleted to mark the ones disabled by this process
+        deleted_products["concat_attributes"] = "deleted"
+
+        if update_products is not None:
+            # Concatenate products and deleted_products
+            update_products = pd.concat([update_products,deleted_products],ignore_index=True)
+        else:
+            update_products = deleted_products
+
+    del deleted_products
+    del products_snapshot_
+    
+#--------------------------------------------------------------
+
 
 if update_products is not None:
 
@@ -417,14 +518,12 @@ if update_products is not None:
     for i, row in update_products.iterrows():
 
         product_optiplyId = int(row['optiply_id'])
-
         # Preparing the URL
         url = f"https://api.optiply.com/v1/products/{product_optiplyId}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
         #replace Nan in eanCode with null
         if pd.isnull(row["eanCode"]):
             row["eanCode"] = ""
-
         # preparing payload
         payload = json.dumps(
             {
@@ -437,6 +536,7 @@ if update_products is not None:
                         "stockLevel": int(row["stockLevel"]),
                         "articleCode": row["articleCode"],
                         "eanCode": row["eanCode"],
+                        "status": row["status"],
                         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
                             "%Y-%m-%dT%H:%M:%SZ"
                         ),
