@@ -1,6 +1,7 @@
 import datetime
 from utils.models import Product, Supplier, SupplierProduct, SellOrder, SellOrderLine, BuyOrder, BuyOrderLine, ReceiptLine
 from utils.utils import get_row_value, get_status, clean_payload, str_to_datetime
+import math
 
 def get_product_payload(row, map, multiple_warehouses, unit_factors, unit_filter):
     purchase_unit = get_row_value(row, map, "Unit")
@@ -13,6 +14,8 @@ def get_product_payload(row, map, multiple_warehouses, unit_factors, unit_filter
     single_stock = row["CurrentStock"] - row["PlannedStockOut"]
     multiple_stock = row["InStock"] - row["PlanningOut"]
     stock = (multiple_stock if multiple_warehouses else single_stock) * unit_factor
+    stock = math.floor(stock)
+
     product = {
         "remoteId": get_row_value(row, map, "remoteId"),
         "name": get_row_value(row, map, "name"),
@@ -20,7 +23,6 @@ def get_product_payload(row, map, multiple_warehouses, unit_factors, unit_filter
         "articleCode": get_row_value(row, map, "articleCode"),
         "price": get_row_value(row, map, "price"),
         "unlimitedStock": get_row_value(row, map, "unlimitedStock"),
-        "currentStock": stock,
         "stockLevel": stock,
         "status": status,
         "eanCode": get_row_value(row, map, "eanCode"),
