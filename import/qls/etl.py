@@ -323,7 +323,8 @@ if products_snapshot is not None:
             "eanCode",
             "price",
             "unlimitedStock",
-            "stockQLS"
+            "stockQLS",
+            "status"
         ]
     ]
 
@@ -510,7 +511,6 @@ if sync_product_deletions and products is not None and products_snapshot is not 
     del products_snapshot_
     
 #--------------------------------------------------------------
-
 
 if update_products is not None:
 
