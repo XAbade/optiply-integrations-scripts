@@ -43,10 +43,12 @@
       "start_date": "2000-01-01T00:00:00.000Z"
     }
   },
-
   {
     "tap": "shopify",
-    "tags": ["ecommerce", "featured"],
+    "tags": [
+      "ecommerce",
+      "featured"
+    ],
     "domain": "shopify.com",
     "label": "Shopify",
     "type": "api",
@@ -55,49 +57,49 @@
     "has_triggers": true,
     "validation_supported": true,
     "connect_ui_params": {
-        "api_key": {
-          "label": "API Password",
-          "description": "Shopify API Password",
-          "type": "password"
-        },
-        "api_key_id": {
-          "label": "API Key",
-          "description": "Shopify API Key",
-          "type": "password",
-          "required": false
-        },
-        "shop": {
-          "label": "Shop",
-          "description": "Shopify shop name (ie. the value test_shop in the string https://test_shop.myshopify.com)",
-          "adornment": {
-              "start": "https://",
-              "end": ".myshopify.com"
-          }
-        },
-        "pullAllOrders": {
-          "label": "Pull all sell orders?",
-          "description": "Import all sell orders or just completed ones. Defaults to completed only.",
-          "type": "boolean",
-          "required": false
-        },
-        "pull_suppliers": {
-          "label": "Pull suppliers and supplier_products?",
-          "description": "Import all suppliers and supplier_products. Defaults to false.",
-          "type": "boolean",
-          "required": false
-        },
-        "half_stock": {
-          "label": "Divide the stock by 2?",
-          "description": "Divide the stock by 2? Defaults to false.",
-          "type": "boolean",
-          "required": false
-        },
-        "updateProductStock": {
-          "label": "Update product stock automatically?",
-          "description": "Update product stuck automatically based on receipt lines in Optiply.",
-          "type": "boolean",
-          "required": false
+      "api_key": {
+        "label": "API Password",
+        "description": "Shopify API Password",
+        "type": "password"
+      },
+      "api_key_id": {
+        "label": "API Key",
+        "description": "Shopify API Key",
+        "type": "password",
+        "required": false
+      },
+      "shop": {
+        "label": "Shop",
+        "description": "Shopify shop name (ie. the value test_shop in the string https://test_shop.myshopify.com)",
+        "adornment": {
+          "start": "https://",
+          "end": ".myshopify.com"
         }
+      },
+      "pullAllOrders": {
+        "label": "Pull all sell orders?",
+        "description": "Import all sell orders or just completed ones. Defaults to completed only.",
+        "type": "boolean",
+        "required": false
+      },
+      "pull_suppliers": {
+        "label": "Pull suppliers and supplier_products?",
+        "description": "Import all suppliers and supplier_products. Defaults to false.",
+        "type": "boolean",
+        "required": false
+      },
+      "half_stock": {
+        "label": "Divide the stock by 2?",
+        "description": "Divide the stock by 2? Defaults to false.",
+        "type": "boolean",
+        "required": false
+      },
+      "updateProductStock": {
+        "label": "Update product stock automatically?",
+        "description": "Update product stuck automatically based on receipt lines in Optiply.",
+        "type": "boolean",
+        "required": false
+      }
     },
     "config": {
       "start_date": "2015-01-01T00:00:00.000Z",
@@ -107,5 +109,368 @@
       "Products",
       "SalesOrders"
     ]
+  },
+  {
+    "tap": "montapacking",
+    "install_uri": "git+https://gitlab.com/hotglue/tap-montapacking.git@v0.0.2",
+    "connect_ui_params": {
+      "username": {
+        "label": "Username",
+        "description": "Montapacking Username"
+      },
+      "password": {
+        "label": "Password",
+        "description": "Montapacking Password",
+        "type": "password"
+      },
+      "second_flavor": {
+        "label": "Sync Products, Suppliers and Sell Orders",
+        "description": "Sync Products, Suppliers and Sell Orders",
+        "type": "boolean",
+        "required": false
+      }
+    },
+    "config": {
+      "start_date": "2015-01-01T00:00:00.000Z",
+      "date_window_size": 365
+    }
+  },
+  {
+    "tap": "amazon-seller",
+    "icon": "https://s3.amazonaws.com/cdn.hotglue.xyz/images/logos/amazon-seller.png",
+    "domain": "sellercentral.amazon.com",
+    "label": "Amazon Seller",
+    "tap_url": "{uri}/apps/authorize/consent?version=beta",
+    "auth_url": "https://api.amazon.com/auth/o2/token",
+    "type": "oauth",
+    "dynamic_urls": true,
+    "connect_ui_params": {
+      "uri": {
+        "label": "Amazon Seller Marketplace Authorization",
+        "description": "The region of the Amazon Seller marketplace to authorize",
+        "type": "select",
+        "options": [
+          {
+            "name": "Canada",
+            "value": "https://sellercentral.amazon.ca"
+          },
+          {
+            "name": "US",
+            "value": "https://sellercentral.amazon.com"
+          },
+          {
+            "name": "Mexico",
+            "value": "https://sellercentral.amazon.com.mx"
+          },
+          {
+            "name": "Brazil",
+            "value": "https://sellercentral.amazon.com.br"
+          },
+          {
+            "name": "Spain",
+            "value": "https://sellercentral.amazon.es"
+          },
+          {
+            "name": "UK",
+            "value": "https://sellercentral.amazon.co.uk"
+          },
+          {
+            "name": "France",
+            "value": "https://sellercentral.amazon.fr"
+          },
+          {
+            "name": "Belgium",
+            "value": "https://sellercentral.amazon.com.be"
+          },
+          {
+            "name": "Netherlands",
+            "value": "https://sellercentral.amazon.nl"
+          },
+          {
+            "name": "Germany",
+            "value": "https://sellercentral.amazon.de"
+          },
+          {
+            "name": "Italy",
+            "value": "https://sellercentral.amazon.it"
+          },
+          {
+            "name": "Sweden",
+            "value": "https://sellercentral.amazon.se"
+          },
+          {
+            "name": "Poland",
+            "value": "https://sellercentral.amazon.pl"
+          },
+          {
+            "name": "Egypt",
+            "value": "https://sellercentral.amazon.me"
+          },
+          {
+            "name": "Turkey",
+            "value": "https://sellercentral.amazon.com.tr"
+          },
+          {
+            "name": "U.A.E.",
+            "value": "https://sellercentral.amazon.me"
+          },
+          {
+            "name": "India",
+            "value": "https://sellercentral.amazon.in"
+          },
+          {
+            "name": "Singapore",
+            "value": "https://sellercentral.amazon.com.sg"
+          },
+          {
+            "name": "Australia",
+            "value": "https://sellercentral.amazon.com.au"
+          },
+          {
+            "name": "Japan",
+            "value": "https://sellercentral.amazon.co.jp"
+          }
+        ]
+      },
+      "marketplaces": {
+        "label": "Amazon Seller Marketplaces",
+        "description": "The Amazon Seller marketplaces to sync from",
+        "type": "multiselect",
+        "options": [
+          {
+            "name": "Canada",
+            "value": "CA"
+          },
+          {
+            "name": "US",
+            "value": "US"
+          },
+          {
+            "name": "Mexico",
+            "value": "MX"
+          },
+          {
+            "name": "Brazil",
+            "value": "BR"
+          },
+          {
+            "name": "Spain",
+            "value": "ES"
+          },
+          {
+            "name": "UK",
+            "value": "GB"
+          },
+          {
+            "name": "France",
+            "value": "FR"
+          },
+          {
+            "name": "Belgium",
+            "value": "BE"
+          },
+          {
+            "name": "Netherlands",
+            "value": "NL"
+          },
+          {
+            "name": "Germany",
+            "value": "DE"
+          },
+          {
+            "name": "Italy",
+            "value": "IT"
+          },
+          {
+            "name": "Sweden",
+            "value": "SE"
+          },
+          {
+            "name": "Poland",
+            "value": "PL"
+          },
+          {
+            "name": "Egypt",
+            "value": "EG"
+          },
+          {
+            "name": "Turkey",
+            "value": "TR"
+          },
+          {
+            "name": "U.A.E.",
+            "value": "AE"
+          },
+          {
+            "name": "India",
+            "value": "IN"
+          },
+          {
+            "name": "Singapore",
+            "value": "SG"
+          },
+          {
+            "name": "Australia",
+            "value": "AU"
+          },
+          {
+            "name": "Japan",
+            "value": "JP"
+          }
+        ]
+      }
+    },
+    "config": {
+      "start_date": "2000-01-01T00:00:00.000Z",
+      "lwa_client_id": "amzn1.application-oa2-client.e02c409c15e847bc920feb6440de2fbb",
+      "aws_access_key": "AKIAU3VJBKURYNN65EEM",
+      "aws_secret_key": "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",
+      "role_arn": "arn:aws:iam::334288213283:role/OptiplyRole"
+    }
+  },
+  {
+    "tap": "bigcommerce-v2",
+    "domain": "bigcommerce.com",
+    "label": "BigCommerce",
+    "version": "v2",
+    "icon": "https://s3.amazonaws.com/cdn.hotglue.xyz/images/logos/bigcommerce.svg",
+    "tags": [
+      "ecommerce"
+    ],
+    "type": "api",
+    "auto_support": true,
+    "connect_ui_params": {
+      "access_token": {
+        "label": "Access Token",
+        "description": "BigCommerce API Access Token",
+        "type": "password"
+      },
+      "store_hash": {
+        "label": "Store Hash",
+        "description": "BigCommerce Store Hash"
+      },
+      "pullAllOrders": {
+        "label": "Pull all sell orders?",
+        "description": "Import all sell orders or just completed ones. Defaults to completed only.",
+        "type": "boolean",
+        "required": false
+      }
+    },
+    "schemaTables": [
+      "SalesOrders"
+    ],
+    "config": {
+      "start_date": "2000-01-01T00:00:00Z"
+    },
+    "connector_props": {
+      "singer_sdk": true
+    }
+  },
+  {
+    "tap": "magento",
+    "tags": [
+      "ecommerce"
+    ],
+    "domain": "magento.com",
+    "label": "Magento 2",
+    "type": "api",
+    "icon": "https://s3.amazonaws.com/cdn.hotglue.xyz/images/logos/magento.svg",
+    "auto_support": true,
+    "use_salable_quantity": true,
+    "connect_ui_params": {
+      "store_url": {
+        "label": "Store URL",
+        "description": "Magento Store URL (ie. https://example.com)"
+      },
+      "access_token": {
+        "label": "Access Token",
+        "description": "Magento access token"
+      },
+      "pullAllOrders": {
+        "label": "Pull all sell orders?",
+        "description": "Import all sell orders or just completed ones. Defaults to completed only.",
+        "type": "boolean",
+        "required": false
+      },
+      "use_salable_quantity": {
+        "label": "Use salable quantity?",
+        "description": "Salable quantity reflects the curret stock on hand in Magento, it takes into account pending orders.",
+        "type": "boolean",
+        "required": false
+      }
+    },
+    "config": {
+      "start_date": "2000-01-01T00:00:00.000Z"
+    },
+    "connector_props": {
+      "singer_sdk": true
+    },
+    "schemaTables": [
+      "SalesOrders"
+    ]
+  },
+  {
+    "tap": "exact",
+    "domain": "exactonline.com",
+    "label": "Exact",
+    "icon": "https://s3.amazonaws.com/cdn.hotglue.xyz/images/logos/exact.svg",
+    "tags": [
+      "ecommerce"
+    ],
+    "type": "oauth",
+    "tap_url": "https://start.exactonline.nl/api/oauth2/auth?response_type=code",
+    "auth_url": "https://start.exactonline.nl/api/oauth2/token",
+    "connect_ui_params": {
+      "please_connect": {
+        "label": "Please confirm connection",
+        "description": "Slide button right to confirm",
+        "type": "boolean",
+        "required": false
+      }
+    },
+    "config": {
+      "start_date": "2000-01-01T00:00:00Z",
+      "sync_endpoints": true,
+      "use_sales_invoices": false,
+      "use_sales_orders": true
+    },
+    "connector_props": {
+      "singer_sdk": true
+    }
+  },
+  {
+    "tap": "zohobooks",
+    "domain": "zoho.com",
+    "label": "Zoho Books",
+    "icon": "https://s3.amazonaws.com/cdn.hotglue.xyz/images/logos/zohobooks.svg",
+    "tags": [
+      "accounting"
+    ],
+    "type": "oauth",
+    "tap_url": "https://accounts.zoho.com/oauth/v2/auth?scope=ZohoBooks.fullaccess.all&response_type=code&access_type=offline&prompt=consent&client_id=1000.FGEG0C35NU95EJ2WTR24W5ZEAVFEIP",
+    "auth_url": "https://accounts.zoho.com/oauth/v2/token",
+    "connect_ui_params": {
+      "pullAllOrders": {
+        "label": "Pull all sell orders?",
+        "description": "Import all sell orders or just completed ones. Defaults to completed only.",
+        "type": "boolean",
+        "required": false
+      },
+      "pull_suppliers": {
+        "label": "Pull suppliers and supplier_products?",
+        "description": "Import all suppliers and supplier_products. Defaults to false.",
+        "type": "boolean",
+        "required": false
+      },
+      "salesperson_ID": {
+        "label": "Exclude Orders based on salesperson ID (ignore if not required)",
+        "description": "For multiple IDs, separate by commas, example: ID1,ID2,ID3",
+        "type": "text",
+        "required": false
+      }
+    },
+    "connector_props": {
+      "singer_sdk": true
+    }
   }
 ]
