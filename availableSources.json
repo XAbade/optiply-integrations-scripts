@@ -447,7 +447,7 @@
       "accounting"
     ],
     "type": "oauth",
-    "tap_url": "https://accounts.zoho.com/oauth/v2/auth?scope=ZohoBooks.fullaccess.all&response_type=code&access_type=offline&prompt=consent&client_id=1000.FGEG0C35NU95EJ2WTR24W5ZEAVFEIP",
+    "tap_url": "https://accounts.zoho.com/oauth/v2/auth?scope=ZohoBooks.fullaccess.all&response_type=code&access_type=offline&prompt=consent",
     "auth_url": "https://accounts.zoho.com/oauth/v2/token",
     "connect_ui_params": {
       "pullAllOrders": {
