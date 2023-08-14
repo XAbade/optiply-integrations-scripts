@@ -543,6 +543,9 @@ if buyOrders is not None and not buyOrders.empty and second_flavor is False:
     filter_cols = [col for col in filter_cols if col in buyOrders.columns]
     buyOrders = buyOrders[filter_cols]
 
+    if "id" in filter_cols:
+        buyOrders["externalid"] = buyOrders["id"]
+
     # Transforming the information into unified schema. 
     buyOrders = buyOrders.rename(
         columns={
@@ -554,7 +557,7 @@ if buyOrders is not None and not buyOrders.empty and second_flavor is False:
         }
     )
     #add column externalId with optiply_ids
-    buyOrders["externalId"] = buyOrders["id"]
+    buyOrders["externalid"] = buyOrders["id"]
     # Creating the singer file
     gs.to_singer(buyOrders, "BuyOrders", OUTPUT_DIR)
 
