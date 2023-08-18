@@ -470,13 +470,16 @@ def fill_products(df: pd.DataFrame):
 
 # Get products snapshot
 products_snap = get_snaphot("export_optiply_products", SNAPSHOT_DIR)
-
+supplier_products_snap = get_snaphot("supplier_products", SNAPSHOT_DIR)
 # Getting BuyOrderLines
 if buyOrders is not None and not buyOrders.empty:
 
     # Getting the buyOrderLines for each buyOrder
     for _, bo_row in buyOrders.iterrows():
-
+        # Generates a dataframe with products from the order supplier
+        order_supplier_products = supplier_products_snap[
+            supplier_products_snap["supplier_optiply_id"] == bo_row["supplierId"]
+        ][["lot_size", "ID_product"]]
         # Getting data for suppliers
         data = auth.get_data(bo_row["relationships.buyOrderLines.links.related"])
         bo_lines = pd.DataFrame(data)
@@ -508,18 +511,24 @@ if buyOrders is not None and not buyOrders.empty:
             bo_lines = bo_lines.merge(
                 products_snap, how="left", left_on="attributes.productId", right_on="id"
             )
+            # Merge with Supplier Products table
+            bo_lines = bo_lines.merge(
+                order_supplier_products,
+                how="left",
+                left_on="product_remoteId",
+                right_on="ID_product",
+            )
 
-            # Filling up products that were not in the snpashots
+            # Filling up products that were not in the snapshots
             bo_lines = fill_products(bo_lines)
 
             # Filtering out deleted products
             bo_lines = bo_lines[~bo_lines["sku"].isna()]
 
             # just keep the quantity and sku
-            filter_cols = ["quantity", "sku", "remoteId", "product_remoteId"]
+            filter_cols = ["quantity", "sku", "remoteId", "product_remoteId", "lot_size"]
             filter_cols = [col for col in filter_cols if col in bo_lines.columns]
             bo_lines = bo_lines[filter_cols]
-
             # bo_lines = bo_lines.dropna('sku')
             buyOrders.loc[_, "lines"] = bo_lines.to_json(orient="records")
 
