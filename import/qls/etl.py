@@ -1658,7 +1658,7 @@ if orders_lines_snapshot is not None and orders_lines is not None:
     if not update_orders_lines.empty:
         update_orders_lines = update_orders_lines.merge(
             orders_lines_snapshot[["id", "optiply_id"]],
-            how="left",
+            how="inner",
             on="id",
         )
     else:
@@ -1728,7 +1728,7 @@ if new_orders_lines is not None and not new_orders_lines.empty and op_buy_orders
         # Add optiply_id to the buyOrder lines (merge with productId=product_optiply_id and qls_buyOrderId=buyOrderId)
         add_orderlines_to_snap = new_orders_lines.merge(
             op_orderlines_to_snap[["optiply_id", "productId", "qls_buyOrderId"]],
-            how="left",
+            how="right",
             left_on=["product_optiply_id", "buyOrderId"],
             right_on=["productId", "qls_buyOrderId"],
         )
@@ -1909,6 +1909,8 @@ if update_orders_lines is not None:
                 buyOrderLineId = int(buyOrderLineId)
                 url = f"https://api.optiply.com/v1/buyOrderLines/{buyOrderLineId}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
                 subtotalValue = int(row["quantity"]) * float(row["price_cost"])
+                #round subtotalValue to 2 decimals
+                subtotalValue = round(subtotalValue, 2)
 
                 # preparing payload
                 payload = json.dumps(
@@ -2077,9 +2079,9 @@ if new_receipt_lines is not None and buy_orders_lines_ids is not None and not bu
                 new_receipt_lines_.loc[i, "optiply_id"] = str(
                     response.json()["data"]["id"]
                 )
-                new_receipt_lines_.loc[i, "resource_id"] = str(
-                    response.json()["data"]["attributes"]["resourceId"]
-                )
+                #new_receipt_lines_.loc[i, "resource_id"] = str(
+                #    response.json()["data"]["attributes"]["resourceId"]
+                #)
     except:
         raise Exception(
             f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
@@ -2138,7 +2140,3 @@ if update_receipt_lines is not None:
 
     # Appending product information on optiply_receipt_lines table
     snapshot_records(update_receipt_lines, "receipt_lines", SNAPSHOT_DIR, pk="uuid")
-
-    receipt_lines = get_snapshot("receipt_lines", SNAPSHOT_DIR)
-
-receipt_lines_snapshot = get_snapshot("receipt_lines", SNAPSHOT_DIR)
