@@ -476,10 +476,12 @@ if buyOrders is not None and not buyOrders.empty:
 
     # Getting the buyOrderLines for each buyOrder
     for _, bo_row in buyOrders.iterrows():
+        order_supplier_products = None
         # Generates a dataframe with products from the order supplier
-        order_supplier_products = supplier_products_snap[
-            supplier_products_snap["supplier_optiply_id"] == bo_row["supplierId"]
-        ][[col for col in ["lot_size", "ID_product"] if col in supplier_products_snap.columns]]
+        if "lot_size" in supplier_products_snap.columns:
+            order_supplier_products = supplier_products_snap[
+                supplier_products_snap["supplier_optiply_id"] == bo_row["supplierId"]
+            ][["lot_size", "ID_product"]]
         # Getting data for suppliers
         data = auth.get_data(bo_row["relationships.buyOrderLines.links.related"])
         bo_lines = pd.DataFrame(data)
@@ -511,13 +513,15 @@ if buyOrders is not None and not buyOrders.empty:
             bo_lines = bo_lines.merge(
                 products_snap, how="left", left_on="attributes.productId", right_on="id"
             )
-            # Merge with Supplier Products table
-            bo_lines = bo_lines.merge(
-                order_supplier_products,
-                how="left",
-                left_on="product_remoteId",
-                right_on="ID_product",
-            )
+            if order_supplier_products is not None:
+                if "ID_product" in order_supplier_products.columns:
+                    # Merge with Supplier Products table
+                    bo_lines = bo_lines.merge(
+                        order_supplier_products,
+                        how="left",
+                        left_on="product_remoteId",
+                        right_on="ID_product",
+                    )
 
             # Filling up products that were not in the snapshots
             bo_lines = fill_products(bo_lines)
