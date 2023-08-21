@@ -479,7 +479,7 @@ if buyOrders is not None and not buyOrders.empty:
         # Generates a dataframe with products from the order supplier
         order_supplier_products = supplier_products_snap[
             supplier_products_snap["supplier_optiply_id"] == bo_row["supplierId"]
-        ][["lot_size", "ID_product"]]
+        ][[col for col in ["lot_size", "ID_product"] if col in supplier_products_snap.columns]]
         # Getting data for suppliers
         data = auth.get_data(bo_row["relationships.buyOrderLines.links.related"])
         bo_lines = pd.DataFrame(data)
