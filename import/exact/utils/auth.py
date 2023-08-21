@@ -5,7 +5,8 @@ import backoff
 import json
 import pandas as pd
 import random
-
+import logging
+logging.getLogger('backoff').setLevel(logging.CRITICAL)
 
 class OptiplyAuthenticator:
     def __init__(self, credentials, dir_path, output_dir) -> None:
