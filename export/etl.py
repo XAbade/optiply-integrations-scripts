@@ -328,9 +328,9 @@ suppliers = pd.DataFrame(data)
 if not suppliers.empty:
     # Explode the attributes to get the updatedAt and the deliveryTime
     suppliers = gs.explode_json_to_cols(suppliers, "attributes")
-    suppliers = suppliers[
-        ["id", "attributes.deliveryTime", "attributes.updatedAt", "attributes.name", "attributes.remoteIdMap"]
-    ]
+    filter_cols =  ["id", "attributes.deliveryTime", "attributes.updatedAt", "attributes.name", "attributes.remoteIdMap"]
+    suppliers_cols = [col for col in filter_cols if col in suppliers.columns]
+    suppliers = suppliers[suppliers_cols]
 
     # Rename the columns
     suppliers = suppliers.rename(
@@ -338,6 +338,13 @@ if not suppliers.empty:
             "attributes.deliveryTime": "deliveryTime",
             "attributes.updatedAt": "updated_at",
             "attributes.name": "supplier_name",
+            "attributes.remoteIdMap": "supplier_remoteId",
+        }
+    )
+    #check if column exists for exact
+    if "attributes.remoteIdMap" in suppliers.columns:
+        suppliers = suppliers.rename(
+        columns={
             "attributes.remoteIdMap": "supplier_remoteId",
         }
     )
