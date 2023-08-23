@@ -175,11 +175,10 @@ def get_buy_order_payload(row, map):
 
 def get_buy_order_line_payload(row, map, useLOT):
 
+    quantity = float(get_row_value(row, map, "quantity"))
     if get_row_value(row, map, "lotsize") and useLOT:
-        quantity = int(get_row_value(row, map, "quantity"))/int(get_row_value(row, map, "lotsize"))
-    else:
-        quantity = get_row_value(row, map, "quantity")
-
+        quantity = quantity/float(get_row_value(row, map, "lotsize"))
+    quantity = math.ceil(quantity)
 
     buy_order_line = {
         "optiplyWebshopProductArticleCode": get_row_value(row, map, "optiplyWebshopProductArticleCode"),
