@@ -1305,7 +1305,7 @@ buy_order_lines = input_data.get("buy_orders_by_id")
 
 if buy_orders is not None:
     # Keeping only relevant columns
-    buy_orders = buy_orders[["id", "created", "supplier_name", "cancelled", "customer_reference"]]
+    buy_orders = buy_orders[["id", "created", "supplier_name", "cancelled", "customer_reference", "status"]]
     buy_order_lines = buy_order_lines[["id", "products"]]
     buy_order_lines = buy_order_lines.rename(columns={"id": "buyOrderId"})
 
@@ -1337,6 +1337,13 @@ if buy_orders is not None and export_buy_orders_snap is not None and not export_
     op_buy_orders = buy_orders[buy_orders["customer_reference"].isin(list(export_buy_orders_snap["id"]))]
 
     buy_orders_snapshot = get_snapshot("buy_orders", SNAPSHOT_DIR)
+    #if column status does not exist in buy_orders_snapshot, then add it, save the snapshot and load it again
+    if "status" not in buy_orders_snapshot.columns:
+        buy_orders_snapshot["status"] = ""
+        buy_orders_snapshot.to_csv(f"{SNAPSHOT_DIR}/buy_orders.snapshot.csv", index=False)
+        buy_orders_snapshot = get_snapshot("buy_orders", SNAPSHOT_DIR)
+
+
     if op_buy_orders is not None and buy_orders_snapshot is not None and not buy_orders_snapshot.empty:
         buy_orders["customer_reference"] = buy_orders["customer_reference"].astype(str)
         buy_orders_snapshot["optiply_id"] = buy_orders_snapshot["optiply_id"].astype(str)
@@ -1419,6 +1426,19 @@ if (
 ):
     state_json = None
 
+#get optiply_id from suppliers_snapshot to new_buy_orders if both exist and not empty
+if new_buy_orders is not None and suppliers_snapshot is not None:
+    new_buy_orders = new_buy_orders.merge(
+        suppliers_snapshot[["name", "optiply_id"]],
+        how="left",
+        left_on="supplierName",
+        right_on="name"
+    )
+
+    new_buy_orders = new_buy_orders.rename(columns={"optiply_id": "supplier_OP_id"})
+    new_buy_orders = new_buy_orders.drop(columns=["name"])
+    new_buy_orders = new_buy_orders[new_buy_orders["supplier_OP_id"].notnull()]
+
 if new_buy_orders is not None and not new_buy_orders.empty:
     # Preparing the URL
 
@@ -1428,52 +1448,128 @@ if new_buy_orders is not None and not new_buy_orders.empty:
 
     new_buy_orders_["optiply_id"] = None
 
+    ### Eduardo Sequeira 23/08/2023 original code to get supplier id from Optiply API using get, replaced by code above using snapshot -- START
+    # # Iterating buy_orders
+    # try:
+    #     for i, row in new_buy_orders_.iterrows():
+    #         if not row["supplierName"]:
+    #             print(f"DEBUG - buyOrder without supplier")
+    #             continue
+    #         else:
+    #             # get the supplier id
+    #             supplier_data = auth._request(
+    #                 "GET",
+    #                 url="https://api.optiply.com/v1/suppliers",
+    #                 params={"filter[name]": row["supplierName"]},
+    #             )
+
+    #             supplier_data_json = supplier_data.json()
+
+    #             # If no supplier found for row['name'] upload supplier
+    #             if len(supplier_data_json["data"]):
+    #                 supplier_id = supplier_data_json["data"][0]["id"]
+
+    #                 # preparing payload for buy_orders
+    #                 url = f"https://api.optiply.com/v1/buyOrders?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+
+    #                 #if row status is completed, then add completed date
+    #                 if row["status"] == "completed":
+    #                     payload = json.dumps(
+    #                         {
+    #                             "data": {
+    #                                 "type": "buyOrders",
+    #                                 "attributes": {
+    #                                     "placed": row["placed"].split("+")[0] + "Z",
+    #                                     "totalValue": row["totalValue"],
+    #                                     "supplierId": int(supplier_id),
+    #                                     "completed": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
+    #                                     "remoteId": row["id"],
+    #                                     "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
+    #                                         "%Y-%m-%dT%H:%M:%SZ"
+    #                                     ),
+    #                                 },
+    #                             }
+    #                         }
+    #                     )
+    #                 else:
+    #                     payload = json.dumps(
+    #                     {
+    #                         "data": {
+    #                             "type": "buyOrders",
+    #                             "attributes": {
+    #                                 "placed": row["placed"].split("+")[0] + "Z",
+    #                                 "totalValue": row["totalValue"],
+    #                                 "supplierId": int(supplier_id),
+    #                                 "remoteId": row["id"],
+    #                                 "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
+    #                                     "%Y-%m-%dT%H:%M:%SZ"
+    #                                 ),
+    #                             },
+    #                         }
+    #                     }
+    #                 )
+                        
+    #                 # Request to create the buy_order
+    #                 response = auth._request("POST", url=url, data=payload)
+    #                 # Keeping the data for the new buy_order
+    #                 new_buy_orders_.loc[i, "optiply_id"] = str(
+    #                     response.json()["data"]["id"]
+    #                 )
+    #             else:
+    #                 pass
+    ### Eduardo Sequeira 23/08/2023 original code to get supplier id from Optiply API using get, replaced by code above using snapshot -- END
+
     # Iterating buy_orders
     try:
         for i, row in new_buy_orders_.iterrows():
-            if not row["supplierName"]:
-                print(f"DEBUG - buyOrder without supplier")
-                continue
-            else:
-                # get the supplier id
-                supplier_data = auth._request(
-                    "GET",
-                    url="https://api.optiply.com/v1/suppliers",
-                    params={"filter[name]": row["supplierName"]},
-                )
+            # preparing payload for buy_orders
+            url = f"https://api.optiply.com/v1/buyOrders?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
-                supplier_data_json = supplier_data.json()
-
-                # If no supplier found for row['name'] upload supplier
-                if len(supplier_data_json["data"]):
-                    supplier_id = supplier_data_json["data"][0]["id"]
-
-                    # preparing payload for buy_orders
-                    url = f"https://api.optiply.com/v1/buyOrders?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
-                    payload = json.dumps(
-                        {
-                            "data": {
-                                "type": "buyOrders",
-                                "attributes": {
-                                    "placed": row["placed"].split("+")[0] + "Z",
-                                    "totalValue": row["totalValue"],
-                                    "supplierId": int(supplier_id),
-                                    "remoteId": row["id"],
-                                    "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
-                                        "%Y-%m-%dT%H:%M:%SZ"
-                                    ),
-                                },
-                            }
+            #if row status is completed, then add completed date
+            if row["status"] == "completed":
+                payload = json.dumps(
+                    {
+                        "data": {
+                            "type": "buyOrders",
+                            "attributes": {
+                                "placed": row["placed"].split("+")[0] + "Z",
+                                "totalValue": row["totalValue"],
+                                "supplierId": int(row["supplier_OP_id"]),
+                                "completed": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
+                                "remoteId": row["id"],
+                                "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
+                                    "%Y-%m-%dT%H:%M:%SZ"
+                                ),
+                            },
                         }
-                    )
-                    # Request to create the buy_order
-                    response = auth._request("POST", url=url, data=payload)
-                    # Keeping the data for the new buy_order
-                    new_buy_orders_.loc[i, "optiply_id"] = str(
-                        response.json()["data"]["id"]
-                    )
-                else:
-                    pass
+                    }
+                )
+            else:
+                payload = json.dumps(
+                {
+                    "data": {
+                        "type": "buyOrders",
+                        "attributes": {
+                            "placed": row["placed"].split("+")[0] + "Z",
+                            "totalValue": row["totalValue"],
+                            "supplierId": int(row["supplier_OP_id"]),
+                            "remoteId": row["id"],
+                            "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
+                                "%Y-%m-%dT%H:%M:%SZ"
+                            ),
+                        },
+                    }
+                }
+            )
+                
+            # Request to create the buy_order
+            response = auth._request("POST", url=url, data=payload)
+            # Keeping the data for the new buy_order
+            new_buy_orders_.loc[i, "optiply_id"] = str(
+                response.json()["data"]["id"]
+            )
+
+    
                 
     except:
         raise Exception(
@@ -1482,46 +1578,48 @@ if new_buy_orders is not None and not new_buy_orders.empty:
     finally:
         # Filter out buy_orders without 'optiply_id' (Non posted records)
         new_buy_orders_ = new_buy_orders_[~new_buy_orders_["optiply_id"].isna()]
+        new_buy_orders_ = new_buy_orders_.drop(columns=["supplier_OP_id"])
         snapshot_records(new_buy_orders_, "buy_orders", SNAPSHOT_DIR, pk="buyOrderId")
         del new_buy_orders_
         buy_orders = get_snapshot("buy_orders", SNAPSHOT_DIR)
 
-        
-# Xavier_30Jun2023 - This update doesn't make any sense
-# if update_buy_orders is not None:
+#keep only the lines where status is completed
+if update_buy_orders is not None:
+    update_buy_orders = update_buy_orders[update_buy_orders["status"] == "completed"]
+    buy_orders_snapshot = buy_orders_snapshot[buy_orders_snapshot["status"] != "completed"]
+    #keep only lines from update_buy_orders that are in buy_orders_snapshot
+    update_buy_orders = update_buy_orders[update_buy_orders["buyOrderId"].isin(list(buy_orders_snapshot["buyOrderId"]))]
+    
 
-#     update_buy_orders = update_buy_orders[~update_buy_orders["optiply_id"].isna()]
+if update_buy_orders is not None:
+    #Iterating buy_orders
+    for i, row in update_buy_orders.iterrows():
 
-#     # Iterating buy_orders
-#     for i, row in update_buy_orders.iterrows():
+        buyOrderId = int(row['optiply_id'])
+        #Preparing the URL
+        url = f"https://api.optiply.com/v1/buyOrders/{buyOrderId}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
-#         buyOrderId = int(row['optiply_id'])
-#         # Preparing the URL
-#         url = f"https://api.optiply.com/v1/buyOrders/{buyOrderId}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+        #preparing payload
+        payload = json.dumps(
+            {
+                "data": {
+                    "type": "buyOrders",
+                    "attributes": {
+                        "completed": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
+                        "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
+                            "%Y-%m-%dT%H:%M:%SZ"
+                        ),
+                    },
+                }
+            }
+        )
+        #Send the updated buy_order
+        response = auth._request("PATCH", url=url, data=payload)
 
-#         # preparing payload
-#         payload = json.dumps(
-#             {
-#                 "data": {
-#                     "type": "buyOrders",
-#                     "attributes": {
-#                         "placed": row["placed"].split("+")[0] + "Z",
-#                         "totalValue": row["totalValue"],
-#                         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
-#                             "%Y-%m-%dT%H:%M:%SZ"
-#                         ),
-#                     },
-#                 }
-#             }
-#         )
+    #Appending product information on optiply_buy_orders table
+    snapshot_records(update_buy_orders, "buy_orders", SNAPSHOT_DIR, pk="buyOrderId")
 
-#         # Send the updated buy_order
-#         response = auth._request("PATCH", url=url, data=payload)
-
-#     # Appending product information on optiply_buy_orders table
-#     snapshot_records(update_buy_orders, "buy_orders", SNAPSHOT_DIR, pk="buyOrderId")
-
-#     buy_orders = get_snapshot("buy_orders", SNAPSHOT_DIR)
+    buy_orders = get_snapshot("buy_orders", SNAPSHOT_DIR)
 
 buy_orders_snapshot = get_snapshot("buy_orders", SNAPSHOT_DIR)
 
@@ -1733,11 +1831,11 @@ if new_orders_lines is not None and not new_orders_lines.empty and op_buy_orders
             right_on=["productId", "qls_buyOrderId"],
         )
 
-    # drop columns productId and qls_buyOrderId
-    add_orderlines_to_snap = add_orderlines_to_snap.drop(columns=["productId", "qls_buyOrderId"])
+        # drop columns productId and qls_buyOrderId
+        add_orderlines_to_snap = add_orderlines_to_snap.drop(columns=["productId", "qls_buyOrderId"])
 
-    # Add op_order_lines to the snapshot orders_lines
-    snapshot_records(add_orderlines_to_snap, "orders_lines", SNAPSHOT_DIR, pk="id")
+        # Add op_order_lines to the snapshot orders_lines
+        snapshot_records(add_orderlines_to_snap, "orders_lines", SNAPSHOT_DIR, pk="id")
 
     # Remove from new_orders_lines the rows where op_order_lines['id'] == new_orders_lines['buyOrderId']
     new_orders_lines = new_orders_lines[~new_orders_lines["buyOrderId"].isin(list(op_buy_orders["id"]))]
