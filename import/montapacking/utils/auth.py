@@ -143,7 +143,11 @@ class OptiplyAuthenticator:
             )
 
         print(f"{method} URL=[{kwargs.get('url')}] Payload=[{kwargs.get('data')}] kwargs=[{kwargs}]")
-        response = requests.request(method, **kwargs)
+        try:
+            response = requests.request(method, **kwargs, timeout=60)
+        except requests.exceptions.Timeout:
+            # handle timeout exception here
+            raise Exception("TIMEOUT EXCEPTION")
         # Log the response status code
         print(f"STATUS CODE {response.status_code}")
 
@@ -203,7 +207,8 @@ class OptiplyAuthenticator:
         if pagination:
             parameters.update({
                 "page[limit]" : 100,
-                "page[offset]": 0
+                "page[offset]": 0,
+                "sort": "id"
             })
 
         if params:
