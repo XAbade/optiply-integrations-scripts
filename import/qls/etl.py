@@ -1327,6 +1327,16 @@ if buy_orders is not None:
 
 #-----------------------------------------------------------------------
 
+
+buy_orders_snapshot = get_snapshot("buy_orders", SNAPSHOT_DIR)
+#if column status does not exist in buy_orders_snapshot, then add it, save the snapshot and load it again
+if "status" not in buy_orders_snapshot.columns:
+    buy_orders_snapshot["status"] = ""
+    buy_orders_snapshot.to_csv(f"{SNAPSHOT_DIR}/buy_orders.snapshot.csv", index=False)
+    buy_orders_snapshot = get_snapshot("buy_orders", SNAPSHOT_DIR)
+
+
+
 # if buy_orders.customer_reference is in export_optiply_buy_orders.id, then add it to the buy_orders.snapshot.csv
 export_buy_orders_snap = get_snapshot("export_optiply_buy_orders", SNAPSHOT_DIR)
 op_buy_orders = None
@@ -1335,14 +1345,6 @@ if buy_orders is not None and export_buy_orders_snap is not None and not export_
     export_buy_orders_snap["id"] = export_buy_orders_snap["id"].astype(str)
     # keep in buy_orders only the lines that are in op_buy_orders_snapshot
     op_buy_orders = buy_orders[buy_orders["customer_reference"].isin(list(export_buy_orders_snap["id"]))]
-
-    buy_orders_snapshot = get_snapshot("buy_orders", SNAPSHOT_DIR)
-    #if column status does not exist in buy_orders_snapshot, then add it, save the snapshot and load it again
-    if "status" not in buy_orders_snapshot.columns:
-        buy_orders_snapshot["status"] = ""
-        buy_orders_snapshot.to_csv(f"{SNAPSHOT_DIR}/buy_orders.snapshot.csv", index=False)
-        buy_orders_snapshot = get_snapshot("buy_orders", SNAPSHOT_DIR)
-
 
     if op_buy_orders is not None and buy_orders_snapshot is not None and not buy_orders_snapshot.empty:
         buy_orders["customer_reference"] = buy_orders["customer_reference"].astype(str)
@@ -1585,7 +1587,6 @@ if new_buy_orders is not None and not new_buy_orders.empty:
 
 #keep only the lines where status is completed
 if update_buy_orders is not None:
-    update_buy_orders = update_buy_orders[update_buy_orders["status"] == "completed"]
     buy_orders_snapshot = buy_orders_snapshot[buy_orders_snapshot["status"] != "completed"]
     #keep only lines from update_buy_orders that are in buy_orders_snapshot
     update_buy_orders = update_buy_orders[update_buy_orders["buyOrderId"].isin(list(buy_orders_snapshot["buyOrderId"]))]
