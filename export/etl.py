@@ -284,6 +284,12 @@ if not buyOrders.empty:
             "attributes.placed": "placed",
             "attributes.supplierId": "supplierId",
             "attributes.remoteIdMap": "remoteId",
+        }
+    )
+
+    if "attributes.remoteDataSyncedToDate" in buyOrders.columns:
+        buyOrders = buyOrders.rename(
+        columns={
             "attributes.remoteDataSyncedToDate": "syncedDate"
         }
     )
@@ -338,7 +344,6 @@ if not suppliers.empty:
             "attributes.deliveryTime": "deliveryTime",
             "attributes.updatedAt": "updated_at",
             "attributes.name": "supplier_name",
-            "attributes.remoteIdMap": "supplier_remoteId",
         }
     )
     #check if column exists for exact
@@ -485,7 +490,7 @@ if buyOrders is not None and not buyOrders.empty:
     for _, bo_row in buyOrders.iterrows():
         order_supplier_products = None
         # Generates a dataframe with products from the order supplier
-        if "lot_size" in supplier_products_snap.columns:
+        if supplier_products_snap is not None and "lot_size" in supplier_products_snap.columns:
             order_supplier_products = supplier_products_snap[
                 supplier_products_snap["supplier_optiply_id"] == bo_row["supplierId"]
             ][["lot_size", "ID_product"]]
