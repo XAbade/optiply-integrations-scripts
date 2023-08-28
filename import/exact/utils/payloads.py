@@ -69,7 +69,8 @@ def get_supplier_product_payload(row, map, useMOQ, useLOT, unit_factors, use_lea
     
     minimumPurchaseQuantity = None
     if useMOQ:
-        minimumPurchaseQuantity = int(get_row_value(row, map, "MinimumQuantity")) * unit_factor 
+        minimumPurchaseQuantity = "1" if get_row_value(row, map, "MinimumQuantity") == None else get_row_value(row, map, "MinimumQuantity")
+        minimumPurchaseQuantity = int(minimumPurchaseQuantity) * unit_factor 
         if minimumPurchaseQuantity > 0:
             minimumPurchaseQuantity = minimumPurchaseQuantity
         else:
