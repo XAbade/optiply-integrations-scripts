@@ -269,7 +269,7 @@ if products_snapshot is not None:
     products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
 
 #concat prod_missing and products_snapshot info left join
-if products is not None and prod_missing is not None and products_snapshot is not None:
+if products is not None and prod_missing is not None and products_snapshot is not None and not products_snapshot.empty:
     prod_missing = prod_missing.merge(products_snapshot, left_on="product.id", right_on="articleCode", how="left")
     #delete any rows where articleCode is nan
     prod_missing = prod_missing[prod_missing["articleCode"].notna()]
@@ -300,7 +300,7 @@ if products is not None and prod_missing is not None and products_snapshot is no
 
 
 #reset stockLevel to stockQLS if stockLevel is different from stockQLS in products_snapshot
-if products_snapshot is not None:
+if products_snapshot is not None and not products_snapshot.empty:
 
     df_temp = products_snapshot
     df_temp = df_temp[df_temp["stockLevel"] != df_temp["stockQLS"]]
@@ -1160,15 +1160,16 @@ if new_supplier_products is not None and products_snapshot is not None:
     new_supplier_products = new_supplier_products[new_supplier_products["supplier_OP_id"].notnull()]
     new_supplier_products = new_supplier_products[new_supplier_products["product_OP_id"].notnull()]
 
-
-
-
 # if new_supplier_products is not None:
 #     #concat supplier_OP_id and product_id with a dash in between to a new column called dups
 #     new_supplier_products["dups"] = new_supplier_products["supplier_OP_id"].astype(str) + "-" + new_supplier_products["product_id"].astype(str)
 #     #keep only the first occurence of dups
 #     new_supplier_products = new_supplier_products.drop_duplicates(subset=["dups"])
 #     #delete column dups
+
+#delete duplicate lines from new_supplier_products using supprod_id
+if new_supplier_products is not None:
+    new_supplier_products = new_supplier_products.drop_duplicates(subset=["supprod_id"])
 
 
 if new_supplier_products is not None and not new_supplier_products.empty:
