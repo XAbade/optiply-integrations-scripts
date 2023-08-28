@@ -1330,11 +1330,10 @@ if buy_orders is not None:
 
 buy_orders_snapshot = get_snapshot("buy_orders", SNAPSHOT_DIR)
 #if column status does not exist in buy_orders_snapshot, then add it, save the snapshot and load it again
-if "status" not in buy_orders_snapshot.columns:
+if buy_orders_snapshot is not None and "status" not in buy_orders_snapshot.columns:
     buy_orders_snapshot["status"] = ""
     buy_orders_snapshot.to_csv(f"{SNAPSHOT_DIR}/buy_orders.snapshot.csv", index=False)
     buy_orders_snapshot = get_snapshot("buy_orders", SNAPSHOT_DIR)
-
 
 
 # if buy_orders.customer_reference is in export_optiply_buy_orders.id, then add it to the buy_orders.snapshot.csv
