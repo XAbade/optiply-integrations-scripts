@@ -1588,9 +1588,9 @@ if new_buy_orders is not None and not new_buy_orders.empty:
 #keep only the lines where status is completed
 if update_buy_orders is not None:
     buy_orders_snapshot = buy_orders_snapshot[buy_orders_snapshot["status"] != "completed"]
+    update_buy_orders = update_buy_orders[update_buy_orders["status"] == "completed"]
     #keep only lines from update_buy_orders that are in buy_orders_snapshot
     update_buy_orders = update_buy_orders[update_buy_orders["buyOrderId"].isin(list(buy_orders_snapshot["buyOrderId"]))]
-    
 
 if update_buy_orders is not None:
     #Iterating buy_orders
