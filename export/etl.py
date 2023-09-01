@@ -74,11 +74,11 @@ if snap_receiptLines is not None and not snap_receiptLines.empty:
     the_ID = snap_receiptLines["id"].max()
     print(f"DEBUG: Getting receiptLines with id > {the_ID}")
     # Preparing url to filter the receiptLines by the ascending ID
-    url = f"https://api.optiply.com/v1/receiptLines?filter[id][gt]={the_ID}&page[limit]=100&sort=id"
+    url = f"https://api.optiply.com/v1/receiptLines?filter[id][gt]={the_ID}&page[limit]=100&filter[createdFromPublicApi]=false&sort=id"
 else:
     # Preparing url for no previous receipt lines ID
     print(f"DEBUG: Getting all receiptLines")
-    url = f"https://api.optiply.com/v1/receiptLines"
+    url = f"https://api.optiply.com/v1/receiptLines?filter[createdFromPublicApi]=false"
 
 if sync_receiptlines:
     # Fetching the Data
