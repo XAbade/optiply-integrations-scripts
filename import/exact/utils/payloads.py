@@ -11,8 +11,10 @@ def get_product_payload(row, map, multiple_warehouses, unit_factors, unit_filter
         unit_factor = 1
     
     status = get_status(row["IsMakeItem"], row["IsPurchaseItem"])
-    single_stock = row["CurrentStock"] - row["PlannedStockOut"]
-    multiple_stock = row["InStock"] - row["PlanningOut"]
+    # single_stock = row["CurrentStock"] - row["PlannedStockOut"]
+    single_stock = (row["CurrentStock"] + row["PlannedStockIn"]) - row["PlannedStockOut"]
+    # multiple_stock = row["InStock"] - row["PlanningOut"]
+    multiple_stock = (row["InStock"] + row["PlanningIn"]) - row["PlanningOut"]
     stock = (multiple_stock if multiple_warehouses else single_stock) * unit_factor
     stock = math.floor(stock)
 
