@@ -98,7 +98,7 @@ class OptiplyAuthenticator:
         # Log the request
         print(f"{method} URL=[{kwargs.get('url')}] Payload=[{kwargs.get('data')}]")
 
-        if self.test:
+        if self.test and method != "GET":
             # Create the mock response
             response = FakeResponse()
             response.status_code = 200
