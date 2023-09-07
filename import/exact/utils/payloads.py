@@ -122,8 +122,12 @@ def get_sell_order_payload(row, map):
 
     placed = get_row_value(row, map, "placed")
     completed = get_row_value(row, map, "completed")
+    if not get_row_value(row, map, "totalValue"):
+        total_value = 0
+    else:
+        total_value = get_row_value(row, map, "totalValue")
     sell_order = {
-        "totalValue": get_row_value(row, map, "totalValue"),
+        "totalValue": total_value,
         "remoteId": get_row_value(row, map, "remoteId"),
         "placed": str_to_datetime(placed),
         "completed": str_to_datetime(completed),
@@ -205,6 +209,11 @@ def get_receipt_line_payload(row, map, useLOT):
     
     if get_row_value(row, map, "lotsize") and useLOT:
         quantity = int(quantity)/int(get_row_value(row, map, "lotsize"))
+    
+    if quantity == None:
+        quantity = 0
+    
+    quantity = int(float(quantity))
 
     buy_order_line = {
         "occurred": datetime.datetime.utcnow().strftime(
