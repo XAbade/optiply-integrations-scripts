@@ -546,6 +546,9 @@ if buyOrders is not None and not buyOrders.empty:
             filter_cols = [col for col in filter_cols if col in bo_lines.columns]
             bo_lines = bo_lines[filter_cols]
             # bo_lines = bo_lines.dropna('sku')
+
+            # sort rows by sku
+            bo_lines = bo_lines.sort_values(by="sku")
             buyOrders.loc[_, "lines"] = bo_lines.to_json(orient="records")
 
     buyOrders = buyOrders.drop(columns="relationships.buyOrderLines.links.related")
