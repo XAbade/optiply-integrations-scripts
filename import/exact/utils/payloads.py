@@ -206,7 +206,7 @@ def get_receipt_line_payload(row, map, useLOT):
     quantity = get_row_value(row, map, "quantity")
     
     if get_row_value(row, map, "lotsize") and useLOT:
-        quantity = int(quantity)/int(get_row_value(row, map, "lotsize"))
+        quantity = int(quantity) * int(get_row_value(row, map, "lotsize"))
     
     if quantity == None:
         quantity = 0
