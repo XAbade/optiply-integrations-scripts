@@ -11,9 +11,9 @@ from ast import literal_eval
 
 # standard directory for hotglue
 ROOT_DIR = os.environ.get("ROOT_DIR", ".")
-INPUT_DIR = f"{ROOT_DIR}/sync-output"
-OUTPUT_DIR = f"{ROOT_DIR}/etl-output"
-SNAPSHOT_DIR = f"{ROOT_DIR}/snapshots"
+INPUT_DIR = f"{ROOT_DIR}/sync-output/"
+OUTPUT_DIR = f"{ROOT_DIR}/etl-output/"
+SNAPSHOT_DIR = f"{ROOT_DIR}/snapshots/"
 
 # Read input data
 input_data = gs.read_csv_folder(INPUT_DIR)
@@ -53,6 +53,16 @@ print(f"Sync product deletions: {sync_product_deletions}")
 
 #--------------------------------------------------------------
 
+# option to not sync lot size from master cartons
+if os.path.exists(job_state_path):
+    job_state = read_json_file(job_state_path)
+    sync_lotsize_from_mastercartons = job_state.get("sync_lotsize_from_mastercartons", True)
+else:
+    sync_lotsize_from_mastercartons = True
+
+print(f"Sync lotsize from mastercartons: {sync_lotsize_from_mastercartons}")
+
+#--------------------------------------------------------------
 
 
 if os.path.exists(state_path):
@@ -511,6 +521,8 @@ if sync_product_deletions and products is not None and products_snapshot is not 
     del products_snapshot_
     
 #--------------------------------------------------------------
+#replace NaN values with empty string
+update_products=update_products.fillna("")
 
 if update_products is not None:
 
@@ -545,6 +557,7 @@ if update_products is not None:
             }
         )
         # Send the updated product
+        print(payload)
         response = auth._request("PATCH", url=url, data=payload)
 
     # Appending product information on optiply_products table
@@ -1046,43 +1059,50 @@ if supplier_products is not None:
             }
         )
 
-       
-
         #reset index
         supplier_products = supplier_products.reset_index(drop=True)
-
-
 
         supplier_products["eanCode"] = supplier_products["eanCode"].apply(integer_converter)
         supplier_products["skuCode"] = supplier_products["skuCode"].fillna("")
         supplier_products["eanCode"] = supplier_products["eanCode"].fillna("")
         supplier_products["price"] = supplier_products["price"].fillna(0)
 
-# Iterating supplier_products
-    try:
-        for i, row in supplier_products.iterrows():
 
-            row_json = json.loads(row.to_json())
+    
+    if sync_lotsize_from_mastercartons==True:
+
+        # Iterating supplier_products
+        try:
+            for i, row in supplier_products.iterrows():
+
+                row_json = json.loads(row.to_json())
+                        
+                if row_json["product_master_cartons"] != "[]":
+                    #we choose the minimum amount value from the product_master_carton array as lotSize
+                    product_master_carton = literal_eval(row_json["product_master_cartons"])
+                    amounts = list(map(lambda product: product["amount"],product_master_carton))
+                    lotSize = min(amounts) or 1  
+                else: 
+                    lotSize = 1
                     
-            if row_json["product_master_cartons"] != "[]":
-                #we choose the minimum amount value from the product_master_carton array as lotSize
-                product_master_carton = literal_eval(row_json["product_master_cartons"])
-                amounts = list(map(lambda product: product["amount"],product_master_carton))
-                lotSize = min(amounts) or 1  
-            else: 
-                lotSize = 1
-           
-            supplier_products.at[i, 'lotSize'] = lotSize
-               
-    except:
-        raise Exception(
-            f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
-        )
-    finally:
-        #delete column product_master_cartons
-        supplier_products = supplier_products.drop(columns=["product_master_cartons"])
+                supplier_products.at[i, 'lotSize'] = lotSize
+                
+        except:
+            raise Exception(
+                f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
+            )
+        finally:
+            #delete column product_master_cartons
+            supplier_products = supplier_products.drop(columns=["product_master_cartons"])
 
-    supplier_products["lotSize"] = supplier_products["lotSize"].astype(int)
+        supplier_products["lotSize"] = supplier_products["lotSize"].astype(int)
+
+    else:
+
+        supplier_products["lotSize"] = 1
+        
+
+
 
     #create column called supprod_id with articleCode and supplierId separated by _|_ 
     supplier_products["supprod_id"] = supplier_products["articleCode"] + "_|_" + supplier_products["supplierId"]
@@ -1170,7 +1190,7 @@ if new_supplier_products is not None and products_snapshot is not None:
 #delete duplicate lines from new_supplier_products using supprod_id
 if new_supplier_products is not None:
     new_supplier_products = new_supplier_products.drop_duplicates(subset=["supprod_id"])
-
+ 
 
 if new_supplier_products is not None and not new_supplier_products.empty:
     # Preparing the URL
@@ -1187,27 +1207,47 @@ if new_supplier_products is not None and not new_supplier_products.empty:
                 print(f"DEBUG - Product without supplier")
                 continue
             else:
-                payload = json.dumps(
-                    {
-                        "data": {
-                            "type": "supplierProducts",
-                            "attributes": {
-                                "price": row["price"],
-                                "name": row["name"],
-                                "skuCode": row["skuCode"],
-                                "lotSize": row["lotSize"],
-                                "articleCode": row["articleCode"],
-                                "eanCode": row["eanCode"],
-                                "productId": row["product_OP_id"],
-                                "supplierId": row["supplier_OP_id"],
-                                "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
-                                    "%Y-%m-%dT%H:%M:%SZ"
-                                ),
-                            },
+                if sync_lotsize_from_mastercartons==True:
+                    payload = json.dumps(
+                        {
+                            "data": {
+                                "type": "supplierProducts",
+                                "attributes": {
+                                    "price": row["price"],
+                                    "name": row["name"],
+                                    "skuCode": row["skuCode"],
+                                    "lotSize": row["lotSize"],
+                                    "articleCode": row["articleCode"],
+                                    "eanCode": row["eanCode"],
+                                    "productId": row["product_OP_id"],
+                                    "supplierId": row["supplier_OP_id"],
+                                    "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
+                                        "%Y-%m-%dT%H:%M:%SZ"
+                                    ),
+                                },
+                            }
                         }
-                    }
-                )
-
+                    )
+                else:
+                    payload = json.dumps(
+                        {
+                            "data": {
+                                "type": "supplierProducts",
+                                "attributes": {
+                                    "price": row["price"],
+                                    "name": row["name"],
+                                    "skuCode": row["skuCode"],
+                                    "articleCode": row["articleCode"],
+                                    "eanCode": row["eanCode"],
+                                    "productId": row["product_OP_id"],
+                                    "supplierId": row["supplier_OP_id"],
+                                    "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
+                                        "%Y-%m-%dT%H:%M:%SZ"
+                                    ),
+                                },
+                            }
+                        }
+                    )
                 # Request to create the supplier_product
                 url = f"https://api.optiply.com/v1/supplierProducts?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
                 response = auth._request("POST", url=url, data=payload)
@@ -1250,25 +1290,45 @@ if update_supplier_products is not None:
         # Preparing the URL
         url = f"https://api.optiply.com/v1/supplierProducts/{row['supplierproduct_OP_id']}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
         # preparing payload
-        payload = json.dumps(
-            {
-                "data": {
-                    "type": "supplierProducts",
-                    "attributes": {
-                        "price": row["price"],
-                        "name": row["name"],
-                        "skuCode": row["skuCode"],
-                        "lotSize": int(row["lotSize"]),
-                        "articleCode": row["articleCode"],
-                        "eanCode": row["eanCode"],
-                        "status": "enabled",
-                        "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
-                            "%Y-%m-%dT%H:%M:%SZ"
-                        ),
-                    },
+        if sync_lotsize_from_mastercartons==True:
+            payload = json.dumps(
+                {
+                    "data": {
+                        "type": "supplierProducts",
+                        "attributes": {
+                            "price": row["price"],
+                            "name": row["name"],
+                            "skuCode": row["skuCode"],
+                            "lotSize": int(row["lotSize"]),
+                            "articleCode": row["articleCode"],
+                            "eanCode": row["eanCode"],
+                            "status": "enabled",
+                            "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
+                                "%Y-%m-%dT%H:%M:%SZ"
+                            ),
+                        },
+                    }
                 }
-            }
-        )
+            )
+        else:
+                payload = json.dumps(
+                {
+                    "data": {
+                        "type": "supplierProducts",
+                        "attributes": {
+                            "price": row["price"],
+                            "name": row["name"],
+                            "skuCode": row["skuCode"],
+                            "articleCode": row["articleCode"],
+                            "eanCode": row["eanCode"],
+                            "status": "enabled",
+                            "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
+                                "%Y-%m-%dT%H:%M:%SZ"
+                            ),
+                        },
+                    }
+                }
+            )
         # Send the updated product
         response = auth._request("PATCH", url=url, data=payload)
         #drop row from products_snapshot that have the item_id of the row in update_supplier_products if answer is 200
