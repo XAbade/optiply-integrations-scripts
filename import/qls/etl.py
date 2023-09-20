@@ -1588,7 +1588,7 @@ if new_buy_orders is not None and not new_buy_orders.empty:
             url = f"https://api.optiply.com/v1/buyOrders?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
             #if row status is completed, then add completed date
-            if row["status"] == "completed":
+            if row["status"] == "complete":
                 payload = json.dumps(
                     {
                         "data": {
