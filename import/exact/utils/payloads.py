@@ -64,8 +64,7 @@ def get_supplier_product_payload(row, map, useMOQ, useLOT, unit_factors, use_lea
         unit_factor = unit_factors[row[purchase_unit]]
     else:
         unit_factor = 1
-
-    price = float(row["PurchasePrice"]) / unit_factor
+ 
     
     minimumPurchaseQuantity = None
     if useMOQ:
@@ -76,13 +75,23 @@ def get_supplier_product_payload(row, map, useMOQ, useLOT, unit_factors, use_lea
         else:
             minimumPurchaseQuantity = None
 
+    price = float(row["PurchasePrice"])
+    price = round(price, 2)
     lotSize = None
     if useLOT:
-        lotSize = int(get_row_value(row, map, "PurchaseUnitFactor")) * unit_factor 
+
+        #Eduardo fita cola aqui
+        lotSize = int(get_row_value(row, map, "PurchaseUnitFactor")) * unit_factor        
         if lotSize > 0:
             lotSize = lotSize
+            #Eduardo fita cola aqui
+            price = float(row["PurchasePrice"]) / lotSize
+            #rounding the price to 2 decimals
+            price = round(price, 2)
         else:
-            lotSize = 1   
+            lotSize = 1 
+ 
+    
 
     deliveryTime = None
     if use_lead_time and get_row_value(row, map, "deliveryTime"):
@@ -205,8 +214,10 @@ def get_buy_order_line_payload(row, map, useLOT):
 def get_receipt_line_payload(row, map, useLOT):
     quantity = get_row_value(row, map, "quantity")
     
-    if get_row_value(row, map, "lotsize") and useLOT:
-        quantity = int(quantity) * int(get_row_value(row, map, "lotsize"))
+    #if get_row_value(row, map, "lotsize") and useLOT:
+
+        #Eduardo fita cola aqui
+        #quantity = int(quantity) * int(get_row_value(row, map, "lotsize"))
     
     if quantity == None:
         quantity = 0
