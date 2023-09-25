@@ -520,9 +520,16 @@ if sync_product_deletions and products is not None and products_snapshot is not 
     del deleted_products
     del products_snapshot_
     
+
+
+
 #--------------------------------------------------------------
-#replace NaN values with empty string
-update_products=update_products.fillna("")
+#if update_products not none replace NaN values with empty string
+if update_products is not None:
+    update_products=update_products.fillna("")
+
+
+
 
 if update_products is not None:
 
@@ -1068,44 +1075,38 @@ if supplier_products is not None:
         supplier_products["price"] = supplier_products["price"].fillna(0)
 
 
-    
-    if sync_lotsize_from_mastercartons==True:
+    if supplier_products is not None and not supplier_products.empty:
+        if sync_lotsize_from_mastercartons==True:
 
-        # Iterating supplier_products
-        try:
-            for i, row in supplier_products.iterrows():
-
-                row_json = json.loads(row.to_json())
+            # Iterating supplier_products
+            try:
+                for i, row in supplier_products.iterrows():
+                    row_json = json.loads(row.to_json())
+                    if row_json["product_master_cartons"] != "[]":
+                        #we choose the minimum amount value from the product_master_carton array as lotSize
+                        product_master_carton = literal_eval(row_json["product_master_cartons"])
+                        amounts = list(map(lambda product: product["amount"],product_master_carton))
+                        lotSize = min(amounts) or 1  
+                    else: 
+                        lotSize = 1
                         
-                if row_json["product_master_cartons"] != "[]":
-                    #we choose the minimum amount value from the product_master_carton array as lotSize
-                    product_master_carton = literal_eval(row_json["product_master_cartons"])
-                    amounts = list(map(lambda product: product["amount"],product_master_carton))
-                    lotSize = min(amounts) or 1  
-                else: 
-                    lotSize = 1
-                    
-                supplier_products.at[i, 'lotSize'] = lotSize
-                
-        except:
-            raise Exception(
-                f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
-            )
-        finally:
-            #delete column product_master_cartons
-            supplier_products = supplier_products.drop(columns=["product_master_cartons"])
+                    supplier_products.at[i, 'lotSize'] = lotSize
+            except:
+                raise Exception(
+                    f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
+                )
+            finally:
+                #delete column product_master_cartons
+                supplier_products = supplier_products.drop(columns=["product_master_cartons"])
+                supplier_products["lotSize"] = supplier_products["lotSize"].astype(int)
+        else:
+            supplier_products["lotSize"] = 1
 
-        supplier_products["lotSize"] = supplier_products["lotSize"].astype(int)
-
+        #create column called supprod_id with articleCode and supplierId separated by _|_ 
+        supplier_products["supprod_id"] = supplier_products["articleCode"] + "_|_" + supplier_products["supplierId"]
     else:
-
-        supplier_products["lotSize"] = 1
-        
-
-
-
-    #create column called supprod_id with articleCode and supplierId separated by _|_ 
-    supplier_products["supprod_id"] = supplier_products["articleCode"] + "_|_" + supplier_products["supplierId"]
+        supplier_products = None
+    
 
 
 if supplier_products_snapshot is not None and supplier_products is not None:
