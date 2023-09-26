@@ -1398,6 +1398,11 @@ if buy_orders_snapshot is not None and "status" not in buy_orders_snapshot.colum
     buy_orders_snapshot = get_snapshot("buy_orders", SNAPSHOT_DIR)
 
 
+# if customer_reference ends with .0, then remove it
+if buy_orders is not None:
+    buy_orders["customer_reference"] = buy_orders["customer_reference"].astype(str)
+    buy_orders["customer_reference"] = buy_orders["customer_reference"].str.replace(".0", "")
+
 # if buy_orders.customer_reference is in export_optiply_buy_orders.id, then add it to the buy_orders.snapshot.csv
 export_buy_orders_snap = get_snapshot("export_optiply_buy_orders", SNAPSHOT_DIR)
 op_buy_orders = None
