@@ -1398,10 +1398,10 @@ if buy_orders_snapshot is not None and "status" not in buy_orders_snapshot.colum
     buy_orders_snapshot = get_snapshot("buy_orders", SNAPSHOT_DIR)
 
 
-# if customer_reference ends with .0, then remove it
+# if customer_reference ends with .0, then convert to int
 if buy_orders is not None:
-    buy_orders["customer_reference"] = buy_orders["customer_reference"].astype(str)
-    buy_orders["customer_reference"] = buy_orders["customer_reference"].str.replace(".0", "")
+    buy_orders["customer_reference"] = buy_orders["customer_reference"].astype(int)
+
 
 # if buy_orders.customer_reference is in export_optiply_buy_orders.id, then add it to the buy_orders.snapshot.csv
 export_buy_orders_snap = get_snapshot("export_optiply_buy_orders", SNAPSHOT_DIR)
@@ -1423,7 +1423,7 @@ if buy_orders is not None and export_buy_orders_snap is not None and not export_
         op_buy_orders["optiply_id"] = op_buy_orders["customer_reference"]
 
         # drop column customer_reference
-        op_buy_orders = op_buy_orders.drop(columns=["customer_reference"]) # XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+        #op_buy_orders = op_buy_orders.drop(columns=["customer_reference"]) # XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 
         # append op_buy_orders to buy_orders.snapshot.csv
         snapshot_records(op_buy_orders, "buy_orders", SNAPSHOT_DIR, pk="buyOrderId")
