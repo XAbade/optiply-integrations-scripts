@@ -154,6 +154,17 @@ def concat_columns(df, columns, sep='_|_'):
     concatenated = selected.apply(lambda x: sep.join(x), axis=1)
     return concatenated
 
+def convert_to_int(value):
+    try:
+        # Attempt to convert to float and then to int
+        value_float = float(value)
+        if not value_float.is_integer():
+            raise ValueError("Non-integer float")
+        return int(value_float)
+    except (ValueError, TypeError):
+        # If conversion fails or value is not an integer float, return the original value
+        return value
+
 ###
 products = input.get("products", dtype="object")
 
@@ -1400,7 +1411,7 @@ if buy_orders_snapshot is not None and "status" not in buy_orders_snapshot.colum
 
 # if customer_reference ends with .0, then convert to int
 if buy_orders is not None:
-    buy_orders["customer_reference"] = buy_orders["customer_reference"].astype(int)
+    buy_orders["customer_reference"]  = buy_orders["customer_reference"] .apply(convert_to_int)
 
 
 # if buy_orders.customer_reference is in export_optiply_buy_orders.id, then add it to the buy_orders.snapshot.csv
