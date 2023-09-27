@@ -1353,9 +1353,9 @@ if delete_supplier_products is not None and not delete_supplier_products.empty:
         # preparing payload
         # Send the updated product
         response = auth._request("DELETE", url=url,)
-        #drop row from products_snapshot that have the item_id of the row in update_products if answer is 204
+        #drop row from supplier_products_snapshot that have the item_id of the row if answer is 204
         if response.status_code == 204:
-            products_snapshot = products_snapshot[products_snapshot["supplierproduct_OP_id"] != row["supplierproduct_OP_id"]]
+            supplier_products_snapshot = supplier_products_snapshot[supplier_products_snapshot["supplierproduct_OP_id"] != row["supplierproduct_OP_id"]]
     del delete_supplier_products
 
 #save products_snapshot to csv on snapshot folder named products.snapshot.csv, replacing the old one
