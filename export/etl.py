@@ -45,11 +45,19 @@ url = f'https://client-api.hotglue.xyz/{ENV_ID}/{flow_id}/{TENANT_ID}/linkedSour
 headers={"Content-Type": "application/json", "x-api-key": api_key}
 
 data = _request(url,headers)
-source = next((x for x in data if x['tap'] == "montapacking"), None)
+source_monta = next((x for x in data if x['tap'] == "montapacking"), None)
+source_exact = next((x for x in data if x['tap'] == "exact"), None)
 
-if source:
-    config = source.get("config", dict())
+if source_monta:
+    config = source_monta.get("config", dict())
     second_flavor = config.get("second_flavor", False)
+
+# Check useLOT flag for Exact - this will be used to set the final lot_size used to calculate the final buyOrderLine.quantity
+use_lot = True
+if source_exact:
+    config = source_exact.get("config", dict())
+    use_lot = config.get("useLOT", True)
+print(f"DEBUG: useLOT flag is set to {use_lot}")
 
 # Check if "UpdateInventory" stream will work
 # (there's a 'remoteIdMap' in the attributes of a product to be able to map the receiptlines to the products)
@@ -303,7 +311,7 @@ if not buyOrders.empty:
 
     # Save snapshot
     snapshot_records(
-        buyOrders[["id", "updated_at"]],
+        buyOrders[["id", "supplierId","updated_at"]],
         "export_optiply_buy_orders",
         SNAPSHOT_DIR,
         pk="id",
@@ -540,6 +548,10 @@ if buyOrders is not None and not buyOrders.empty:
 
             # Filtering out deleted products
             bo_lines = bo_lines[~bo_lines["sku"].isna()]
+
+            # EXACT - If useLOT=false, set lot_size=1 becase final quantity=quantity/lot_size
+            if use_lot is False:
+                bo_lines["lot_size"] = 1
 
             # just keep the quantity and sku
             filter_cols = ["quantity", "sku", "remoteId", "product_remoteId", "lot_size"]
