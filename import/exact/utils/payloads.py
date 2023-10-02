@@ -189,10 +189,12 @@ def get_buy_order_payload(row, map):
 
 def get_buy_order_line_payload(row, map, useLOT):
 
-    quantity = float(get_row_value(row, map, "quantity"))
-    if get_row_value(row, map, "lotsize") and useLOT:
-        quantity = quantity/float(get_row_value(row, map, "lotsize"))
-    quantity = math.ceil(quantity)
+    # quantity = float(get_row_value(row, map, "quantity"))
+    # if get_row_value(row, map, "lotsize") and useLOT:
+    #     quantity = quantity/float(get_row_value(row, map, "lotsize"))
+    # quantity = math.ceil(quantity)
+
+    quantity = math.ceil(float(get_row_value(row, map, "quantity")))
 
     buy_order_line = {
         "optiplyWebshopProductArticleCode": get_row_value(row, map, "optiplyWebshopProductArticleCode"),
@@ -212,27 +214,28 @@ def get_buy_order_line_payload(row, map, useLOT):
     return buy_order_line_payload
 
 def get_receipt_line_payload(row, map, useLOT):
+    occurred = get_row_value(row, map, "occurred")
     quantity = get_row_value(row, map, "quantity")
     
-    #if get_row_value(row, map, "lotsize") and useLOT:
-
-        #Eduardo fita cola aqui
-        #quantity = int(quantity) * int(get_row_value(row, map, "lotsize"))
+    # if get_row_value(row, map, "lotsize") and useLOT:
+    #     quantity = int(quantity) * int(get_row_value(row, map, "lotsize"))
     
     if quantity == None:
         quantity = 0
     
     quantity = int(float(quantity))
 
-    buy_order_line = {
-        "occurred": datetime.datetime.utcnow().strftime(
-            "%Y-%m-%dT%H:%M:%SZ"
-        ),
+    receipt_line = {
+        "occurred": datetime.datetime.utcnow().strftime(occurred),
         "quantity": quantity,
         "buyOrderLineId":get_row_value(row, map, "buyOrderLineId"),
+        "remoteId": get_row_value(row, map, "remoteId"),
+        "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
+            "%Y-%m-%dT%H:%M:%SZ"
+        ),
     }
 
     #validating and cleaning the product payload
-    buy_order_line = ReceiptLine(**buy_order_line)
-    buy_order_line_payload = clean_payload(buy_order_line.dict())
-    return buy_order_line_payload
+    receipt_line = ReceiptLine(**receipt_line)
+    receipt_line_payload = clean_payload(receipt_line.dict())
+    return receipt_line_payload
