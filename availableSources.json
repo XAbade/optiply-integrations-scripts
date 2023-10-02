@@ -10,7 +10,7 @@
     "type": "api",
     "icon": "https://s3.amazonaws.com/cdn.hotglue.xyz/images/logos/woocommerce.svg",
     "auto_support": true,
-    "validation_supported": true,
+    "validation_supported": false,
     "connect_ui_params": {
       "site_url": {
         "label": "URL",
@@ -396,7 +396,8 @@
         "label": "Use salable quantity?",
         "description": "Salable quantity reflects the curret stock on hand in Magento, it takes into account pending orders.",
         "type": "boolean",
-        "required": false
+        "required": false,
+        "default": true
       }
     },
     "config": {
@@ -420,12 +421,13 @@
     "type": "oauth",
     "tap_url": "https://start.exactonline.nl/api/oauth2/auth?response_type=code",
     "auth_url": "https://start.exactonline.nl/api/oauth2/token",
+    "please_connect": true,
     "connect_ui_params": {
       "please_connect": {
-        "label": "Please confirm connection",
-        "description": "Slide button right to confirm",
+        "label": "Please confirm the connection",
         "type": "boolean",
-        "required": false
+        "required": false,
+        "default": true
       }
     },
     "config": {
@@ -449,6 +451,7 @@
     "type": "oauth",
     "tap_url": "https://accounts.zoho.com/oauth/v2/auth?scope=ZohoBooks.fullaccess.all&response_type=code&access_type=offline&prompt=consent",
     "auth_url": "https://accounts.zoho.com/oauth/v2/token",
+    "dynamic_urls": true,
     "connect_ui_params": {
       "pullAllOrders": {
         "label": "Pull all sell orders?",
@@ -465,6 +468,12 @@
       "salesperson_ID": {
         "label": "Exclude Orders based on salesperson ID (ignore if not required)",
         "description": "For multiple IDs, separate by commas, example: ID1,ID2,ID3",
+        "type": "text",
+        "required": false
+      },
+      "organization_id": {
+        "label": "Organization Id",
+        "description": "Zoho Organization Id",
         "type": "text",
         "required": false
       }
