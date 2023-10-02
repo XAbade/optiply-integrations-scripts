@@ -71,3 +71,5 @@ class ReceiptLine(BaseModel):
     occurred: datetime
     quantity: int
     buyOrderLineId: str
+    remoteId: str
+    remoteDataSyncedToDate: datetime
