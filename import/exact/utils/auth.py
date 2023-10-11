@@ -140,8 +140,7 @@ class OptiplyAuthenticator:
                     }
                 }
             )
-
-        response = requests.request(method, **kwargs)
+        response = requests.request(method, **kwargs, timeout=60)
         # Log the response status code
         print(f"STATUS CODE {response.status_code}")
 
