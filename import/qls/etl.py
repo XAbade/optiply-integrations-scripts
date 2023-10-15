@@ -193,6 +193,11 @@ if products is not None:
             "sku": "skuCode",
         }
     )
+    #drop lines with no name
+    products = products[products["name"].notna()]
+    #if name starts with \n or \t , replace that wit nothing
+    products["name"] = products["name"].str.replace(r"^\s+", "")
+    
 
     #copy amount_available to new column stockQLS
     products["stockLevel"] = products["stockLevel"].apply(round_to_2)
@@ -1103,9 +1108,7 @@ if supplier_products is not None:
                         
                     supplier_products.at[i, 'lotSize'] = lotSize
             except:
-                raise Exception(
-                    f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
-                )
+                print("Error while calculating lotSize from product_master_cartons")
             finally:
                 #delete column product_master_cartons
                 supplier_products = supplier_products.drop(columns=["product_master_cartons"])
@@ -1408,11 +1411,9 @@ if buy_orders_snapshot is not None and "status" not in buy_orders_snapshot.colum
     buy_orders_snapshot.to_csv(f"{SNAPSHOT_DIR}/buy_orders.snapshot.csv", index=False)
     buy_orders_snapshot = get_snapshot("buy_orders", SNAPSHOT_DIR)
 
-
 # if customer_reference ends with .0, then convert to int
 if buy_orders is not None:
     buy_orders["customer_reference"]  = buy_orders["customer_reference"] .apply(convert_to_int)
-
 
 # if buy_orders.customer_reference is in export_optiply_buy_orders.id, then add it to the buy_orders.snapshot.csv
 export_buy_orders_snap = get_snapshot("export_optiply_buy_orders", SNAPSHOT_DIR)
