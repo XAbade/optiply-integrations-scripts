@@ -580,7 +580,6 @@ if update_products is not None:
             }
         )
         # Send the updated product
-        print(payload)
         response = auth._request("PATCH", url=url, data=payload)
 
     # Appending product information on optiply_products table
@@ -593,6 +592,16 @@ products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
 orders = input_data.get("orders")
 sell_order_lines = input_data.get("sell_orders_by_id")
 products = get_snapshot("products", SNAPSHOT_DIR)
+
+#delete duplicates on orders by id
+if orders is not None:
+    orders = orders.drop_duplicates(subset=['id'], keep='last')
+
+#delete duplicates on sell_order_lines by orderId
+if sell_order_lines is not None:
+    sell_order_lines = sell_order_lines.drop_duplicates(subset=['id'], keep='last')
+
+
 if orders is not None:
 
     orders = orders[["created", "modified", "id", "cancelled"]]
