@@ -64,27 +64,24 @@ def get_supplier_product_payload(row, map, useMOQ, useLOT, unit_factors, use_lea
         unit_factor = unit_factors[row[purchase_unit]]
     else:
         unit_factor = 1
- 
-    
+
     minimumPurchaseQuantity = None
     if useMOQ:
-        minimumPurchaseQuantity = "1" if get_row_value(row, map, "MinimumQuantity") == None else get_row_value(row, map, "MinimumQuantity")
-        minimumPurchaseQuantity = int(minimumPurchaseQuantity) * unit_factor 
-        if minimumPurchaseQuantity > 0:
-            minimumPurchaseQuantity = minimumPurchaseQuantity
+        minimumPurchaseQuantity = get_row_value(row, map, "MinimumQuantity")
+        if minimumPurchaseQuantity is not None:
+            minimumPurchaseQuantity = float(minimumPurchaseQuantity) * unit_factor
+            # minimum MOQ=1, so if MOQ<0 we need to set it to 1
+            minimumPurchaseQuantity = max(1, round(minimumPurchaseQuantity))
         else:
-            minimumPurchaseQuantity = None
+            minimumPurchaseQuantity = 1
 
     price = float(row["PurchasePrice"])
     price = round(price, 2)
     lotSize = None
     if useLOT:
-
-        #Eduardo fita cola aqui
         lotSize = int(get_row_value(row, map, "PurchaseUnitFactor")) * unit_factor        
         if lotSize > 0:
             lotSize = lotSize
-            #Eduardo fita cola aqui
             price = float(row["PurchasePrice"]) / lotSize
             #rounding the price to 2 decimals
             price = round(price, 2)
