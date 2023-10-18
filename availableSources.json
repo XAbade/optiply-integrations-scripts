@@ -453,15 +453,42 @@
     "auth_url": "https://accounts.zoho.com/oauth/v2/token",
     "dynamic_urls": true,
     "connect_ui_params": {
+      "uri": {
+        "label": "Zoho Region",
+        "description": "Zoho Region",
+        "type": "select",
+        "options": [
+            {
+                "name": "US",
+                "value": "https://accounts.zoho.com"
+            },
+            {
+                "name": "EU",
+                "value": "https://accounts.zoho.eu"
+            },
+            {
+                "name": "IN",
+                "value": "https://accounts.zoho.in"
+            },
+            {
+                "name": "AU",
+                "value": "https://accounts.zoho.com.au"
+            },
+            {
+                "name": "JP",
+                "value": "https://accounts.zoho.jp"
+            }
+            ]
+        },
+      "organization_id": {
+        "label": "Organization Id",
+        "description": "Zoho Organization Id",
+        "type": "text",
+        "required": false
+      },
       "pullAllOrders": {
         "label": "Pull all sell orders?",
         "description": "Import all sell orders or just completed ones. Defaults to completed only.",
-        "type": "boolean",
-        "required": false
-      },
-      "pull_suppliers": {
-        "label": "Pull suppliers and supplier_products?",
-        "description": "Import all suppliers and supplier_products. Defaults to false.",
         "type": "boolean",
         "required": false
       },
@@ -470,11 +497,62 @@
         "description": "For multiple IDs, separate by commas, example: ID1,ID2,ID3",
         "type": "text",
         "required": false
-      },
+      }
+    },
+    "connector_props": {
+      "singer_sdk": true
+    }
+  },
+  {
+    "tap": "zoho-inventory",
+    "domain": "zoho.com",
+    "label": "Zoho Inventory",
+    "icon": "https://s3.amazonaws.com/cdn.hotglue.xyz/images/logos/zoho.svg",
+    "tags": [
+      "ecommerce"
+    ],
+    "type": "oauth",
+    "tap_url": "https://accounts.zoho.com/oauth/v2/auth?scope=ZohoInventory.fullaccess.all&response_type=code&access_type=offline&prompt=consent",
+    "auth_url": "https://accounts.zoho.com/oauth/v2/token",
+    "dynamic_urls": true,
+    "connect_ui_params": {
+      "uri": {
+        "label": "Zoho Region",
+        "description": "Zoho Region",
+        "type": "select",
+        "options": [
+            {
+                "name": "US",
+                "value": "https://accounts.zoho.com"
+            },
+            {
+                "name": "EU",
+                "value": "https://accounts.zoho.eu"
+            },
+            {
+                "name": "IN",
+                "value": "https://accounts.zoho.in"
+            },
+            {
+                "name": "AU",
+                "value": "https://accounts.zoho.com.au"
+            },
+            {
+                "name": "JP",
+                "value": "https://accounts.zoho.jp"
+            }
+            ]
+        },
       "organization_id": {
         "label": "Organization Id",
         "description": "Zoho Organization Id",
         "type": "text",
+        "required": false
+      },
+      "pullAllOrders": {
+        "label": "Pull all sell orders?",
+        "description": "Import all sell orders or just completed ones. Defaults to completed only.",
+        "type": "boolean",
         "required": false
       }
     },
