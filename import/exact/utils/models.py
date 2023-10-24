@@ -16,6 +16,13 @@ class Product(BaseModel):
     status: Optional[str]
     assembled: Optional[bool]
 
+class ProductCompositions(BaseModel):
+    composedProductId: str
+    partProductId: str
+    partQuantity: int
+    remoteId: Optional[str]
+    remoteDataSyncedToDate: datetime
+
 class Supplier(BaseModel):
     name: str
     remoteId: str
