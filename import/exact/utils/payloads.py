@@ -1,9 +1,9 @@
 import datetime
-from utils.models import Product, Supplier, SupplierProduct, SellOrder, SellOrderLine, BuyOrder, BuyOrderLine, ReceiptLine
+from utils.models import Product, ProductCompositions, Supplier, SupplierProduct, SellOrder, SellOrderLine, BuyOrder, BuyOrderLine, ReceiptLine
 from utils.utils import get_row_value, get_status, clean_payload, str_to_datetime
 import math
 
-def get_product_payload(row, map, multiple_warehouses, unit_factors, unit_filter):
+def get_product_payload(row, map, multiple_warehouses, unit_factors, unit_filter, use_BOM_to_prodAssembled):
     purchase_unit = get_row_value(row, map, "Unit")
     if unit_filter and purchase_unit:
         unit_factor = unit_factors[row[purchase_unit]]
@@ -16,6 +16,11 @@ def get_product_payload(row, map, multiple_warehouses, unit_factors, unit_filter
     stock = (multiple_stock if multiple_warehouses else single_stock) * unit_factor
     stock = math.floor(stock)
 
+    # map assembled based on BillOfMaterials or IsMakeItem
+    prod_assembled = None
+    if not use_BOM_to_prodAssembled:
+        prod_assembled = get_row_value(row, map, "assembled")
+
     product = {
         "remoteId": get_row_value(row, map, "remoteId"),
         "name": get_row_value(row, map, "name"),
@@ -26,7 +31,7 @@ def get_product_payload(row, map, multiple_warehouses, unit_factors, unit_filter
         "stockLevel": stock,
         "status": status,
         "eanCode": get_row_value(row, map, "eanCode"),
-        "assembled": get_row_value(row, map, "assembled"),
+        "assembled": prod_assembled,
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
             "%Y-%m-%dT%H:%M:%SZ"
         ),
@@ -36,6 +41,30 @@ def get_product_payload(row, map, multiple_warehouses, unit_factors, unit_filter
     product = Product(**product)
     product_payload = clean_payload(product.dict())
     return product_payload
+
+def get_product_compositions_payload(row, map):
+    part_quantity = get_row_value(row, map, "partQuantity")
+    part_quantity = float(part_quantity)
+    part_quantity = max(1, round(part_quantity))
+    # if part_quantity > 1:
+    #     part_quantity = part_quantity
+    # else:
+    #     part_quantity = 1
+
+    product_compositions = {
+        "composedProductId": get_row_value(row, map, "composedProductId"),
+        "partProductId": get_row_value(row, map, "partProductId"),
+        "partQuantity": part_quantity,
+        "remoteId": get_row_value(row, map, "remoteId"),
+        "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
+            "%Y-%m-%dT%H:%M:%SZ"
+        ),
+    }
+
+    #validating and cleaning the product payload
+    product_compositions = ProductCompositions(**product_compositions)
+    product_compositions_payload = clean_payload(product_compositions.dict())
+    return product_compositions_payload
 
 def get_supplier_payload(row, map, map_supplier_mail, use_lead_time):
     emails = []
