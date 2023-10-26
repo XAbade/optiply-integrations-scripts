@@ -219,10 +219,10 @@ if products_snapshot is not None and products is not None:
     # and filter it by it
     if not update_products.empty:
         products_snapshot["updated_at_old"] = pd.to_datetime(
-            products_snapshot["updated_at"], utc=True
+            products_snapshot["updated_at"], utc=True, format='ISO8601'
         )
         update_products["updated_at"] = pd.to_datetime(
-            update_products["updated_at"], utc=True
+            update_products["updated_at"], utc=True, format='ISO8601'
         )
 
         update_products = update_products.merge(
@@ -966,8 +966,8 @@ if (
         on="remoteID",
     )
 
-    inventory_items["updated_at"] = pd.to_datetime(inventory_items["updated_at"], utc=True)
-    inventory_items["updated_at_ii"] = pd.to_datetime(inventory_items["updated_at_ii"], utc=True)
+    inventory_items["updated_at"] = pd.to_datetime(inventory_items["updated_at"], utc=True, format='ISO8601')
+    inventory_items["updated_at_ii"] = pd.to_datetime(inventory_items["updated_at_ii"], utc=True, format='ISO8601')
 
     inventory_items["updated_at"] = inventory_items[["updated_at", "updated_at_ii"]].values.max(1)
 
@@ -1111,8 +1111,8 @@ if pull_suppliers and inventory_items_snap is not None and inventory_items is no
 
         # update_inventory_items = update_inventory_items[~mask]
 
-        inventory_items_snap["updated_at_old"] = pd.to_datetime(inventory_items_snap["updated_at"], utc=True)
-        update_inventory_items["updated_at"] = pd.to_datetime(update_inventory_items["updated_at"], utc=True)
+        inventory_items_snap["updated_at_old"] = pd.to_datetime(inventory_items_snap["updated_at"], utc=True, format='ISO8601')
+        update_inventory_items["updated_at"] = pd.to_datetime(update_inventory_items["updated_at"], utc=True, format='ISO8601')
         update_inventory_items["remoteID"] = update_inventory_items["remoteID"].astype(str)
         inventory_items_snap["remoteID"] = inventory_items_snap["remoteID"].astype(str)
 
