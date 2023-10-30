@@ -5,8 +5,10 @@ import backoff
 import json
 import pandas as pd
 import random
+import logging
 import time
 
+logging.getLogger('backoff').setLevel(logging.CRITICAL)
 
 class OptiplyAuthenticator:
     def __init__(self, credentials, dir_path, output_dir) -> None:
@@ -95,7 +97,7 @@ class OptiplyAuthenticator:
         self.get_access()
         return self.config["access_token"]
 
-    #@backoff.on_exception(backoff.constant, Exception, max_tries=10,interval = 20)
+    @backoff.on_exception(backoff.constant, Exception, max_tries=10,interval = 20)
     def _request(self, method, dummy=False, **kwargs):
         # Log the request
         print(f"{method} URL=[{kwargs.get('url')}] Payload=[{kwargs.get('data')}]")
@@ -142,7 +144,6 @@ class OptiplyAuthenticator:
                     }
                 }
             )
-
         print(f"{method} URL=[{kwargs.get('url')}] Payload=[{kwargs.get('data')}] kwargs=[{kwargs}]")
         response = requests.request(method, **kwargs, timeout=60)
         # Log the response status code
@@ -161,42 +162,16 @@ class OptiplyAuthenticator:
                 self.get_access()
         if (
             response.status_code > 400 or response.status_code < 200
-        ) and response.status_code not in [404]:
+        ) and response.status_code not in [404,409]:
             response.raise_for_status()
 
         # If the status of the response is not a success code, we raise an Exception
         # TODO: Will this cause an issue because of the backoff?
-        if response.status_code not in [200, 201, 204]:
+        if response.status_code not in [200, 201, 204, 409]:
             raise Exception(response.text)
 
         return response
-
-    def update_tenant_config(self, access_token):
-        # Read data from tenant_config.json
-        json_f = open(self.config_path, "r")
-        data = json.load(json_f)
-
-        # Update/Create access_token
-        data["apiCredentials"]["access_token"] = access_token
-
-        # Write it on the tenant_config.json
-        json_f = open(self.config_path, "w")
-        json.dump(data, json_f)
-        self.config['access_token'] = access_token
-        print("DEBUG -- new access_token written in tenant_config.json")
-
-    def check_access(self):
-        """Returns True if the token is valid, false if it's not"""
-        # Dummy endpoit to check access
-        url = "https://api.optiply.com/v1/products?page[limit]=1&page[offset]=0"
-        response = self._request("GET", url=url)
-
-        if response.status_code == 200:
-            print("DEBUG -- access_token in tenant_config.json is valid!")
-            return True
-        print("DEBUG -- access_token in tenant_config.json is NOT VALID!")
-        return False
-
+    
     def get_data(self,url,pagination = True,params = None):
 
         # Preparing Parameters
@@ -241,6 +216,29 @@ class OptiplyAuthenticator:
                 raise Exception(response.text)
 
         return data
+
+    def update_tenant_config(self, access_token):
+        # Read data from tenant_config.json
+        json_f = open(self.config_path, "r")
+        data = json.load(json_f)
+        # Update/Create access_token
+        data["apiCredentials"]["access_token"] = access_token
+        # Write it on the tenant_config.json
+        json_f = open(self.config_path, "w")
+        json.dump(data, json_f)
+        self.config['access_token'] = access_token
+        print("DEBUG -- new access_token written in tenant_config.json")
+        
+    def check_access(self):
+        """Returns True if the token is valid, false if it's not"""
+        # Dummy endpoit to check access
+        url = "https://api.optiply.com/v1/products?page[limit]=1&page[offset]=0"
+        response = self._request("GET", url=url)
+        if response.status_code == 200:
+            print("DEBUG -- access_token in tenant_config.json is valid!")
+            return True
+        print("DEBUG -- access_token in tenant_config.json is NOT VALID!")
+        return False
 
 
 class FakeResponse(requests.Response):
