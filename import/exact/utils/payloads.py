@@ -16,6 +16,12 @@ def get_product_payload(row, map, multiple_warehouses, unit_factors, unit_filter
     stock = (multiple_stock if multiple_warehouses else single_stock) * unit_factor
     stock = math.floor(stock)
 
+    # Set maximum price to 9 numbers: 9999999.99
+    price = get_row_value(row, map, "price")
+    if price is not None:
+        price = float(price)
+        price = min(9999999.99, round(price, 2))
+
     # map assembled based on BillOfMaterials or IsMakeItem
     prod_assembled = None
     if not use_BOM_to_prodAssembled:
