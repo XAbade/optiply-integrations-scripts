@@ -1207,7 +1207,7 @@ if pull_suppliers and update_inventory_items is not None:
     )
 
 # Uploading Suppliers Products
-
+supplierProducts409 = []
 if pull_suppliers and new_inventory_items is not None and not new_inventory_items.empty:
 
     new_inventory_items = new_inventory_items.reset_index()
@@ -1242,6 +1242,11 @@ if pull_suppliers and new_inventory_items is not None and not new_inventory_item
 
             # Create the supplierProduct
             response = auth._request("POST", url=url, data=payload)
+            if response.status_code == 409:
+                supplierProducts409.append(row)
+                #remove the row from new_supplier_products_
+                new_supplier_products_ = new_supplier_products_.drop(i)
+                continue
 
             # Update the snapshot
             new_inventory_items.loc[i, "supplier_product_id"] = str(
@@ -1276,3 +1281,47 @@ if pull_suppliers and new_inventory_items is not None and not new_inventory_item
             SNAPSHOT_DIR,
             pk="remoteID",
         )
+
+# handle 409 sps#
+if supplierProducts409 is not None and len(supplierProducts409) > 0:
+    supplierProducts409 = pd.DataFrame(supplierProducts409)
+    # iterating supplierProducts409
+    for i, row in supplierProducts409.iterrows():
+        try:
+            # Add 'productId' to the request parameters
+            url = f"https://api.optiply.com/v1/supplierProducts?filter[supplierId]={row['supplier_id']}&filter[productId]={row['optiply_id']}"
+
+            fetchedSupplierProduct = OptiplyAuthenticator.get_data(auth, url)
+            
+            #if found, populate row with optiply_id from fetchedSupplierProduct
+            if fetchedSupplierProduct is not None and len(fetchedSupplierProduct) > 0:
+                # Inside the loop
+                supplierProducts409.loc[i, 'supplier_product_id'] = fetchedSupplierProduct[0]['id']
+        except Exception as e:
+            print(f"An error occurred while processing row {i}: {str(e)}")
+        finally:          
+            # Snapshot the updated supplierProducts409
+            supplierProducts409 = supplierProducts409[
+                ~supplierProducts409["supplier_product_id"].isna()
+            ]      
+            snapshot_records(
+                    supplierProducts409[["remoteID", "supplier_id", "supplier_product_id"]],
+                    "ii_suppliers",
+                    SNAPSHOT_DIR,
+                    pk=["remoteID", "supplier_id"],
+                )
+            snapshot_records(
+                    supplierProducts409[
+                        [
+                            "id",
+                            "cost",
+                            "supplier_id",
+                            "supplier_product_id",
+                            "updated_at",
+                            "remoteID",
+                        ]
+                    ],
+                    "inventory_items",
+                    SNAPSHOT_DIR,
+                    pk="remoteID",
+                )
