@@ -419,7 +419,8 @@ if sync_product_deletions and products is not None and products_snapshot is not 
 
     if deleted_products is not None:
         deleted_products['status'] = 'disabled'
-
+        deleted_products["unlimitedStock"] = deleted_products["unlimitedStock"].fillna(False)
+        
         #deleted_products["mergedinfo"] = deleted_products["price"].astype(str) + "_|_" + deleted_products["name"].astype(str) + "_|_" + deleted_products["skuCode"].astype(str) + "_|_" + deleted_products["qty"].astype(str) + "_|_" + deleted_products["UnlimitedStock"].astype(str) + "_|_" + deleted_products["status"].astype(str)
 
         if update_products is not None:
