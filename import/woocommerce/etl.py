@@ -268,7 +268,7 @@ if products is not None and not products.empty:
     products["price"] = products["price"].fillna(0.0)
 
     # Changing the datetime from string to pd.datetime type
-    products["date_modified_gmt"] = pd.to_datetime(products["date_modified_gmt"], utc=True, format='ISO8601')
+    products["date_modified_gmt"] = pd.to_datetime(products["date_modified_gmt"], utc=True)
 
     # ensuring stockLevel is int
     products["stockLevel"] = products["stockLevel"].astype("int64")
@@ -303,9 +303,9 @@ if products_snapshot is not None and products is not None:
     # and filter it
     if not update_products.empty:
         # the old date is from the snapshots
-        products_snapshot["date_modified_gmt_old"] = pd.to_datetime(products_snapshot["date_modified_gmt"], utc=True, format='ISO8601')
+        products_snapshot["date_modified_gmt_old"] = pd.to_datetime(products_snapshot["date_modified_gmt"], utc=True)
         # the new date
-        update_products["date_modified_gmt"] = pd.to_datetime(update_products["date_modified_gmt"], utc=True, format='ISO8601')
+        update_products["date_modified_gmt"] = pd.to_datetime(update_products["date_modified_gmt"], utc=True)
 
         # merge products with snapshot (to get the date_old and optiply_id)
         update_products = update_products.merge(
@@ -419,8 +419,8 @@ if sync_product_deletions and products is not None and products_snapshot is not 
 
     if deleted_products is not None:
         deleted_products['status'] = 'disabled'
-        deleted_products["unlimitedStock"] = deleted_products["unlimitedStock"].fillna(False)
-        
+        deleted_products['unlimitedStock'] = deleted_products['unlimitedStock'].fillna(False)
+
         #deleted_products["mergedinfo"] = deleted_products["price"].astype(str) + "_|_" + deleted_products["name"].astype(str) + "_|_" + deleted_products["skuCode"].astype(str) + "_|_" + deleted_products["qty"].astype(str) + "_|_" + deleted_products["UnlimitedStock"].astype(str) + "_|_" + deleted_products["status"].astype(str)
 
         if update_products is not None:
@@ -652,7 +652,7 @@ if order_lines is not None and not order_lines.empty:
             "date_modified_gmt": "completed",
         }
     )
-    orders["date_modified_gmt"] = pd.to_datetime(orders["completed"], utc=True, format='ISO8601')
+    orders["date_modified_gmt"] = pd.to_datetime(orders["completed"], utc=True)
     orders = orders.fillna("")
 
 # separating the orders in Update / Create
@@ -664,7 +664,7 @@ snapshoted_orders = get_snapshot("orders", SNAPSHOT_DIR)
 if snapshoted_orders is not None and orders is not None:
 
     snapshoted_orders["date_modified_gmt_old"] = pd.to_datetime(
-        snapshoted_orders["date_modified_gmt"], utc=True, format='ISO8601'
+        snapshoted_orders["date_modified_gmt"], utc=True
     )
 
     # Force both to be string for comparison
