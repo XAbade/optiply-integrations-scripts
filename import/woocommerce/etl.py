@@ -268,7 +268,7 @@ if products is not None and not products.empty:
     products["price"] = products["price"].fillna(0.0)
 
     # Changing the datetime from string to pd.datetime type
-    products["date_modified_gmt"] = pd.to_datetime(products["date_modified_gmt"], utc=True)
+    products["date_modified_gmt"] = pd.to_datetime(products["date_modified_gmt"], utc=True, format='ISO8601')
 
     # ensuring stockLevel is int
     products["stockLevel"] = products["stockLevel"].astype("int64")
@@ -303,9 +303,9 @@ if products_snapshot is not None and products is not None:
     # and filter it
     if not update_products.empty:
         # the old date is from the snapshots
-        products_snapshot["date_modified_gmt_old"] = pd.to_datetime(products_snapshot["date_modified_gmt"], utc=True)
+        products_snapshot["date_modified_gmt_old"] = pd.to_datetime(products_snapshot["date_modified_gmt"], utc=True, format='ISO8601')
         # the new date
-        update_products["date_modified_gmt"] = pd.to_datetime(update_products["date_modified_gmt"], utc=True)
+        update_products["date_modified_gmt"] = pd.to_datetime(update_products["date_modified_gmt"], utc=True, format='ISO8601')
 
         # merge products with snapshot (to get the date_old and optiply_id)
         update_products = update_products.merge(
@@ -652,7 +652,7 @@ if order_lines is not None and not order_lines.empty:
             "date_modified_gmt": "completed",
         }
     )
-    orders["date_modified_gmt"] = pd.to_datetime(orders["completed"], utc=True)
+    orders["date_modified_gmt"] = pd.to_datetime(orders["completed"], utc=True, format='ISO8601')
     orders = orders.fillna("")
 
 # separating the orders in Update / Create
@@ -664,7 +664,7 @@ snapshoted_orders = get_snapshot("orders", SNAPSHOT_DIR)
 if snapshoted_orders is not None and orders is not None:
 
     snapshoted_orders["date_modified_gmt_old"] = pd.to_datetime(
-        snapshoted_orders["date_modified_gmt"], utc=True
+        snapshoted_orders["date_modified_gmt"], utc=True, format='ISO8601'
     )
 
     # Force both to be string for comparison
