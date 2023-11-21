@@ -435,56 +435,66 @@ if sync_product_deletions and products is not None and products_snapshot is not 
 
 ### Updating Products
 if update_products is not None:
-
     # check if there're optiply_ids available
     update_products = update_products[~update_products["optiply_id"].isna()]
     # Fill the price with 0.0 if it's NaN
     update_products["price"] = update_products["price"].fillna(0.0)
     update_products["skuCode"] = update_products["skuCode"].fillna("")
 
-    # Iterating produtcs
+    # Iterating over products in the update_products DataFrame
     for i, row in update_products.iterrows():
 
         # Preparing the URL
         url = f"https://api.optiply.com/v1/products/{int(row['optiply_id'])}?accountId={api_creds['account_id']}"
-        price = str(row['price']).replace('-','0')
+        price = str(row['price']).replace('-', '0')
 
-        # # Preparing Auth Headers
-        # headers = {
-        #   'Content-Type': 'application/vnd.api+json',
-        #   'Authorization': f'Bearer {auth.access_token()}'
-        # }
-
-        # preparing payload
-        payload = json.dumps(
-            {
-                "data": {
-                    "type": "products",
-                    "attributes": {
-                        # "notBeingBought": row["notBeingBought"],
-                        "price": price,
-                        "name": row["name"],
-                        "skuCode": row["skuCode"] if row["skuCode"] else "",
-                        "stockLevel": row["stockLevel"],
-                        "unlimitedStock": row["unlimitedStock"],
-                        "status": row["status"],
-                        "articleCode": row["articleCode"],
-                        "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
-                    },
+        # Conditionally constructing the payload based on the status
+        if row['status'] == 'disabled':
+            payload = json.dumps(
+                {
+                    "data": {
+                        "type": "products",
+                        "attributes": {
+                            "status": row["status"],
+                            "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
+                                "%Y-%m-%dT%H:%M:%SZ"
+                            ),
+                        },
+                    }
                 }
-            }
-        )
+            )
+        else:
+            payload = json.dumps(
+                {
+                    "data": {
+                        "type": "products",
+                        "attributes": {
+                            "price": price,
+                            "name": row["name"],
+                            "skuCode": row["skuCode"] if row["skuCode"] else "",
+                            "stockLevel": row["stockLevel"],
+                            "unlimitedStock": row["unlimitedStock"],
+                            "status": row["status"],
+                            "articleCode": row["articleCode"],
+                            "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
+                                "%Y-%m-%dT%H:%M:%SZ"
+                            ),
+                        },
+                    }
+                }
+            )
 
         print(f"PATCH {url} payload: [{payload}]")
         response = auth._request("PATCH", url=url, data=payload)
+
         if response.status_code in [200, 201]:
             print(f"PATCH SUCCESSFUL")
             print(f"STATUS CODE {response.status_code}")
-            pass
         else:
             print(f"STATUS CODE {response.status_code}")
             raise Exception(response.text)
 
+# Creating a snapshot of updated product records
 products_snapshot = snapshot_records(
     update_products, "products", SNAPSHOT_DIR, pk="articleCode"
 )
