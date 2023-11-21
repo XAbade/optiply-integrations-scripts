@@ -490,6 +490,7 @@ if update_products is not None:
         if response.status_code in [200, 201]:
             print(f"PATCH SUCCESSFUL")
             print(f"STATUS CODE {response.status_code}")
+            pass
         else:
             print(f"STATUS CODE {response.status_code}")
             raise Exception(response.text)
