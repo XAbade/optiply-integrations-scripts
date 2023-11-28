@@ -21,8 +21,7 @@ input_data = gs.read_csv_folder(INPUT_DIR)
 # Read Webhook Output to handle deletions
 state_path = "./state.json"
 
-products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
-
+#products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
 
 #-------------temp fix to reduce orders snapshot size----------------
 orders_snapshot = get_snapshot("orders", SNAPSHOT_DIR)
@@ -31,6 +30,7 @@ if orders_snapshot is not None:
     orders_snapshot = orders_snapshot.drop(columns=["products"])
     #save orders_snapshot to csv
     snapshot_records(orders_snapshot, "orders", SNAPSHOT_DIR, pk="id")
+del orders_snapshot
 
 #--------------------------------------------------------------
 
@@ -62,10 +62,29 @@ print(f"Sync product deletions: {sync_product_deletions}")
 #--------------------------------------------------------------
 
 # option to not sync lot size from master cartons
-if os.path.exists(job_state_path):
-    job_state = read_json_file(job_state_path)
-    sync_lotsize_from_mastercartons = job_state.get("sync_lotsize_from_mastercartons", True)
-    sync_sp_price = job_state.get("sync_sp_price", True)
+# if os.path.exists(job_state_path):
+#     job_state = read_json_file(job_state_path)
+#     sync_lotsize_from_mastercartons = job_state.get("sync_lotsize_from_mastercartons", True)
+#     sync_sp_price = job_state.get("sync_sp_price", True)
+# else:
+#     sync_lotsize_from_mastercartons = True
+#     sync_sp_price = True
+
+# print(f"Sync lotsize from mastercartons: {sync_lotsize_from_mastercartons}")
+# print(f"Sync sp price: {sync_sp_price}")
+#--------------------------------------------------------------
+
+# Get config
+config_path = f"./config.json"
+if os.path.exists(config_path):
+    with open(config_path) as f:
+        configjs = json.load(f)
+    sync_lotsize_from_mastercartons = configjs.get(
+        "sync_lotsize_from_mastercartons", True
+    )  # Pull lotsize from mastercartons
+    sync_sp_price = configjs.get(
+        "sync_sp_price", True
+    )  # Pull supplier_products Prices
 else:
     sync_lotsize_from_mastercartons = True
     sync_sp_price = True
@@ -73,7 +92,6 @@ else:
 print(f"Sync lotsize from mastercartons: {sync_lotsize_from_mastercartons}")
 print(f"Sync sp price: {sync_sp_price}")
 #--------------------------------------------------------------
-
 
 if os.path.exists(state_path):
     with open(state_path) as f:
@@ -110,9 +128,6 @@ else:
 api_creds = config["apiCredentials"]
 
 auth = OptiplyAuthenticator(api_creds, config_path, OUTPUT_DIR)
-
-# Get config
-config_path = f"./config.json"
 
 
 # Importing products information
@@ -164,6 +179,8 @@ def check_price(preco):
         return 0
     else:
         return preco
+    
+
 
 
 
@@ -576,11 +593,9 @@ products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
 orders = input_data.get("orders")
 sell_order_lines = input_data.get("sell_orders_by_id")
 products = get_snapshot("products", SNAPSHOT_DIR)
-
 #delete duplicates on orders by id
 if orders is not None:
     orders = orders.drop_duplicates(subset=['id'], keep='last')
-
 #delete duplicates on sell_order_lines by orderId
 if sell_order_lines is not None:
     sell_order_lines = sell_order_lines.drop_duplicates(subset=['id'], keep='last')
@@ -1228,8 +1243,7 @@ if new_supplier_products is not None and not new_supplier_products.empty:
                 print(f"DEBUG - Product without supplier")
                 continue
             else:
-                payload = json.dumps(
-                    {
+                pre_payload = {
                         "data": {
                             "type": "supplierProducts",
                             "attributes": {
@@ -1247,12 +1261,14 @@ if new_supplier_products is not None and not new_supplier_products.empty:
                             },
                         }
                     }
-                )
 
-                if sync_lotsize_from_mastercartons==False:
-                    payload["data"]["attributes"].pop("lotSize", None)
-                if sync_sp_price==False:
-                    payload["data"]["attributes"].pop("price", None)
+                if not sync_lotsize_from_mastercartons:
+                    pre_payload["data"]["attributes"].pop("lotSize", None)
+                if not sync_sp_price:
+                    pre_payload["data"]["attributes"].pop("price", None)
+
+                # set final payload as JSON
+                payload = json.dumps(pre_payload)
 
                 # Request to create the supplier_product
                 url = f"https://api.optiply.com/v1/supplierProducts?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
@@ -1337,13 +1353,14 @@ if new_supplier_products is not None and not new_supplier_products.empty:
 if update_supplier_products is not None:
     update_supplier_products = update_supplier_products[~update_supplier_products["supplierproduct_OP_id"].isna()]
     update_supplier_products["price"] = update_supplier_products["price"].apply(check_price)
+    #force supplierproduct_OP_id to be int
+    update_supplier_products["supplierproduct_OP_id"] = update_supplier_products["supplierproduct_OP_id"].astype(int)
     # Iterating update supplier produtcs
     for i, row in update_supplier_products.iterrows():
         # Preparing the URL
         url = f"https://api.optiply.com/v1/supplierProducts/{row['supplierproduct_OP_id']}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
         # preparing payload
-        payload = json.dumps(
-            {
+        pre_payload = {
                 "data": {
                     "type": "supplierProducts",
                     "attributes": {
@@ -1360,12 +1377,14 @@ if update_supplier_products is not None:
                     },
                 }
             }
-        )
                 
-        if sync_lotsize_from_mastercartons==False:
-            payload["data"]["attributes"].pop("lotSize", None)
-        if sync_sp_price==False:
-            payload["data"]["attributes"].pop("price", None)
+        if not sync_lotsize_from_mastercartons:
+            pre_payload["data"]["attributes"].pop("lotSize", None)
+        if not sync_sp_price:
+            pre_payload["data"]["attributes"].pop("price", None)
+
+        # set final payload as JSON
+        payload = json.dumps(pre_payload)
 
         # Send the updated product
         response = auth._request("PATCH", url=url, data=payload)
@@ -1435,41 +1454,51 @@ if buy_orders_snapshot is not None and "status" not in buy_orders_snapshot.colum
 
 # if customer_reference ends with .0, then convert to int
 if buy_orders is not None:
-    buy_orders["customer_reference"]  = buy_orders["customer_reference"] .apply(convert_to_int)
+    buy_orders["customer_reference"]  = buy_orders["customer_reference"].apply(convert_to_int)
 
 # if buy_orders.customer_reference is in export_optiply_buy_orders.id, then add it to the buy_orders.snapshot.csv
 export_buy_orders_snap = get_snapshot("export_optiply_buy_orders", SNAPSHOT_DIR)
+deleted_buy_orders_snap = get_snapshot("deleted_buy_orders", SNAPSHOT_DIR)
 op_buy_orders = None
 if buy_orders is not None and export_buy_orders_snap is not None and not export_buy_orders_snap.empty:
-    buy_orders["customer_reference"] = buy_orders["customer_reference"].astype(str)
+
+    # sort by created ascending
+    buy_orders_filtered = buy_orders.sort_values(by=['placed'], ascending=True)
+    buy_orders_filtered["customer_reference"] = buy_orders_filtered["customer_reference"].astype(str)
+    # remove duplicates by customer_reference keeping the first one
+    buy_orders_filtered = buy_orders_filtered.drop_duplicates(subset=['customer_reference'], keep='first')
     export_buy_orders_snap["id"] = export_buy_orders_snap["id"].astype(str)
-    # keep in buy_orders only the lines that are in op_buy_orders_snapshot
-    op_buy_orders = buy_orders[buy_orders["customer_reference"].isin(list(export_buy_orders_snap["id"]))]
+    # keep in buy_orders only the rows that are in op_buy_orders_snapshot
+    op_buy_orders = buy_orders_filtered[buy_orders_filtered["customer_reference"].isin(list(export_buy_orders_snap["id"]))]
 
     if op_buy_orders is not None and buy_orders_snapshot is not None and not buy_orders_snapshot.empty:
-        buy_orders["customer_reference"] = buy_orders["customer_reference"].astype(str)
+        op_buy_orders["customer_reference"] = op_buy_orders["customer_reference"].astype(str)
         buy_orders_snapshot["optiply_id"] = buy_orders_snapshot["optiply_id"].astype(str)
-        # keep in op_buy_orders only the lines that are not in buy_orders_snapshot
+        # keep in op_buy_orders only the rows that are not in buy_orders_snapshot
         op_buy_orders = op_buy_orders[~op_buy_orders["customer_reference"].isin(list(buy_orders_snapshot["optiply_id"]))]
+
+    # keep in op_buy_orders only the rows that are not in deleted_buy_orders_snapshot
+    if op_buy_orders is not None and not op_buy_orders.empty and deleted_buy_orders_snap is not None and not deleted_buy_orders_snap.empty:
+        deleted_buy_orders_snap["optiply_id"] = deleted_buy_orders_snap["optiply_id"].astype(str)
+        op_buy_orders = op_buy_orders[~op_buy_orders["customer_reference"].isin(list(deleted_buy_orders_snap["optiply_id"]))]
 
     # set a new column optiply_id with the value of the column id from op_buy_orders_snapshot
     if op_buy_orders is not None and not op_buy_orders.empty:
         op_buy_orders["optiply_id"] = op_buy_orders["customer_reference"]
-
-        # drop column customer_reference
-        #op_buy_orders = op_buy_orders.drop(columns=["customer_reference"]) # XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
-
         # append op_buy_orders to buy_orders.snapshot.csv
         snapshot_records(op_buy_orders, "buy_orders", SNAPSHOT_DIR, pk="buyOrderId")
+
+        # keep only buy_orders where cancelled is not empty
+        op_buy_orders = op_buy_orders[op_buy_orders["cancelled"] != ""]
+    
+else:
+    op_buy_orders = None
 
 #-----------------------------------------------------------------------
 
 buy_orders_snapshot = get_snapshot("buy_orders", SNAPSHOT_DIR)
-if buy_orders_snapshot is not None:
-    buy_orders_snapshot["buyOrderId"] = buy_orders_snapshot["buyOrderId"].astype(str)
-
 if buy_orders_snapshot is not None and buy_orders is not None:
-
+    buy_orders_snapshot["buyOrderId"] = buy_orders_snapshot["buyOrderId"].astype(str)
     # mask to filter in/out the buy_orders present on the snapshot
     buy_orders["buyOrderId"] = buy_orders["buyOrderId"].astype(str)
     mask = buy_orders["buyOrderId"].isin(list(buy_orders_snapshot["buyOrderId"]))
