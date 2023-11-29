@@ -10,6 +10,8 @@ import datetime
 from ast import literal_eval
 import re
 import ast
+import shutil
+
 
 from utils.auth import OptiplyAuthenticator
 from utils.tools import get_snapshot, snapshot_records, delete_from_snapshot
@@ -83,6 +85,9 @@ else:
 print(f"Use Inventory Source Items: {use_inventory_source_items}")
 print(f"Use Item Stock: {use_item_stock}")
 print(f"Wharehouse IDs: {warehouse_ids}")
+
+backup_path = os.path.join(SNAPSHOT_DIR, "config_magento_backup.json")
+shutil.copy(config_path, backup_path)
 
 #--------------------------------------------------------------
     
@@ -197,55 +202,59 @@ if products is not None:
         .map({True: "enabled", False: "disabled"})
     )
 
+
 # Stock for Magento Non-Warehouse shops
 stock = input_data.get("product_stock_statuses")
-if use_item_stock and stock is not None:
-    # keep only rows from stock where product_id is not null and not empty
-    stock = stock[stock["product_id"].notnull()]
-    stock = stock[stock["product_id"] != ""]
-
-    if len(stock) > 0:
-        # keep only columns qty and stock_item
-        stock = stock[["qty", "stock_item"]]
-        # explode stock_item to columns
-        stock = gs.explode_json_to_cols(stock,'stock_item')
-        # keep only columns quantity, item_id, product_id and qty
-        stock = stock[["qty", "stock_item.item_id", "stock_item.product_id", "stock_item.qty", "stock_item.manage_stock"]]
-        # rename columns: stock_item.item_id to item_id, stock_item.product_id to product_id and stock_item.qty to salable_quantity
-        stock = stock.rename(
-            columns={
-                "qty": "quantity",
-                "stock_item.item_id": "item_id",
-                "stock_item.product_id": "product_id",
-                "stock_item.qty": "salable_quantity",
-                "stock_item.manage_stock": "manage_stock"
-                }
-        )
-
-        # if use_salable_quantity is True, then we will map the new qty column using the salable_quantity, else we will map the new qty column using the quantity
-        if use_salable_quantity:
-            stock["qty"] = stock["salable_quantity"]
-        else:
-            stock["qty"] = stock["quantity"]
-    else:
-        stock = None
-
+if use_item_stock:
     if stock is not None:
-        # Keeping only relevant columns
-        stock = stock[["product_id", "qty", "manage_stock"]]
-        #rename columns
-        stock = stock.rename(    
-            columns={
-                "qty": "qty",
-                "product_id": "articleCode",
-                "manage_stock": "UnlimitedStock"
-            }
-        )
-        stock["UnlimitedStock"] = stock["UnlimitedStock"].apply(lambda x: "FALSE" if x else "TRUE")
-        stock["UnlimitedStock"] = stock["UnlimitedStock"].apply(lambda x: x.lower())
+        # keep only rows from stock where product_id is not null and not empty
+        stock = stock[stock["product_id"].notnull()]
+        stock = stock[stock["product_id"] != ""]
 
-        if products is not None:
-            products =  products.merge(stock)
+        if len(stock) > 0:
+            # keep only columns qty and stock_item
+            stock = stock[["qty", "stock_item"]]
+            # explode stock_item to columns
+            stock = gs.explode_json_to_cols(stock,'stock_item')
+            # keep only columns quantity, item_id, product_id and qty
+            stock = stock[["qty", "stock_item.item_id", "stock_item.product_id", "stock_item.qty", "stock_item.manage_stock"]]
+            # rename columns: stock_item.item_id to item_id, stock_item.product_id to product_id and stock_item.qty to salable_quantity
+            stock = stock.rename(
+                columns={
+                    "qty": "quantity",
+                    "stock_item.item_id": "item_id",
+                    "stock_item.product_id": "product_id",
+                    "stock_item.qty": "salable_quantity",
+                    "stock_item.manage_stock": "manage_stock"
+                    }
+            )
+
+            # if use_salable_quantity is True, then we will map the new qty column using the salable_quantity, else we will map the new qty column using the quantity
+            if use_salable_quantity:
+                stock["qty"] = stock["salable_quantity"]
+            else:
+                stock["qty"] = stock["quantity"]
+        else:
+            stock = None
+
+        if stock is not None:
+            # Keeping only relevant columns
+            stock = stock[["product_id", "qty", "manage_stock"]]
+            #rename columns
+            stock = stock.rename(    
+                columns={
+                    "qty": "qty",
+                    "product_id": "articleCode",
+                    "manage_stock": "UnlimitedStock"
+                }
+            )
+            stock["UnlimitedStock"] = stock["UnlimitedStock"].apply(lambda x: "FALSE" if x else "TRUE")
+            stock["UnlimitedStock"] = stock["UnlimitedStock"].apply(lambda x: x.lower())
+
+            if products is not None:
+                products =  products.merge(stock)
+    else:
+        products = None
 
 # Stock for Magento Warehouse shops
 source_items  = input_data.get("source_items")
@@ -296,6 +305,9 @@ if use_inventory_source_items and source_items is not None:
 
 if not use_item_stock and not use_inventory_source_items:
     products = None
+
+
+
 
 #if type_id does not equal to simple set qty to 0 and unlimited stock to true
 if products is not None:
@@ -374,6 +386,7 @@ if new_products is not None and not new_products.empty:
 # Update products
 products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
 
+
 if missing_source_items is not None:
     if update_products is not None:
         update_products = pd.concat([update_products, missing_source_items], ignore_index=True)
@@ -421,7 +434,6 @@ if sync_product_deletions and products is not None and products_snapshot is not 
     products["articleCode"] = products["articleCode"].astype("str")
     products_snapshot_["articleCode"] = products_snapshot_["articleCode"].astype("str")
     update_products["articleCode"] = update_products["articleCode"].astype("str")
-
     deleted_products = products_snapshot_[~products_snapshot_['articleCode'].isin(products['articleCode'])]
     if len(deleted_products) == 0:
         deleted_products = None
