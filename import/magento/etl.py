@@ -10,15 +10,17 @@ import datetime
 from ast import literal_eval
 import re
 import ast
+import shutil
+
 
 from utils.auth import OptiplyAuthenticator
-from utils.tools import (get_snapshot)
+from utils.tools import get_snapshot, snapshot_records, delete_from_snapshot
 
 # standard directory for hotglue
 ROOT_DIR = os.environ.get("ROOT_DIR", ".")
-INPUT_DIR = f"{ROOT_DIR}/sync-output"
-OUTPUT_DIR = f"{ROOT_DIR}/etl-output"
-SNAPSHOT_DIR = f"{ROOT_DIR}/snapshots"
+INPUT_DIR = f"{ROOT_DIR}/sync-output/"
+OUTPUT_DIR = f"{ROOT_DIR}/etl-output/"
+SNAPSHOT_DIR = f"{ROOT_DIR}/snapshots/"
 
 # Read input data
 input_data = gs.read_csv_folder(INPUT_DIR)
@@ -51,19 +53,44 @@ else:
 print(f"Sync product deletions: {sync_product_deletions}")
 
 #--------------------------------------------------------------
-
 # Get config
 config_path = f"./config.json"
 if os.path.exists(config_path):
     with open(config_path) as f:
         configjs = json.load(f)
     pullAllOrders = configjs.get(
-        "pullAllOrders", False
-    )  # Only completed orders? No as default
+        "pullAllOrders", False # Only completed orders? No as default
+    )
+    use_inventory_source_items = configjs.get(
+        "use_inventory_source_items", False # Used for Magento Warehouse shops to get the stocks from endpoint: inventory/source-items
+    )
+    use_item_stock = configjs.get(
+        "use_item_stock", True # Used for Magento Non-Warehouse shops to get the stocks from endpoint: stockItems/{productSku}
+    )
+    warehouse_ids = configjs.get(
+        "warehouse_ids", None # It should be a list of wharehouse ids separated by comma, like: "warehouse_ids": "1,2,3"
+    )
+    use_salable_quantity = configjs.get(
+        "use_salable_quantity", True
+    )  # Magento has 2 types of quantities: quantity and salable_quantity(where the backorders are taken into account, so this stock is always less than the other quantity)
+        # Use salable_quantity? True by default
 else:
     pullAllOrders = False
+    use_inventory_source_items= None
+    use_item_stock = None
+    warehouse_ids = None
+    use_salable_quantity = True
 
 
+print(f"Use Inventory Source Items: {use_inventory_source_items}")
+print(f"Use Item Stock: {use_item_stock}")
+print(f"Wharehouse IDs: {warehouse_ids}")
+
+backup_path = os.path.join(SNAPSHOT_DIR, "config_magento_backup.json")
+shutil.copy(config_path, backup_path)
+
+#--------------------------------------------------------------
+    
 #state_path = "./state.json"
 # Get tenant config
 config_path = f"{SNAPSHOT_DIR}/tenant-config.json"
@@ -77,6 +104,22 @@ api_creds = config["apiCredentials"]
 auth = OptiplyAuthenticator(api_creds, config_path, OUTPUT_DIR)
 
 #--------------------------------------------------------------
+
+#if both use_inventory_source_items and use_item_stock are true, set use_item_stock to false
+if use_inventory_source_items and use_item_stock:
+    use_item_stock = bool(False)
+
+    config_path = f"./config.json"
+    with open(config_path) as f:
+        config = json.load(f)
+
+    config["use_item_stock"] = False
+
+    with open(config_path, "w") as outfile:
+        json.dump(config, outfile, indent=4)
+
+#--------------------------------------------------------------
+
 
 # FUNCTIONS
 def round_to_2(value):
@@ -117,15 +160,14 @@ def correctSingleQuoteJSON(s):
 
 new_products = None
 update_products = None
-# delete_products = None
 new_orders = None
 delete_orders = None
 stock = None
+source_items = None
+missing_source_items = None
 
-# Importing products, stocks and orders information
+# Importing products
 products = input_data.get("products")
-stock = input_data.get("product_item_stocks")
-
 products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
 # Do a distinct to all dataframes to avoid duplicated rows
 if products_snapshot is not None:
@@ -133,32 +175,13 @@ if products_snapshot is not None:
       products_snapshot = products_snapshot.drop_duplicates(subset=["articleCode"], keep="first")
       products_snapshot = products_snapshot.reset_index(drop=True)
 
-#do a distinct to stock dataframe by item_id
-if stock is not None:
-    stock = stock.drop_duplicates(subset=["item_id"], keep="first")
-    stock = stock.reset_index(drop=True)
-
 if products is not None:
     products = products.sort_values("updated_at", ascending=False)
     products = products.drop_duplicates(subset=["id"], keep="first")
     products = products.reset_index(drop=True)
 
-if stock is not None:
-    # Keeping only relevant columns
-    stock = stock[["item_id", "product_id", "qty", "manage_stock"]]
-    #rename columns
-    stock = stock.rename(    
-        columns={
-            "item_id": "product_id",
-            "qty": "qty",
-            "product_id": "articleCode",
-            "manage_stock": "manage_stock"
-        }
-    )
-    stock["manage_stock"] = stock["manage_stock"].apply(lambda x: "FALSE" if x else "TRUE")
 
-#if products is not empty and stock is not empty
-if products is not None and stock is not None:
+if products is not None:
     # Keeping only relevant columns
     products = products[["name", "sku", "id", "price", "status", "updated_at", "type_id"]]
     #rename product columns
@@ -179,23 +202,121 @@ if products is not None and stock is not None:
         .map({True: "enabled", False: "disabled"})
     )
 
-    products =  products.merge(stock)
-    products = products.rename(
-        columns={
-            "manage_stock": "UnlimitedStock" # nao faria sentido ter dado logo o rename da coluna mais acima no mesmo momento em que foram dados os outros renames para os stocks???
-        }
-    )
-    #transform unlimited stock to non capital letters
-    products["UnlimitedStock"] = products["UnlimitedStock"].apply(lambda x: x.lower())
+
+# Stock for Magento Non-Warehouse shops
+stock = input_data.get("product_stock_statuses")
+if use_item_stock:
+    if stock is not None:
+        # keep only rows from stock where product_id is not null and not empty
+        stock = stock[stock["product_id"].notnull()]
+        stock = stock[stock["product_id"] != ""]
+
+        if len(stock) > 0:
+            # keep only columns qty and stock_item
+            stock = stock[["qty", "stock_item"]]
+            # explode stock_item to columns
+            stock = gs.explode_json_to_cols(stock,'stock_item')
+            # keep only columns quantity, item_id, product_id and qty
+            stock = stock[["qty", "stock_item.item_id", "stock_item.product_id", "stock_item.qty", "stock_item.manage_stock"]]
+            # rename columns: stock_item.item_id to item_id, stock_item.product_id to product_id and stock_item.qty to salable_quantity
+            stock = stock.rename(
+                columns={
+                    "qty": "quantity",
+                    "stock_item.item_id": "item_id",
+                    "stock_item.product_id": "product_id",
+                    "stock_item.qty": "salable_quantity",
+                    "stock_item.manage_stock": "manage_stock"
+                    }
+            )
+
+            # if use_salable_quantity is True, then we will map the new qty column using the salable_quantity, else we will map the new qty column using the quantity
+            if use_salable_quantity:
+                stock["qty"] = stock["salable_quantity"]
+            else:
+                stock["qty"] = stock["quantity"]
+        else:
+            stock = None
+
+        if stock is not None:
+            # Keeping only relevant columns
+            stock = stock[["product_id", "qty", "manage_stock"]]
+            #rename columns
+            stock = stock.rename(    
+                columns={
+                    "qty": "qty",
+                    "product_id": "articleCode",
+                    "manage_stock": "UnlimitedStock"
+                }
+            )
+            stock["UnlimitedStock"] = stock["UnlimitedStock"].apply(lambda x: "FALSE" if x else "TRUE")
+            stock["UnlimitedStock"] = stock["UnlimitedStock"].apply(lambda x: x.lower())
+
+            if products is not None:
+                products =  products.merge(stock)
+    else:
+        products = None
+
+# Stock for Magento Warehouse shops
+source_items  = input_data.get("source_items")
+if use_inventory_source_items and source_items is not None:
+    source_items = source_items.rename(columns={"sku": "skuCode","quantity": "qty"})
+
+    if warehouse_ids is not None:
+        warehouse_ids = warehouse_ids.split(",")
+        #remove spaces from warehouse_ids items in the beginning and end of the string
+        warehouse_ids = [x.strip(' ') for x in warehouse_ids]
+    else:
+        warehouse_ids = None
+    
+    print(f"Wharehouse IDs: {warehouse_ids}")
+
+    if warehouse_ids is not None and "all" not in warehouse_ids:
+        source_items = source_items[source_items["source_code"].isin(warehouse_ids)]
+
+    source_items = source_items.groupby(['skuCode']).agg({'qty': 'sum'}).reset_index()
+    source_items = source_items.dropna(subset = ['qty'])
+    source_items = source_items[source_items["qty"] != '']
+    source_items["UnlimitedStock"] = "false"
+
+
+    if products is not None:
+        mask = source_items["skuCode"].isin(list(products["skuCode"]))
+        missing_source_items = source_items[~mask]
+        exist_source_items = source_items[mask]
+        del mask
+        del source_items
+
+        products =  products.merge(exist_source_items)
+        products["UnlimitedStock"] = products["UnlimitedStock"].apply(lambda x: x.lower())
+        del exist_source_items
+
+    else:
+        missing_source_items = source_items
+        del source_items
+
+
+    if missing_source_items is not None and products_snapshot is not None:
+        missing_source_items = missing_source_items.drop(columns=["UnlimitedStock"])
+        #delete lines where skuCode not in products_snapshot
+        missing_source_items = missing_source_items[missing_source_items["skuCode"].isin(products_snapshot["skuCode"])]
+        #get name, articleCode, price, status, optiply_id from products_snapshot to missing_source_items using skuCode as key
+        missing_source_items = missing_source_items.merge(products_snapshot[["skuCode", "name", "articleCode", "price", "status","UnlimitedStock", "updated_at"]], how = 'left', on = 'skuCode')
+
+
+if not use_item_stock and not use_inventory_source_items:
+    products = None
+
+
+
 
 #if type_id does not equal to simple set qty to 0 and unlimited stock to true
 if products is not None:
     products.loc[products["type_id"] != "simple", "qty"] = 0
     products.loc[products["type_id"] != "simple", "UnlimitedStock"] = "true"
-    #products = products.drop(columns=["type_id"])
-    products = products.drop(columns=["type_id", "product_id"])
+    products = products.dropna(subset = ['qty'])
+    products = products.drop(columns=["type_id"])
 
-if products_snapshot is not None and products is not None and stock is not None:
+if products_snapshot is not None and products is not None:
     products_snapshot["articleCode"] = products_snapshot["articleCode"].astype(str)
     products["articleCode"] = products["articleCode"].astype(str)
     mask = products["articleCode"].isin(list(products_snapshot["articleCode"]))
@@ -204,91 +325,91 @@ if products_snapshot is not None and products is not None and stock is not None:
     new_products = products[~mask]
     update_products = products[mask]
     del mask
+else:
+    new_products = products
+    update_products = None
 
-    # #drop column product_id from products, update_products, new_products and delete_products dataframes if they are not empty and exists
-    # if update_products is not None:
-    #     update_products = update_products.drop(columns=["product_id"])
-    # if new_products is not None:
-    #     new_products = new_products.drop(columns=["product_id"])
-    # if products is not None:
-    #     products = products.drop(columns=["product_id"])
+# POST only product where status is enabled, we don't need to post disabled products
+if new_products is not None:
+    new_products = new_products[new_products["status"] == "enabled"]
+    new_products["price2"] = new_products["price"].round(2).apply(lambda x: '{:.2f}'.format(x)) #transform price_x to 2 decimal places
+    new_products["mergedinfo"] = new_products["price2"].astype(str) + "_|_" + new_products["name"].astype(str) + "_|_" + new_products["skuCode"].astype(str) + "_|_" + new_products["qty"].astype(str) + "_|_" + new_products["UnlimitedStock"].astype(str) + "_|_" + new_products["status"].astype(str)
+    new_products = new_products.drop('price2', axis=1)
 
-    #remotettt = datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
+new_products_ = None
+if new_products is not None and not new_products.empty:
+    # Preparing the URL
+    new_products_ = new_products.copy()
+    new_products_ = new_products_.reset_index()
+    url = f"https://api.optiply.com/v1/products?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+    new_products_["optiply_id"] = None
+    # Iterating produtcs
+    try:
+        for i, row in new_products_.iterrows():
 
-    # POST only product where status is enabled, we don't need to post disabled products
-    if new_products is not None:
-        new_products = new_products[new_products["status"] == "enabled"]
-
-    new_products_ = None
-    if new_products is not None and not new_products.empty:
-        # Preparing the URL
-        new_products_ = new_products.copy()
-        new_products_ = new_products_.reset_index()
-        url = f"https://api.optiply.com/v1/products?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
-        new_products_["optiply_id"] = None
-        # Iterating produtcs
-        try:
-            for i, row in new_products_.iterrows():
-
-                # preparing payload for products
-                payload = json.dumps(
-                    {
-                        "data": {
-                            "type": "products",
-                            "attributes": {
-                                "name": row["name"],
-                                "price": row["price"],
-                                "skuCode": row["skuCode"],
-                                "stockLevel": int(row["qty"]),
-                                "unlimitedStock": row["UnlimitedStock"],
-                                "status": row["status"],
-                                "articleCode": row["articleCode"],
-                                #"remoteDataSyncedToDate": remotettt,
-                                "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
-                            },
-                        }
+            # preparing payload for products
+            payload = json.dumps(
+                {
+                    "data": {
+                        "type": "products",
+                        "attributes": {
+                            "name": row["name"],
+                            "price": row["price"],
+                            "skuCode": row["skuCode"],
+                            "stockLevel": int(row["qty"]),
+                            "unlimitedStock": row["UnlimitedStock"],
+                            "status": row["status"],
+                            "articleCode": row["articleCode"],
+                            #"remoteDataSyncedToDate": remotettt,
+                            "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
+                        },
                     }
-                )
-                # Request to create the product
-                response = auth._request("POST", url=url, data=payload)
-                # Keeping the data for the new products
-                new_products_.loc[i, "optiply_id"] = str(response.json()["data"]["id"])
-                
-        except:
-            raise Exception(
-                f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
+                }
             )
-        finally:
-            # Filter out products without 'optiply_id' (Non posted records)
-            new_products_ = new_products_[~new_products_["optiply_id"].isna()]
-            #del new_products_
-            products = get_snapshot("products", SNAPSHOT_DIR)
+            # Request to create the product
+            response = auth._request("POST", url=url, data=payload)
+            # Keeping the data for the new products
+            new_products_.loc[i, "optiply_id"] = str(response.json()["data"]["id"])
+            
+    except:
+        raise Exception(
+            f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
+        )
+    finally:
+        # Filter out products without 'optiply_id' (Non posted records)
+        new_products_ = new_products_[~new_products_["optiply_id"].isna()]
+        snapshot_records(new_products_, "products", SNAPSHOT_DIR, pk="articleCode")
+        del new_products_
 
-    if new_products_ is not None and not new_products_.empty:
-        new_products_["price2"] = new_products_["price"].round(2).apply(lambda x: '{:.2f}'.format(x)) #transform price_x to 2 decimal places
-        new_products_["mergedinfo"] = new_products_["price2"].astype(str) + "_|_" + new_products_["name"].astype(str) + "_|_" + new_products_["skuCode"].astype(str) + "_|_" + new_products_["qty"].astype(str) + "_|_" + new_products_["UnlimitedStock"].astype(str) + "_|_" + new_products_["status"].astype(str)
-        #drop price2 column
-        new_products_ = new_products_.drop('price2', axis=1)
-
-        #products_snapshot = products_snapshot.append(new_products_, ignore_index=True)
-        products_snapshot = pd.concat([products_snapshot, new_products_], ignore_index=True)
-        products_snapshot = products_snapshot.drop('index', axis=1)
-        #save products_snapshot to csv on snapshot folder named products.snapshot.csv, replacing the old one
-        products_snapshot.to_csv(f"{SNAPSHOT_DIR}/products.snapshot.csv", index=False)
 
 
 # Update products
+products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
+
+
+if missing_source_items is not None:
+    if update_products is not None:
+        update_products = pd.concat([update_products, missing_source_items], ignore_index=True)
+        del missing_source_items
+    else:
+        update_products = missing_source_items
+        del missing_source_items
+        
+
 if update_products is not None:
     products_snapshot["articleCode"] = products_snapshot["articleCode"].astype(str)
+    update_products["articleCode"] = update_products["articleCode"].astype(str)
     update_products = update_products.merge(
         products_snapshot[["articleCode", "optiply_id","mergedinfo"]],
         left_on="articleCode",
         right_on="articleCode",
         how="left"
         )
+
+    update_products["qty"] = update_products["qty"].astype(int)
     update_products["UnlimitedStock"] = update_products["UnlimitedStock"].astype(str)
     update_products["UnlimitedStock"] = update_products["UnlimitedStock"].apply(lambda x: x.lower())
-    update_products["price_x2"] = update_products["price"].round(2).apply(lambda x: '{:.2f}'.format(x)) #transform pric to 2 decimal places
+    update_products["price_x2"] = update_products["price"].round(2).apply(lambda x: '{:.2f}'.format(x)) #transform price to 2 decimal places
 
     update_products["newinfo"] = update_products["price_x2"].astype(str) + "_|_" + update_products["name"].astype(str) + "_|_" + update_products["skuCode"].astype(str) + "_|_" + update_products["qty"].astype(str) + "_|_" + update_products["UnlimitedStock"].astype(str) + "_|_" + update_products["status"].astype(str)
 
@@ -302,7 +423,7 @@ if update_products is not None:
 #--------------------------------------------------------------
 
 #products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
-# PRODUCT DEELETIONS
+# PRODUCT DELETIONS
 if sync_product_deletions and products is not None and products_snapshot is not None and not products_snapshot.empty:
     print("Syncing product deletions...")
 
@@ -313,7 +434,6 @@ if sync_product_deletions and products is not None and products_snapshot is not 
     products["articleCode"] = products["articleCode"].astype("str")
     products_snapshot_["articleCode"] = products_snapshot_["articleCode"].astype("str")
     update_products["articleCode"] = update_products["articleCode"].astype("str")
-
     deleted_products = products_snapshot_[~products_snapshot_['articleCode'].isin(products['articleCode'])]
     if len(deleted_products) == 0:
         deleted_products = None
@@ -363,23 +483,10 @@ if update_products is not None:
         # Send the updated product
         response = auth._request("PATCH", url=url, data=payload)
         #drop row from products_snapshot that have the item_id of the row in update_products if answer is 200
-        if response.status_code == 200:
-            products_snapshot = products_snapshot[products_snapshot["articleCode"] != row["articleCode"]]
-        else:
-            update_products = update_products[update_products["articleCode"] != row["articleCode"]]
-
-    #update products_snapshot with update_products
-    products_snapshot = pd.concat([products_snapshot, update_products], ignore_index=True)
-    #reset index of products_snapshot
-    products_snapshot = products_snapshot.reset_index(drop=True)
-
-    #delete new_products_ and update_products
-    del new_products
-    del new_products_
+    snapshot_records(update_products, "products", SNAPSHOT_DIR, pk="articleCode")
+    products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
     del update_products
 
-#save products_snapshot to csv on snapshot folder named products.snapshot.csv, replacing the old one
-products_snapshot.to_csv(f"{SNAPSHOT_DIR}/products.snapshot.csv", index=False)
 
 # Importing orders information
 orders = input_data.get("orders")
@@ -598,11 +705,9 @@ if orders is not None:
                 )
             finally:
                 new_orders = new_orders[~new_orders["optiply_id"].isna()]
+                new_orders = new_orders[["entity_id", "created_at", "optiply_id"]]
+                snapshot_records(new_orders, "orders", SNAPSHOT_DIR, pk="entity_id")
+                del new_orders
 
-            #keep only new_orders columns entity_id, created_at, optiply_id
-            new_orders = new_orders[["entity_id", "created_at", "optiply_id"]]
-            #orders_snapshot = orders_snapshot.append(new_orders, ignore_index=True)
-            orders_snapshot = pd.concat([orders_snapshot, new_orders], ignore_index=True)
-            orders_snapshot.to_csv(f"{SNAPSHOT_DIR}/orders.snapshot.csv", index=False)
 
-            del new_orders
+            

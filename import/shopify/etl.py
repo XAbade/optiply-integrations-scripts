@@ -430,6 +430,9 @@ if state_json is not None and products_snapshot is not None:
 
             # Delete the supplier product
             response = auth._request("DELETE", url=url)
+            if response.status_code == 404:
+                continue
+
 
         # If the id was matched in the products table, then the state will be None, so
         # it does not tries to delete an order with the same id
