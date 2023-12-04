@@ -1330,23 +1330,24 @@ if new_supplier_products is not None and not new_supplier_products.empty:
             except Exception as e:
                 print(f"An error occurred while processing row {i}: {str(e)}")
             finally:
-
+                 
+                 if supplierProducts409 is not None and len(supplierProducts409) > 0:
         #concat concat_attributes in new_supplier_products_
-                supplierProducts409["concat_attributes"] = concat_columns(
-                    supplierProducts409,
-                    [
-                        "name",
-                        "skuCode",
-                        "price",
-                        "eanCode",
-                        "supplierName",
-                        "lotSize"
-                    ]
-                )
-                supplier_products_snapshot = pd.concat([supplier_products_snapshot, supplierProducts409], ignore_index=True)
-                del supplierProducts409
-                supplier_products_snapshot.to_csv(f"{SNAPSHOT_DIR}/supplier_products.snapshot.csv", index=False)
-                supplier_products = get_snapshot("supplier_products", SNAPSHOT_DIR)
+                    supplierProducts409["concat_attributes"] = concat_columns(
+                        supplierProducts409,
+                        [
+                            "name",
+                            "skuCode",
+                            "price",
+                            "eanCode",
+                            "supplierName",
+                            "lotSize"
+                        ]
+                    )
+                    supplier_products_snapshot = pd.concat([supplier_products_snapshot, supplierProducts409], ignore_index=True)
+                    del supplierProducts409
+                    supplier_products_snapshot.to_csv(f"{SNAPSHOT_DIR}/supplier_products.snapshot.csv", index=False)
+                    supplier_products = get_snapshot("supplier_products", SNAPSHOT_DIR)
             
 
 #############Update Supplier_Products###########
@@ -2024,6 +2025,7 @@ if new_orders_lines is not None and buy_orders_ids is not None:
         snapshot_records(new_orders_lines_, "orders_lines", SNAPSHOT_DIR, pk="id")
         del new_orders_lines_
         orders_lines = get_snapshot("orders_lines", SNAPSHOT_DIR)
+
 
 if update_orders_lines is not None:
 
