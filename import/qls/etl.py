@@ -179,8 +179,6 @@ def check_price(preco):
         return 0
     else:
         return preco
-    
-
 
 
 
@@ -1175,6 +1173,12 @@ else:
 
 
 if update_supplier_products is not None:
+
+    if(sync_sp_price==False):
+        update_supplier_products["price"] = ""
+    if(sync_lotsize_from_mastercartons==False):
+        update_supplier_products["lotSize"] = ""
+
     update_supplier_products["price"] = update_supplier_products["price"].astype(str)
     update_supplier_products["lotSize"] = update_supplier_products["lotSize"].astype(str)
     update_supplier_products["new_concat_attributes"] = concat_columns(
@@ -1294,6 +1298,10 @@ if new_supplier_products is not None and not new_supplier_products.empty:
             ~new_supplier_products_["supplierproduct_OP_id"].isna()
         ]
     #concat concat_attributes in new_supplier_products_
+        if(sync_sp_price==False):
+            update_supplier_products["price"] = ""
+        if(sync_lotsize_from_mastercartons==False):
+            update_supplier_products["lotSize"] = ""
         new_supplier_products_["concat_attributes"] = concat_columns(
             new_supplier_products_,
             [
@@ -1324,14 +1332,13 @@ if new_supplier_products is not None and not new_supplier_products.empty:
                 fetchedSupplierProduct = OptiplyAuthenticator.get_data(auth, url)
                 
                 #if found, populate row with optiply_id from fetchedSupplierProduct
-                if fetchedSupplierProduct is not None and len(fetchedSupplierProduct) > 0:
+                if supplierProducts409 is not None and not supplierProducts409.empty:
                     # Inside the loop
                     supplierProducts409.loc[i, 'supplierproduct_OP_id'] = fetchedSupplierProduct[0]['id']
             except Exception as e:
                 print(f"An error occurred while processing row {i}: {str(e)}")
             finally:
-                 
-                 if supplierProducts409 is not None and len(supplierProducts409) > 0:
+                 if 'supplierProducts409' in locals() and supplierProducts409 is not None and not supplierProducts409.empty:
         #concat concat_attributes in new_supplier_products_
                     supplierProducts409["concat_attributes"] = concat_columns(
                         supplierProducts409,
@@ -1455,51 +1462,41 @@ if buy_orders_snapshot is not None and "status" not in buy_orders_snapshot.colum
 
 # if customer_reference ends with .0, then convert to int
 if buy_orders is not None:
-    buy_orders["customer_reference"]  = buy_orders["customer_reference"].apply(convert_to_int)
+    buy_orders["customer_reference"]  = buy_orders["customer_reference"] .apply(convert_to_int)
 
 # if buy_orders.customer_reference is in export_optiply_buy_orders.id, then add it to the buy_orders.snapshot.csv
 export_buy_orders_snap = get_snapshot("export_optiply_buy_orders", SNAPSHOT_DIR)
-deleted_buy_orders_snap = get_snapshot("deleted_buy_orders", SNAPSHOT_DIR)
 op_buy_orders = None
 if buy_orders is not None and export_buy_orders_snap is not None and not export_buy_orders_snap.empty:
-
-    # sort by created ascending
-    buy_orders_filtered = buy_orders.sort_values(by=['placed'], ascending=True)
-    buy_orders_filtered["customer_reference"] = buy_orders_filtered["customer_reference"].astype(str)
-    # remove duplicates by customer_reference keeping the first one
-    buy_orders_filtered = buy_orders_filtered.drop_duplicates(subset=['customer_reference'], keep='first')
+    buy_orders["customer_reference"] = buy_orders["customer_reference"].astype(str)
     export_buy_orders_snap["id"] = export_buy_orders_snap["id"].astype(str)
-    # keep in buy_orders only the rows that are in op_buy_orders_snapshot
-    op_buy_orders = buy_orders_filtered[buy_orders_filtered["customer_reference"].isin(list(export_buy_orders_snap["id"]))]
+    # keep in buy_orders only the lines that are in op_buy_orders_snapshot
+    op_buy_orders = buy_orders[buy_orders["customer_reference"].isin(list(export_buy_orders_snap["id"]))]
 
     if op_buy_orders is not None and buy_orders_snapshot is not None and not buy_orders_snapshot.empty:
-        op_buy_orders["customer_reference"] = op_buy_orders["customer_reference"].astype(str)
+        buy_orders["customer_reference"] = buy_orders["customer_reference"].astype(str)
         buy_orders_snapshot["optiply_id"] = buy_orders_snapshot["optiply_id"].astype(str)
-        # keep in op_buy_orders only the rows that are not in buy_orders_snapshot
+        # keep in op_buy_orders only the lines that are not in buy_orders_snapshot
         op_buy_orders = op_buy_orders[~op_buy_orders["customer_reference"].isin(list(buy_orders_snapshot["optiply_id"]))]
-
-    # keep in op_buy_orders only the rows that are not in deleted_buy_orders_snapshot
-    if op_buy_orders is not None and not op_buy_orders.empty and deleted_buy_orders_snap is not None and not deleted_buy_orders_snap.empty:
-        deleted_buy_orders_snap["optiply_id"] = deleted_buy_orders_snap["optiply_id"].astype(str)
-        op_buy_orders = op_buy_orders[~op_buy_orders["customer_reference"].isin(list(deleted_buy_orders_snap["optiply_id"]))]
 
     # set a new column optiply_id with the value of the column id from op_buy_orders_snapshot
     if op_buy_orders is not None and not op_buy_orders.empty:
         op_buy_orders["optiply_id"] = op_buy_orders["customer_reference"]
+
+        # drop column customer_reference
+        #op_buy_orders = op_buy_orders.drop(columns=["customer_reference"]) # XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+
         # append op_buy_orders to buy_orders.snapshot.csv
         snapshot_records(op_buy_orders, "buy_orders", SNAPSHOT_DIR, pk="buyOrderId")
-
-        # keep only buy_orders where cancelled is not empty
-        op_buy_orders = op_buy_orders[op_buy_orders["cancelled"] != ""]
-    
-else:
-    op_buy_orders = None
 
 #-----------------------------------------------------------------------
 
 buy_orders_snapshot = get_snapshot("buy_orders", SNAPSHOT_DIR)
-if buy_orders_snapshot is not None and buy_orders is not None:
+if buy_orders_snapshot is not None:
     buy_orders_snapshot["buyOrderId"] = buy_orders_snapshot["buyOrderId"].astype(str)
+
+if buy_orders_snapshot is not None and buy_orders is not None:
+
     # mask to filter in/out the buy_orders present on the snapshot
     buy_orders["buyOrderId"] = buy_orders["buyOrderId"].astype(str)
     mask = buy_orders["buyOrderId"].isin(list(buy_orders_snapshot["buyOrderId"]))
@@ -2025,7 +2022,6 @@ if new_orders_lines is not None and buy_orders_ids is not None:
         snapshot_records(new_orders_lines_, "orders_lines", SNAPSHOT_DIR, pk="id")
         del new_orders_lines_
         orders_lines = get_snapshot("orders_lines", SNAPSHOT_DIR)
-
 
 if update_orders_lines is not None:
 
