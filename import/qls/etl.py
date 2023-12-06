@@ -1175,9 +1175,9 @@ else:
 if update_supplier_products is not None:
 
     if(sync_sp_price==False):
-        update_supplier_products["price"] = ""
+        update_supplier_products["price"] = 0
     if(sync_lotsize_from_mastercartons==False):
-        update_supplier_products["lotSize"] = ""
+        update_supplier_products["lotSize"] = 0
 
     update_supplier_products["price"] = update_supplier_products["price"].astype(str)
     update_supplier_products["lotSize"] = update_supplier_products["lotSize"].astype(str)
@@ -1299,9 +1299,9 @@ if new_supplier_products is not None and not new_supplier_products.empty:
         ]
     #concat concat_attributes in new_supplier_products_
         if(sync_sp_price==False):
-            update_supplier_products["price"] = ""
+            update_supplier_products["price"] = 0
         if(sync_lotsize_from_mastercartons==False):
-            update_supplier_products["lotSize"] = ""
+            update_supplier_products["lotSize"] = 0
         new_supplier_products_["concat_attributes"] = concat_columns(
             new_supplier_products_,
             [
