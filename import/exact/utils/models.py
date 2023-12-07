@@ -52,10 +52,10 @@ class SellOrder(BaseModel):
     remoteDataSyncedToDate: datetime
 
 class SellOrderLine(BaseModel):
-    optiplyWebshopProductArticleCode: Optional[str]
     quantity: int
     subtotalValue: float
     productId: str
+    remoteId: str
 
 class BuyOrder(BaseModel):
     remoteId: str
