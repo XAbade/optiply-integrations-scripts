@@ -318,22 +318,7 @@ if sync_product_deletions and products is not None and products_snapshot is not 
 
     if deleted_products is not None:
         deleted_products['status'] = 'disabled'
-
-        # # update concat_attributes for deleted_products
-        # deleted_products["concat_attributes"] = concat_columns(
-        #     deleted_products,
-        #     [
-        #         "name",
-        #         "eanCode",
-        #         "status",
-        #         "skuCode",
-        #         "UnlimitedStock",
-        #         "price",
-        #         "vendor",
-        #         "stockLevel",
-        #         "cost"
-        #     ]
-        # )
+        #deleted_products["concat_attributes"] = "deleted"
 
         if update_products is not None:
             # Concatenate products and deleted_products
@@ -354,25 +339,39 @@ if update_products is not None:
         url = f"https://api.optiply.com/v1/products/{int(row['optiply_id'])}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
         # preparing payload
-        payload = json.dumps(
-            {
-                "data": {
-                    "type": "products",
-                    "attributes": {
-                        "price": row["price"],
-                        "name": row["name"],
-                        "skuCode": row["skuCode"],
-                        "stockLevel": int(row["stockLevel"]),
-                        "unlimitedStock": row["UnlimitedStock"],
-                        "status": row["status"],
-                        #"remoteId": row["remoteID"],
-                        "articleCode": row["articleCode"],
-                        "eanCode": row["eanCode"],
-                        "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
-                    },
+        # Conditionally constructing the payload based on the status
+        if row['status'] == 'disabled':
+            payload = json.dumps(
+                {
+                    "data": {
+                        "type": "products",
+                        "attributes": {
+                            "status": row["status"],
+                            "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
+                        },
+                    }
                 }
-            }
-        )
+            )
+        else:
+            payload = json.dumps(
+                {
+                    "data": {
+                        "type": "products",
+                        "attributes": {
+                            "price": row["price"],
+                            "name": row["name"],
+                            "skuCode": row["skuCode"],
+                            "stockLevel": int(row["stockLevel"]),
+                            "unlimitedStock": row["UnlimitedStock"],
+                            "status": row["status"],
+                            #"remoteId": row["remoteID"],
+                            "articleCode": row["articleCode"],
+                            "eanCode": row["eanCode"],
+                            "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
+                        },
+                    }
+                }
+            )
 
         # Send the updated product
         response = auth._request("PATCH", url=url, data=payload)
