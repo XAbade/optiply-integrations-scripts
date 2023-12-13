@@ -1259,7 +1259,9 @@ if pull_suppliers and update_inventory_items is not None:
 
 
 if new_inventory_items is not None and "mergedinfo" not in new_inventory_items.columns:
-        new_inventory_items["mergedinfo"] = new_inventory_items["name"].astype(str) + "_|_" + new_inventory_items["sku"].astype(str) + "_|_" + new_inventory_items["eanCode"].astype(str) + "_|_" + new_inventory_items["cost"].astype(str) + "_|_" + new_inventory_items["status"].astype(str)
+    #create it
+    new_inventory_items["mergedinfo"] = ""
+#         new_inventory_items["mergedinfo"] = new_inventory_items["name"].astype(str) + "_|_" + new_inventory_items["sku"].astype(str) + "_|_" + new_inventory_items["eanCode"].astype(str) + "_|_" + new_inventory_items["cost"].astype(str) + "_|_" + new_inventory_items["status"].astype(str)
 
 
 # Uploading Suppliers Products
