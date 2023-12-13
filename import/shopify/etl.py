@@ -17,9 +17,9 @@ from utils.tools import (
 
 # standard directory for hotglue
 ROOT_DIR = os.environ.get("ROOT_DIR", ".")
-INPUT_DIR = f"{ROOT_DIR}/sync-output"
-OUTPUT_DIR = f"{ROOT_DIR}/etl-output"
-SNAPSHOT_DIR = f"{ROOT_DIR}/snapshots"
+INPUT_DIR = f"{ROOT_DIR}/sync-output/"
+OUTPUT_DIR = f"{ROOT_DIR}/etl-output/"
+SNAPSHOT_DIR = f"{ROOT_DIR}/snapshots/"
 
 # Read input data
 input_data = gs.read_csv_folder(INPUT_DIR)
@@ -118,7 +118,7 @@ products = input_data.get("products")
 vendors = None
 if products is not None:
     # Keeping only relevant columns
-    products = products[["status", "updated_at", "variants", "title", "id", "vendor"]]
+    products = products[["status", "variants", "title", "id", "vendor"]]
 
     # Getting only existing vendors
     vendors = products[~products["vendor"].isna()][["vendor"]]
@@ -140,8 +140,7 @@ if products is not None:
             "variants.inventory_quantity",
             "variants.inventory_item_id",
             "variants.id",
-            "variants.barcode",
-            "variants.updated_at"
+            "variants.barcode"
         ]
     ]
     products = products.rename(
@@ -154,8 +153,7 @@ if products is not None:
             "variants.inventory_quantity": "stockLevel",
             "variants.inventory_item_id": "inventory_item_id",
             "variants.id": "remoteID",
-            "variants.barcode": "eanCode",
-            "variants.updated_at": "updated_at"
+            "variants.barcode": "eanCode"
         }
     )
     products["eanCode"] = products["eanCode"].fillna("")
@@ -191,22 +189,30 @@ if products is not None:
             "UnlimitedStock",
             "stockLevel",
             "remoteID",
-            "updated_at",
             "inventory_item_id",
             "vendor",
         ]
     ]
-    products = products[~products["inventory_item_id"].duplicated()]
 
+    products = products[~products["inventory_item_id"].duplicated()]
+    products["newinfo"] = products["price"].astype(str) + "_|_" + products["name"].astype(str) + "_|_" + products["skuCode"].astype(str) + "_|_" + products["stockLevel"].astype(str) + "_|_" + products["UnlimitedStock"].astype(str) + "_|_" + products["status"].astype(str)
 
 products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
+
 if products_snapshot is not None:
-    products_snapshot["remoteID"] = products_snapshot["remoteID"].astype(str)
+    #if merdgedinfo column is not present in snapshot then add it
+    if "mergedinfo" not in products_snapshot.columns:
+        products_snapshot["mergedinfo"] = products_snapshot["price"].astype(str) + "_|_" + products_snapshot["name"].astype(str) + "_|_" + products_snapshot["skuCode"].astype(str) + "_|_" + products_snapshot["stockLevel"].astype(str) + "_|_" + products_snapshot["UnlimitedStock"].astype(str) + "_|_" + products_snapshot["status"].astype(str)
+        #save the snapshot
+        snapshot_records(products_snapshot, "products", SNAPSHOT_DIR, pk="remoteID")
+        products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
+        
 
 if products_snapshot is not None and products is not None:
 
     # mask to filter in/out the products present on the snapshot
     products["remoteID"] = products["remoteID"].astype(str)
+    products_snapshot["remoteID"] = products_snapshot["remoteID"].astype(str)
     mask = products["remoteID"].isin(list(products_snapshot["remoteID"]))
 
     # Applying the Mask
@@ -218,18 +224,27 @@ if products_snapshot is not None and products is not None:
     # If there are updatable products check the date modified
     # and filter it by it
     if not update_products.empty:
-        products_snapshot["updated_at_old"] = pd.to_datetime(
-            products_snapshot["updated_at"], utc=True, format='ISO8601'
-        )
-        update_products["updated_at"] = pd.to_datetime(
-            update_products["updated_at"], utc=True, format='ISO8601'
-        )
+        # products_snapshot["updated_at_old"] = pd.to_datetime(
+        #     products_snapshot["updated_at"], utc=True, format='ISO8601'
+        # )
+        # update_products["updated_at"] = pd.to_datetime(
+        #     update_products["updated_at"], utc=True, format='ISO8601'
+        #)
 
         update_products = update_products.merge(
-            products_snapshot[["remoteID", "updated_at_old", "optiply_id"]],
+            products_snapshot[["remoteID", "optiply_id", "mergedinfo"]],
             how="left",
             on="remoteID",
         )
+
+
+        #delete lines where mergedinfo is same as newinfo
+        update_products = update_products[update_products["mergedinfo"] != update_products["newinfo"]]
+        #delete mergedinfo column
+        update_products = update_products.drop(columns="mergedinfo")
+        #rename newinfo to mergedinfo
+        update_products = update_products.rename(columns={"newinfo": "mergedinfo"})
+
 
         # TODO: Uncomment this (currently treating all products as updated)
         # update_products = update_products[
@@ -249,6 +264,7 @@ if (state_json is not None and new_products is not None and new_products["articl
 
 # POST only product where status is enabled, we don't need to post disabled products
 if new_products is not None:
+    new_products = new_products.rename(columns={"newinfo": "mergedinfo"})
     new_products = new_products[new_products["status"] == "enabled"]
 
 if new_products is not None and not new_products.empty:
@@ -318,7 +334,7 @@ if sync_product_deletions and products is not None and products_snapshot is not 
 
     if deleted_products is not None:
         deleted_products['status'] = 'disabled'
-        #deleted_products["concat_attributes"] = "deleted"
+        deleted_products['mergedinfo'] = 'deleted'
 
         if update_products is not None:
             # Concatenate products and deleted_products
@@ -332,6 +348,8 @@ if sync_product_deletions and products is not None and products_snapshot is not 
 
 if update_products is not None:
     update_products = update_products[~update_products["optiply_id"].isna()]
+    update_products["eanCode"] = update_products["eanCode"].fillna("")
+    update_products["skuCode"] = update_products["skuCode"].fillna("")
 
     # Iterating produtcs
     for i, row in update_products.iterrows():
@@ -844,7 +862,6 @@ if (
             "name",
             "status",
             "skuCode",
-            "updated_at",
             "eanCode",
             "supplier_id",
             "remoteID",
@@ -894,7 +911,6 @@ if (
             "name",
             "status",
             "skuCode",
-            "updated_at",
             "optiply_id",
             "eanCode",
             "supplier_id",
@@ -904,7 +920,7 @@ if (
     update_products = update_products.rename(
         columns={"inventory_item_id": "id", "skuCode": "sku"}
     )
-    update_products["updated_at_old"] = None
+    #update_products["updated_at_old"] = None
 
     ii = input_data.get("inventory_items")
     if ii is not None:
@@ -941,7 +957,7 @@ if (
     and vendors is not None
 ):
 
-    inventory_items = inventory_items[["id", "cost", "sku", "updated_at", "remoteID"]].rename(columns={"updated_at": "updated_at_ii"})
+    inventory_items = inventory_items[["id", "cost", "sku", "remoteID"]]
 
     inventory_items["cost"] = inventory_items["cost"].fillna(0.0)
     inventory_items["sku"] = inventory_items["sku"].fillna(" ")
@@ -959,7 +975,6 @@ if (
                 "optiply_id",
                 "eanCode",
                 "vendor",
-                "updated_at",
                 "status",
                 "remoteID",
             ]
@@ -968,10 +983,10 @@ if (
         on="remoteID",
     )
 
-    inventory_items["updated_at"] = pd.to_datetime(inventory_items["updated_at"], utc=True, format='ISO8601')
-    inventory_items["updated_at_ii"] = pd.to_datetime(inventory_items["updated_at_ii"], utc=True, format='ISO8601')
+    #inventory_items["updated_at"] = pd.to_datetime(inventory_items["updated_at"], utc=True, format='ISO8601')
+    #inventory_items["updated_at_ii"] = pd.to_datetime(inventory_items["updated_at_ii"], utc=True, format='ISO8601')
 
-    inventory_items["updated_at"] = inventory_items[["updated_at", "updated_at_ii"]].values.max(1)
+    #inventory_items["updated_at"] = inventory_items[["updated_at", "updated_at_ii"]].values.max(1)
 
     inventory_items["optiply_id"] = inventory_items["optiply_id"].astype("int64")
 
@@ -989,7 +1004,6 @@ if (
             "name",
             "cost",
             "sku",
-            "updated_at",
             "supplier_id",
             "optiply_id",
             "eanCode",
@@ -1002,12 +1016,32 @@ if (
 # filtering out already sent inventory Items
 
 inventory_items_snap = get_snapshot("inventory_items", SNAPSHOT_DIR)
+
+if "mergedinfo" not in inventory_items_snap.columns:
+    inventory_items_snap["mergedinfo"] = ""
+    inventory_items_snap = snapshot_records(
+                inventory_items_snap[
+                    [
+                        "id",
+                        "cost",
+                        "supplier_id",
+                        "supplier_product_id",
+                        "remoteID",
+                        "mergedinfo"
+                    ]
+                ],
+                "inventory_items",
+                SNAPSHOT_DIR,
+                pk="remoteID",
+            )
+    inventory_items_snap = get_snapshot("inventory_items", SNAPSHOT_DIR)
+
 ii_suppliers = get_snapshot("ii_suppliers", SNAPSHOT_DIR)
 
 if pull_suppliers and inventory_items_snap is not None and inventory_items is not None:
 
     inventory_items_snap["supplier_product_id"] = inventory_items_snap["supplier_product_id"].astype("int64")
-    inventory_items_snap = inventory_items_snap[["supplier_id", "supplier_product_id", "updated_at", "remoteID"]]
+    inventory_items_snap = inventory_items_snap[["supplier_id", "supplier_product_id", "remoteID","mergedinfo"]]
 
     # Inventory Items already sent
     mask = (~inventory_items["remoteID"].astype("int64").isin(list(inventory_items_snap["remoteID"].astype("int64"))))
@@ -1071,7 +1105,6 @@ if pull_suppliers and inventory_items_snap is not None and inventory_items is no
                         "name",
                         "cost",
                         "sku",
-                        "updated_at",
                         "supplier_id",
                         "eanCode",
                         "status",
@@ -1113,20 +1146,20 @@ if pull_suppliers and inventory_items_snap is not None and inventory_items is no
 
         # update_inventory_items = update_inventory_items[~mask]
 
-        inventory_items_snap["updated_at_old"] = pd.to_datetime(inventory_items_snap["updated_at"], utc=True, format='ISO8601')
-        update_inventory_items["updated_at"] = pd.to_datetime(update_inventory_items["updated_at"], utc=True, format='ISO8601')
+        #inventory_items_snap["updated_at_old"] = pd.to_datetime(inventory_items_snap["updated_at"], utc=True, format='ISO8601')
+        #update_inventory_items["updated_at"] = pd.to_datetime(update_inventory_items["updated_at"], utc=True, format='ISO8601')
         update_inventory_items["remoteID"] = update_inventory_items["remoteID"].astype(str)
         inventory_items_snap["remoteID"] = inventory_items_snap["remoteID"].astype(str)
 
         # merging with snapshotted orders
         update_inventory_items = update_inventory_items.merge(
-            inventory_items_snap[["remoteID", "updated_at_old"]],
+            inventory_items_snap[["remoteID", "mergedinfo"]],
             how="left",
             on="remoteID",
         )
 
         # comparing date last modified
-        update_inventory_items = update_inventory_items[update_inventory_items["updated_at_old"] <= update_inventory_items["updated_at"]]
+        #update_inventory_items = update_inventory_items[update_inventory_items["updated_at_old"] <= update_inventory_items["updated_at"]]
         # update_inventory_items['supplier_product_id'] = update_inventory_items['supplier_product_id'].astype('int64')
 
         update_inventory_items = update_inventory_items.drop(columns="supplier_product_id")
@@ -1151,6 +1184,17 @@ else:
         new_inventory_items = None
 
 
+
+if update_inventory_items is not None and "newinfo" not in update_inventory_items.columns:
+    update_inventory_items["newinfo"] = ""
+    update_inventory_items["newinfo"] = update_inventory_items["name"].astype(str) + "_|_" + update_inventory_items["sku"].astype(str) + "_|_" + update_inventory_items["eanCode"].astype(str) + "_|_" + update_inventory_items["cost"].astype(str) + "_|_" + update_inventory_items["status"].astype(str)
+
+if update_inventory_items is not None:
+    #delete the lines from the update_inventory_items where the newinfo is the same as the mergedinfo
+    update_inventory_items = update_inventory_items[update_inventory_items["newinfo"] != update_inventory_items["mergedinfo"]]
+    update_inventory_items = update_inventory_items.drop(columns="mergedinfo")
+    update_inventory_items = update_inventory_items.rename(columns={"newinfo": "mergedinfo"})
+
 # Uploading Suppliers Products
 
 if pull_suppliers and update_inventory_items is not None:
@@ -1158,6 +1202,11 @@ if pull_suppliers and update_inventory_items is not None:
     update_inventory_items = update_inventory_items.drop_duplicates(
         subset=["supplier_id", "optiply_id"]
     )
+
+    # remove where supplier_product_id is NaN
+    update_inventory_items = update_inventory_items[~update_inventory_items["supplier_product_id"].isna()]
+
+
 
     for i, row in update_inventory_items.iterrows():
 
@@ -1199,14 +1248,19 @@ if pull_suppliers and update_inventory_items is not None:
                 "cost",
                 "supplier_id",
                 "supplier_product_id",
-                "updated_at",
                 "remoteID",
+                "mergedinfo"
             ]
         ],
         "inventory_items",
         SNAPSHOT_DIR,
         pk="remoteID",
     )
+
+
+if new_inventory_items is not None and "mergedinfo" not in new_inventory_items.columns:
+        new_inventory_items["mergedinfo"] = new_inventory_items["name"].astype(str) + "_|_" + new_inventory_items["sku"].astype(str) + "_|_" + new_inventory_items["eanCode"].astype(str) + "_|_" + new_inventory_items["cost"].astype(str) + "_|_" + new_inventory_items["status"].astype(str)
+
 
 # Uploading Suppliers Products
 supplierProducts409 = []
@@ -1275,8 +1329,8 @@ if pull_suppliers and new_inventory_items is not None and not new_inventory_item
                     "cost",
                     "supplier_id",
                     "supplier_product_id",
-                    "updated_at",
                     "remoteID",
+                    "mergedinfo"
                 ]
             ],
             "inventory_items",
@@ -1319,8 +1373,8 @@ if supplierProducts409 is not None and len(supplierProducts409) > 0:
                             "cost",
                             "supplier_id",
                             "supplier_product_id",
-                            "updated_at",
                             "remoteID",
+                            "mergedinfo"
                         ]
                     ],
                     "inventory_items",
