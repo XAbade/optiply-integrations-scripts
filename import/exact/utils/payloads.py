@@ -3,24 +3,18 @@ from utils.models import Product, ProductCompositions, Supplier, SupplierProduct
 from utils.utils import get_row_value, get_status, clean_payload, str_to_datetime
 import math
 
-def get_product_payload(row, map, multiple_warehouses, unit_factors, unit_filter, use_BOM_to_prodAssembled):
+def get_product_payload(row, map, unit_factors, unit_filter, use_BOM_to_prodAssembled):
     purchase_unit = get_row_value(row, map, "Unit")
     if unit_filter and purchase_unit:
         unit_factor = unit_factors[row[purchase_unit]]
     else:
         unit_factor = 1
     
-    status = get_status(row["IsMakeItem"], row["IsPurchaseItem"])
-    single_stock = row["CurrentStock"] - row["PlannedStockOut"]
-    multiple_stock = row["InStock"] - row["PlanningOut"]
-    stock = (multiple_stock if multiple_warehouses else single_stock) * unit_factor
-    stock = math.floor(stock)
-
-    # Set maximum price to 9 numbers: 9999999.99
-    price = get_row_value(row, map, "price")
-    if price is not None:
-        price = float(price)
-        price = min(9999999.99, round(price, 2))
+    stock = (float(row["CurrentStock"]) - float(row["PlanningOut"])) * unit_factor
+    if not math.isnan(stock):
+        stock = math.floor(stock)
+    else:
+        stock = 0
 
     # map assembled based on BillOfMaterials or IsMakeItem
     prod_assembled = None
@@ -35,7 +29,7 @@ def get_product_payload(row, map, multiple_warehouses, unit_factors, unit_filter
         "price": get_row_value(row, map, "price"),
         "unlimitedStock": get_row_value(row, map, "unlimitedStock"),
         "stockLevel": stock,
-        "status": status,
+        "status": get_row_value(row, map, "status"),
         "eanCode": get_row_value(row, map, "eanCode"),
         "assembled": prod_assembled,
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
@@ -52,10 +46,6 @@ def get_product_compositions_payload(row, map):
     part_quantity = get_row_value(row, map, "partQuantity")
     part_quantity = float(part_quantity)
     part_quantity = max(1, round(part_quantity))
-    # if part_quantity > 1:
-    #     part_quantity = part_quantity
-    # else:
-    #     part_quantity = 1
 
     product_compositions = {
         "composedProductId": get_row_value(row, map, "composedProductId"),
@@ -181,19 +171,17 @@ def get_sell_order_payload(row, map):
     return sell_order_payload
 
 def get_sell_order_line_payload(row, map):
+    subtotalValue = 0
+    if get_row_value(row, map, "subtotalValue"):
+        subtotalValue = abs(float(get_row_value(row, map, "subtotalValue")))
+
     sell_order_line = {
-        "optiplyWebshopProductArticleCode": get_row_value(row, map, "optiplyWebshopProductArticleCode"),
         "quantity": get_row_value(row, map, "quantity"),
         "sellOrderId":get_row_value(row, map, "sellOrderId"),
         "productId":get_row_value(row, map, "productId"),
-        "remoteId": get_row_value(row, map, "remoteId"),
-        "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
-            "%Y-%m-%dT%H:%M:%SZ"
-        ),
+        "subtotalValue": subtotalValue,
+        "remoteId": get_row_value(row, map, "remoteId")
     }
-
-    if get_row_value(row, map, "subtotalValue"):
-        sell_order_line["subtotalValue"] = abs(float(get_row_value(row, map, "subtotalValue")))
 
     #validating and cleaning the product payload
     sell_order_line = SellOrderLine(**sell_order_line)
@@ -220,12 +208,6 @@ def get_buy_order_payload(row, map):
     return buy_order_payload
 
 def get_buy_order_line_payload(row, map, useLOT):
-
-    # quantity = float(get_row_value(row, map, "quantity"))
-    # if get_row_value(row, map, "lotsize") and useLOT:
-    #     quantity = quantity/float(get_row_value(row, map, "lotsize"))
-    # quantity = math.ceil(quantity)
-
     quantity = math.ceil(float(get_row_value(row, map, "quantity")))
 
     buy_order_line = {
@@ -248,9 +230,6 @@ def get_buy_order_line_payload(row, map, useLOT):
 def get_receipt_line_payload(row, map, useLOT):
     occurred = get_row_value(row, map, "occurred")
     quantity = get_row_value(row, map, "quantity")
-    
-    # if get_row_value(row, map, "lotsize") and useLOT:
-    #     quantity = int(quantity) * int(get_row_value(row, map, "lotsize"))
     
     if quantity == None:
         quantity = 0
