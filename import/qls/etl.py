@@ -234,6 +234,8 @@ if products is not None:
         products = products.rename(columns={"bundle_products": "assembled"})
 
 
+
+
     #copy amount_available to new column stockQLS
     products["stockLevel"] = products["stockLevel"].apply(round_to_2)
     products["stockQLS"] = products["stockLevel"]
@@ -309,10 +311,18 @@ if products_snapshot is not None:
         products_snapshot["concat_attributes"] = products_snapshot["concat_attributes"].apply(lambda x: x if x.endswith("_|_enabled") or x.endswith("deleted") else x + "_|_enabled")
 
     if "assembled" not in products_snapshot.columns:
-        products_snapshot["assembled"] = ""
+        products_snapshot["assembled"] = False
         #save products_snapshot to csv
         snapshot_records(products_snapshot, "products", SNAPSHOT_DIR, pk="articleCode")
         products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
+    #if assembled is not nan, set it to true, else set it to false
+    products_snapshot["assembled"] = products_snapshot["assembled"].apply(lambda x: True if x == True else False)
+    
+
+
+
+        
+  
 
 
     #create column stockQLS and copy stockLevel if it doesn't exist
@@ -391,12 +401,12 @@ if products_snapshot is not None and not products_snapshot.empty:
             "assembled"
         ]
     ]
-
     #copy value of stockQLS to stockLevel
     reset_stock["stockLevel"] = reset_stock["stockQLS"]
     #concat products and reset_stock info left join
     products = pd.concat([products, reset_stock], ignore_index=True)
     del reset_stock
+
 
 if products_snapshot is not None and products is not None:
 
@@ -425,6 +435,7 @@ if products_snapshot is not None and products is not None:
 else:
     new_products = products
     update_products = None
+
 
 if update_products is not None:
 
@@ -457,6 +468,8 @@ if (
     and new_products["articleCode"].isin([state_json.get("articleCode")]).sum() > 0
 ):
     state_json = None
+
+
 
 if new_products is not None:
     new_products["price"] = new_products["price"].apply(check_price)
@@ -1107,7 +1120,6 @@ if supplier_products is not None:
             })
 
     
-
         supplier_products = supplier_products[
             [
                 "name",
@@ -1168,7 +1180,19 @@ if supplier_products is not None:
         supplier_products["supprod_id"] = supplier_products["articleCode"] + "_|_" + supplier_products["supplierId"]
     else:
         supplier_products = None
-    
+
+if supplier_products is not None:
+        supplier_products["concat_attributes"] = concat_columns(
+        supplier_products,
+        [
+            "name",
+            "skuCode",
+            "price",
+            "eanCode",
+            "supplierName",
+            "lotSize"
+        ]
+    )
 
 
 if supplier_products_snapshot is not None and supplier_products is not None:
@@ -1176,7 +1200,6 @@ if supplier_products_snapshot is not None and supplier_products is not None:
     mask = supplier_products["supprod_id"].isin(
         list(supplier_products_snapshot["supprod_id"])
     )
-
 
     #create a copy of supplier_products_snapshot
     supprod_for_delete = supplier_products_snapshot.copy()
@@ -1194,20 +1217,26 @@ if supplier_products_snapshot is not None and supplier_products is not None:
     delete_supplier_products = delete_supplier_products.drop_duplicates(subset=["supplierproduct_OP_id"])
     del supprod_for_delete
 
-
     # Applying the Mask
     new_supplier_products = supplier_products[~mask]
     update_supplier_products = supplier_products[mask]
     del mask
 
-
-
     if not update_supplier_products.empty:
         update_supplier_products = update_supplier_products.merge(
-            supplier_products_snapshot[["supprod_id", "concat_attributes", "supplierproduct_OP_id","product_OP_id", "supplier_OP_id"]],
+            supplier_products_snapshot[["supprod_id", "supplierproduct_OP_id","product_OP_id", "supplier_OP_id"]],
             how="left",
             on="supprod_id",
         )
+
+        #get concat_attributes column from supplier_products_snapshot renaming it to concat_attributes_snapshot
+        update_supplier_products = update_supplier_products.merge(
+            supplier_products_snapshot[["supprod_id", "concat_attributes"]],
+            how="left",
+            on="supprod_id",
+            suffixes=("", "_old")
+        )
+
     else:
         # If no updateble supplier_products are given, then this should be none
         update_supplier_products = None
@@ -1225,22 +1254,11 @@ if update_supplier_products is not None:
 
     update_supplier_products["price"] = update_supplier_products["price"].astype(str)
     update_supplier_products["lotSize"] = update_supplier_products["lotSize"].astype(str)
-    update_supplier_products["new_concat_attributes"] = concat_columns(
-        update_supplier_products,
-        [
-            "name",
-            "skuCode",
-            "price",
-            "eanCode",
-            "supplierName",
-            "lotSize"
-        ]
-    )
 
-    #delete lines where concat_attributes equal to new_concat_attributes, delete concat_attributes and rename new_concat_attributes to concat_attributes
-    update_supplier_products = update_supplier_products[update_supplier_products["concat_attributes"] != update_supplier_products["new_concat_attributes"]]
-    update_supplier_products = update_supplier_products.drop(columns=["concat_attributes"])
-    update_supplier_products = update_supplier_products.rename(columns={"new_concat_attributes": "concat_attributes"})
+    #delete lines where concat_attributes_old equal to concat_attributes, delete concat_attributes_old
+    update_supplier_products = update_supplier_products[update_supplier_products["concat_attributes_old"] != update_supplier_products["concat_attributes"]]
+    #drop column concat_attributes_old
+    update_supplier_products = update_supplier_products.drop(columns=["concat_attributes_old"])
 
 
 #get optiply_id from product_snapshot to new_supplier_products if both exist and not empty
@@ -1317,10 +1335,6 @@ if new_supplier_products is not None and not new_supplier_products.empty:
 
                 # set final payload as JSON
                 payload = json.dumps(pre_payload)
-
-                # Request to create the supplier_product
-                url = f"https://api.optiply.com/v1/supplierProducts?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
-
                 # Request to create the supplier product
                 response = auth._request("POST", url=url, data=payload)
                 if response.status_code == 409:
@@ -1341,25 +1355,18 @@ if new_supplier_products is not None and not new_supplier_products.empty:
         new_supplier_products_ = new_supplier_products_[
             ~new_supplier_products_["supplierproduct_OP_id"].isna()
         ]
-    #concat concat_attributes in new_supplier_products_
+
         if(sync_sp_price==False):
-            update_supplier_products["price"] = 0
+            new_supplier_products_["price"] = 0
+
         if(sync_lotsize_from_mastercartons==False):
-            update_supplier_products["lotSize"] = 0
-        new_supplier_products_["concat_attributes"] = concat_columns(
-            new_supplier_products_,
-            [
-                "name",
-                "skuCode",
-                "price",
-                "eanCode",
-                "supplierName",
-                "lotSize"
-            ]
-        )
+            new_supplier_products_["lotSize"] = 0
+
         supplier_products_snapshot = pd.concat([supplier_products_snapshot, new_supplier_products_], ignore_index=True)
         del new_supplier_products_
-        supplier_products_snapshot.to_csv(f"{SNAPSHOT_DIR}/supplier_products.snapshot.csv", index=False)
+        snapshot_records(supplier_products_snapshot, "supplier_products", SNAPSHOT_DIR, pk="supprod_id")
+
+        #supplier_products_snapshot.to_csv(f"{SNAPSHOT_DIR}/supplier_products.snapshot.csv", index=False)
         supplier_products = get_snapshot("supplier_products", SNAPSHOT_DIR)
 
 
@@ -1367,39 +1374,30 @@ if new_supplier_products is not None and not new_supplier_products.empty:
     if supplierProducts409 is not None and len(supplierProducts409) > 0:
         supplierProducts409 = pd.DataFrame(supplierProducts409)
         # iterating supplierProducts409
-        for i, row in supplierProducts409.iterrows():
-            try:
-                # Add 'productId' to the request parameters
-                params = {"filter[supplierId]": row['supplier_OP_id'], "filter[productId]": row['product_OP_id']}
-                url = f"https://api.optiply.com/v1/supplierProducts?filter[supplierId]={row['supplier_OP_id']}&filter[productId]={row['product_OP_id']}"
+        try:
+            for i, row in supplierProducts409.iterrows():
+                try:
+                    # Add 'productId' to the request parameters
+                    params = {"filter[supplierId]": row['supplier_OP_id'], "filter[productId]": row['product_OP_id']}
+                    url = f"https://api.optiply.com/v1/supplierProducts?filter[supplierId]={row['supplier_OP_id']}&filter[productId]={row['product_OP_id']}"
 
-                fetchedSupplierProduct = OptiplyAuthenticator.get_data(auth, url)
-                
-                #if found, populate row with optiply_id from fetchedSupplierProduct
-                if supplierProducts409 is not None and not supplierProducts409.empty:
-                    # Inside the loop
-                    supplierProducts409.loc[i, 'supplierproduct_OP_id'] = fetchedSupplierProduct[0]['id']
-            except Exception as e:
-                print(f"An error occurred while processing row {i}: {str(e)}")
-            finally:
-                 if 'supplierProducts409' in locals() and supplierProducts409 is not None and not supplierProducts409.empty:
-        #concat concat_attributes in new_supplier_products_
-                    supplierProducts409["concat_attributes"] = concat_columns(
-                        supplierProducts409,
-                        [
-                            "name",
-                            "skuCode",
-                            "price",
-                            "eanCode",
-                            "supplierName",
-                            "lotSize"
-                        ]
-                    )
+                    fetchedSupplierProduct = OptiplyAuthenticator.get_data(auth, url)
+                    
+                    #if found, populate row with optiply_id from fetchedSupplierProduct
+                    if supplierProducts409 is not None and not supplierProducts409.empty:
+                        # Inside the loop
+                        supplierProducts409.loc[i, 'supplierproduct_OP_id'] = fetchedSupplierProduct[0]['id']
+                except Exception as e:
+                    print(f"An error occurred while processing row {i}: {str(e)}")
+        finally:
+                if 'supplierProducts409' in locals() and supplierProducts409 is not None and not supplierProducts409.empty:
                     supplier_products_snapshot = pd.concat([supplier_products_snapshot, supplierProducts409], ignore_index=True)
+                    supplier_products_snapshot = supplier_products_snapshot[~supplier_products_snapshot["supplierproduct_OP_id"].isna()]
                     del supplierProducts409
-                    supplier_products_snapshot.to_csv(f"{SNAPSHOT_DIR}/supplier_products.snapshot.csv", index=False)
+                    snapshot_records(supplier_products_snapshot, "supplier_products", SNAPSHOT_DIR, pk="supprod_id")
+                    #supplier_products_snapshot.to_csv(f"{SNAPSHOT_DIR}/supplier_products.snapshot.csv", index=False)
                     supplier_products = get_snapshot("supplier_products", SNAPSHOT_DIR)
-            
+        
 
 #############Update Supplier_Products###########
 if update_supplier_products is not None:
@@ -1443,7 +1441,6 @@ if update_supplier_products is not None:
     snapshot_records(update_supplier_products, "supplier_products", SNAPSHOT_DIR, pk="supprod_id")
     supplier_products_snapshot = get_snapshot("supplier_products", SNAPSHOT_DIR)
     del update_supplier_products
-
 
 
 #############Delete Supplier_Products###########
