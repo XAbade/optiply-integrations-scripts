@@ -2247,10 +2247,12 @@ if receipt_lines_snapshot is not None and receipt_lines is not None:
         on="uuid",
         suffixes=("", "_old")
     )
-    #delete lines from update_receipt_lines where quantity == quantity_old
-    update_receipt_lines = update_receipt_lines[update_receipt_lines["quantity"] != update_receipt_lines["quantity_old"]]
-    #drop column quantity_old
-    update_receipt_lines = update_receipt_lines.drop(columns=["quantity_old"])
+    #if update_receipt_lines is not empty  an exists then add a column called test5
+    if update_receipt_lines is not None and not update_receipt_lines.empty:
+        #delete lines from update_receipt_lines where quantity == quantity_old
+        update_receipt_lines = update_receipt_lines[update_receipt_lines["quantity"] != update_receipt_lines["quantity_old"]]
+        #drop column quantity_old
+        update_receipt_lines = update_receipt_lines.drop(columns=["quantity_old"])
 
 
     if not update_receipt_lines.empty and deleted_buy_orders_snapshot is not None:
