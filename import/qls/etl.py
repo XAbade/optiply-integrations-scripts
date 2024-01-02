@@ -2082,6 +2082,35 @@ if update_orders_lines is not None:
 
     update_orders_lines = update_orders_lines[~update_orders_lines["optiply_id"].isna()]
     buy_orders_lines_ids = get_snapshot("orders_lines", SNAPSHOT_DIR)
+
+
+    #convert buy_orders_lines_ids.quantity and update_orders_lines.quantity  to float with one decimal
+    buy_orders_lines_ids["quantity"] = buy_orders_lines_ids["quantity"].astype(float)
+    buy_orders_lines_ids["quantity"] = buy_orders_lines_ids["quantity"].round(1)
+    update_orders_lines["quantity"] = update_orders_lines["quantity"].astype(float)
+    update_orders_lines["quantity"] = update_orders_lines["quantity"].round(1)
+  
+
+
+
+    #create column concat_data in boths dataframes with quantity and price values separeted by _|_
+    update_orders_lines["concat_data"] = update_orders_lines["quantity"].astype(str) + "_|_" + update_orders_lines["price_cost"].astype(str)
+    buy_orders_lines_ids["concat_data"] = buy_orders_lines_ids["quantity"].astype(str) + "_|_" + buy_orders_lines_ids["price_cost"].astype(str)
+    #get concat_data column from buy_orders_lines_ids to update_orders_lines using id as key
+    update_orders_lines = update_orders_lines.merge(
+        buy_orders_lines_ids[["id", "concat_data"]],
+        how="left",
+        on="id",
+        suffixes=("", "_old")
+    )
+    #remove lines from update_orders_lines where concat_data == concat_data_old
+    update_orders_lines = update_orders_lines[update_orders_lines["concat_data"] != update_orders_lines["concat_data_old"]]
+    #drop column concat_data_old
+    update_orders_lines = update_orders_lines.drop(columns=["concat_data_old"])
+    
+
+
+
     # Iterating produtcs
     for i, row in update_orders_lines.iterrows():
         # find each order line optiply_id
@@ -2142,6 +2171,8 @@ if update_orders_lines is not None:
                 # Send the updated order_line
                 response = auth._request("PATCH", url=url, data=payload)
 
+    #drop concat_data column
+    update_orders_lines = update_orders_lines.drop(columns=["concat_data"])
     # Appending product information on optiply_orders_lines table
     snapshot_records(update_orders_lines, "orders_lines", SNAPSHOT_DIR, pk="id")
     orders_lines = get_snapshot("orders_lines", SNAPSHOT_DIR)
@@ -2208,8 +2239,19 @@ if receipt_lines_snapshot is not None and receipt_lines is not None:
     # Applying the Mask
     new_receipt_lines = receipt_lines[~mask]
     update_receipt_lines = receipt_lines[mask]
-
     del mask
+    #get the quantity of the receipt_lines that are in the snapshot to update_receipt_lines
+    update_receipt_lines = update_receipt_lines.merge(
+        receipt_lines_snapshot[["uuid", "quantity"]],
+        how="left",
+        on="uuid",
+        suffixes=("", "_old")
+    )
+    #delete lines from update_receipt_lines where quantity == quantity_old
+    update_receipt_lines = update_receipt_lines[update_receipt_lines["quantity"] != update_receipt_lines["quantity_old"]]
+    #drop column quantity_old
+    update_receipt_lines = update_receipt_lines.drop(columns=["quantity_old"])
+
 
     if not update_receipt_lines.empty and deleted_buy_orders_snapshot is not None:
         if not deleted_buy_orders_snapshot.empty:
