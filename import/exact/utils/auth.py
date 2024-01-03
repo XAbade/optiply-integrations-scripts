@@ -174,6 +174,7 @@ class OptiplyAuthenticator:
             # this error is specific for SuppliersProducts that might already been deleted form the customer in our FE OR if is a sellOrder
             and not (response.status_code == 404 and method == 'DELETE' and ('supplierProducts' in kwargs.get("url")))
             and not (response.status_code == 404 and method == 'DELETE' and ('sellOrders' in kwargs.get("url")))
+            and not (response.status_code == 404 and method == 'POST' and ('receiptLines' in kwargs.get("url")))
         ):
             raise Exception(response.text)
         return response
