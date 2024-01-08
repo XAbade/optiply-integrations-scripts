@@ -64,8 +64,8 @@ if os.path.exists(config_path):
     use_inventory_source_items = configjs.get(
         "use_inventory_source_items", False # Used for Magento Warehouse shops to get the stocks from endpoint: inventory/source-items
     )
-    use_item_stock = configjs.get(
-        "use_item_stock", True # Used for Magento Non-Warehouse shops to get the stocks from endpoint: stockItems/{productSku}
+    use_stock_statuses = configjs.get(
+        "use_stock_statuses", True # Used for Magento Non-Warehouse shops to get the stocks from endpoint: stockItems/{productSku}
     )
     warehouse_ids = configjs.get(
         "warehouse_ids", None # It should be a list of wharehouse ids separated by comma, like: "warehouse_ids": "1,2,3"
@@ -77,13 +77,13 @@ if os.path.exists(config_path):
 else:
     pullAllOrders = False
     use_inventory_source_items= None
-    use_item_stock = None
+    use_stock_statuses = None
     warehouse_ids = None
     use_salable_quantity = True
 
 
 print(f"Use Inventory Source Items: {use_inventory_source_items}")
-print(f"Use Item Stock: {use_item_stock}")
+print(f"Use Item Stock: {use_stock_statuses}")
 print(f"Wharehouse IDs: {warehouse_ids}")
 
 backup_path = os.path.join(SNAPSHOT_DIR, "config_magento_backup.json")
@@ -105,15 +105,15 @@ auth = OptiplyAuthenticator(api_creds, config_path, OUTPUT_DIR)
 
 #--------------------------------------------------------------
 
-#if both use_inventory_source_items and use_item_stock are true, set use_item_stock to false
-if use_inventory_source_items and use_item_stock:
-    use_item_stock = bool(False)
+#if both use_inventory_source_items and use_stock_statuses are true, set use_stock_statuses to false
+if use_inventory_source_items and use_stock_statuses:
+    use_stock_statuses = bool(False)
 
     config_path = f"./config.json"
     with open(config_path) as f:
         config = json.load(f)
 
-    config["use_item_stock"] = False
+    config["use_stock_statuses"] = False
 
     with open(config_path, "w") as outfile:
         json.dump(config, outfile, indent=4)
@@ -205,7 +205,7 @@ if products is not None:
 
 # Stock for Magento Non-Warehouse shops
 stock = input_data.get("product_stock_statuses")
-if use_item_stock:
+if use_stock_statuses:
     if stock is not None:
         # keep only rows from stock where product_id is not null and not empty
         stock = stock[stock["product_id"].notnull()]
@@ -303,7 +303,7 @@ if use_inventory_source_items and source_items is not None:
         missing_source_items = missing_source_items.merge(products_snapshot[["skuCode", "name", "articleCode", "price", "status","UnlimitedStock", "updated_at"]], how = 'left', on = 'skuCode')
 
 
-if not use_item_stock and not use_inventory_source_items:
+if not use_stock_statuses and not use_inventory_source_items:
     products = None
 
 
