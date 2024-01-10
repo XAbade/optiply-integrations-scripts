@@ -199,6 +199,7 @@ def get_buy_order_payload(row, map):
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
             "%Y-%m-%dT%H:%M:%SZ"
         ),
+        "expectedDeliveryDate": get_row_value(row, map, "ReceiptDate"),
         "completed": completed
     }
 
