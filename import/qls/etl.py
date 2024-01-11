@@ -850,7 +850,7 @@ if new_orders is not None:
 
                 lines.append(
                     {
-                        "subtotalValue": float(row2["price_store"]),
+                        "subtotalValue": round(float(row2["price_store"]), 2),
                         "productId": int(product_id),
                         "quantity": int(row2["quantity"]),
                         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
@@ -2038,9 +2038,11 @@ if new_orders_lines is not None and buy_orders_ids is not None:
                         )
                         products = get_snapshot("products", SNAPSHOT_DIR)
                         products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
-
                 # preparing payload for order_lines
                 subtotalValue = int(row["quantity"]) * float(row["price_cost"])
+                #round subtotalValue to 2 decimals
+                subtotalValue = round(subtotalValue, 2)
+
                 payload = json.dumps(
                     {
                         "data": {
@@ -2151,7 +2153,6 @@ if update_orders_lines is not None:
                 subtotalValue = int(row["quantity"]) * float(row["price_cost"])
                 #round subtotalValue to 2 decimals
                 subtotalValue = round(subtotalValue, 2)
-
                 # preparing payload
                 payload = json.dumps(
                     {
