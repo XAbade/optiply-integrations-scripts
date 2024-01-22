@@ -191,9 +191,9 @@ if products_stock is not None:
 
     products_stock["stockLevel"] = products_stock["amount_total"] - products_stock["amount_reserved"] + products_stock["amount_internally_moving"]
 
-    products_stock = products_stock[["sku", "stockLevel"]]
+    products_stock = products_stock[["id", "stockLevel"]]
     products_stock["stockLevel"] = products_stock["stockLevel"].apply(convert_to_int)
-    products_stock = products_stock.rename(columns={"sku": "skuCode"})
+    products_stock = products_stock.rename(columns={"id": "articleCode"})
 
 if products is not None and products_stock is not None:
     # Keeping only relevant columns
@@ -221,8 +221,8 @@ if products is not None and products_stock is not None:
     products = products.merge(
         products_stock,
         how="left",
-        left_on="skuCode",
-        right_on="skuCode",
+        left_on="articleCode",
+        right_on="articleCode",
     )
 
     del products_stock
