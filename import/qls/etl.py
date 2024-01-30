@@ -185,11 +185,11 @@ products = input.get("products", dtype="object")
 products_stock = input.get("products_stock", dtype="object")
 
 if products_stock is not None:
-    products_stock["amount_total"] = pd.to_numeric(products_stock["amount_total"], errors='coerce')
-    products_stock["amount_reserved"] = pd.to_numeric(products_stock["amount_reserved"], errors='coerce')
+    products_stock["amount_available"] = pd.to_numeric(products_stock["amount_available"], errors='coerce')
+    products_stock["amount_backorder"] = pd.to_numeric(products_stock["amount_backorder"], errors='coerce')
     products_stock["amount_internally_moving"] = pd.to_numeric(products_stock["amount_internally_moving"], errors='coerce')
 
-    products_stock["stockLevel"] = products_stock["amount_total"] - products_stock["amount_reserved"] + products_stock["amount_internally_moving"]
+    products_stock["stockLevel"] = products_stock["amount_available"] - products_stock["amount_backorder"] + products_stock["amount_internally_moving"]
 
     products_stock = products_stock[["id", "stockLevel"]]
     products_stock["stockLevel"] = products_stock["stockLevel"].apply(convert_to_int)
