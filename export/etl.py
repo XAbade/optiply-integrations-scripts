@@ -60,7 +60,7 @@ default_export_buy_orders = target in [
 
 # Taps to where we export stock updates:
 default_export_stock = target in [
-    "shopify",
+    "shopify-v2",
     "woocommerce"
     ]
 
