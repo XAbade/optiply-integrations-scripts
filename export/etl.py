@@ -58,11 +58,12 @@ default_export_buy_orders = target in [
     "zoho-inventory"
     ]
 
-# Taps to where we export stock updates:
-default_export_stock = target in [
-    "shopify-v2",
-    "woocommerce"
-    ]
+# Taps to where we export stock updates: (checks if StartsWith because sometimes there are new versions like shopify-v2 or woocommerce-v2)
+default_export_stock = target.startswith("shopify") or target.startswith("woocommerce")
+# default_export_stock = target in [
+#     "shopify-v2",
+#     "woocommerce"
+#     ]
 
 # # Taps to where we export receipts:
 # default_export_receipts = target in [
