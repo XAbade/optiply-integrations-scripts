@@ -26,10 +26,10 @@ state_path = "./state.json"
 #-------------temp fix to reduce orders snapshot size----------------
 orders_snapshot = get_snapshot("orders", SNAPSHOT_DIR)
 if orders_snapshot is not None:
-    #drop products column
-    orders_snapshot = orders_snapshot.drop(columns=["products"])
-    #save orders_snapshot to csv
-    snapshot_records(orders_snapshot, "orders", SNAPSHOT_DIR, pk="id")
+    if "products" in orders_snapshot.columns:
+        orders_snapshot = orders_snapshot.drop(columns=["products"])
+        #save orders_snapshot to csv
+        snapshot_records(orders_snapshot, "orders", SNAPSHOT_DIR, pk="id")
 del orders_snapshot
 
 #--------------------------------------------------------------
@@ -204,6 +204,7 @@ if products is not None and products_stock is not None:
             "suppliers",
             "sku",
             "price_store",
+            "price_cost",
             "ean",  
         ]
     ]
@@ -253,6 +254,7 @@ if products is not None and products_stock is not None:
 
     products["stockLevel"] = products["stockLevel"].apply(round_to_2)
     products["price"] = products["price_store"].apply(round_to_2)
+    products["price_cost"] = products["price_cost"].apply(round_to_2)
     products["eanCode"] = products["eanCode"].apply(integer_converter)
     products["eanCode"] = products["eanCode"].astype(str)
     products["skuCode"] = products["skuCode"].fillna("")
@@ -334,6 +336,7 @@ else:
     update_products = None
 
 
+
 if update_products is not None:
 
     update_products["concat_new_attributes"] = concat_columns(
@@ -372,6 +375,7 @@ if new_products is not None:
     
     # Preparing the URL
     new_products_ = new_products.copy()
+    del new_products
     new_products_ = new_products_.reset_index()
     url = f"https://api.optiply.com/v1/products?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
@@ -525,6 +529,7 @@ if update_products is not None:
 
     # Appending product information on optiply_products table
     snapshot_records(update_products, "products", SNAPSHOT_DIR, pk="articleCode")
+    del update_products
     products = get_snapshot("products", SNAPSHOT_DIR)
 
 products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
@@ -806,12 +811,10 @@ if deleted_sell_orders is not None:
         finally:
             # Creating a snapshot of the deleted sell_orders table 
             snapshot_records(deleted_sell_orders, "deleted_sell_orders", SNAPSHOT_DIR, pk="id")
+            del deleted_sell_orders
 
-
-deleted_sell_orders_snapshot = get_snapshot("deleted_sell_orders", SNAPSHOT_DIR)
 
 ## suppliers
-
 suppliers = input_data.get("suppliers")
 
 if suppliers is not None:
@@ -833,6 +836,7 @@ if suppliers_snapshot is not None and suppliers is not None:
     # Applying the Mask
     new_suppliers = suppliers[~mask]
     update_suppliers = suppliers[mask]
+    del suppliers
 
     del mask
 
@@ -850,6 +854,7 @@ if suppliers_snapshot is not None and suppliers is not None:
 else:
     new_suppliers = suppliers
     update_suppliers = None
+    del suppliers
 
 #delete lines from update_suppliers if name is equal to name_snapshot
 if update_suppliers is not None:
@@ -869,6 +874,7 @@ if new_suppliers is not None:
     # Preparing the URL
 
     new_suppliers_ = new_suppliers.copy()
+    del new_suppliers
     new_suppliers_ = new_suppliers_.reset_index()
     url = f"https://api.optiply.com/v1/suppliers?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
@@ -938,8 +944,8 @@ if update_suppliers is not None:
 
     # Appending product information on optiply_supplier table
     snapshot_records(update_suppliers, "suppliers", SNAPSHOT_DIR, pk="id")
+    del update_suppliers
 
-    suppliers = get_snapshot("suppliers", SNAPSHOT_DIR)
 
 suppliers_snapshot = get_snapshot("suppliers", SNAPSHOT_DIR)
 
@@ -949,9 +955,6 @@ suppliers_snapshot = get_snapshot("suppliers", SNAPSHOT_DIR)
 supplier_products = input.get("supplier_products", dtype="object")
 supplier_products_snapshot = get_snapshot("supplier_products", SNAPSHOT_DIR)
 delete_supplier_products = None
-
-
-
 
 if supplier_products is not None:
     # Keeping only relevant columns
@@ -1139,6 +1142,7 @@ if new_supplier_products is not None and products_snapshot is not None:
         how="inner",
         on="articleCode"
     )
+    del products_snapshot
     new_supplier_products = new_supplier_products.rename(columns={"optiply_id": "product_OP_id"})
     #merge with suppliers_snapshot to get optiply_id matching supplierId FROM supplier_products with id FROM suppliers_snapshot
     new_supplier_products = new_supplier_products.merge(
@@ -1168,6 +1172,7 @@ supplierProducts409 = []
 if new_supplier_products is not None and not new_supplier_products.empty:
     # Preparing the URL
     new_supplier_products_ = new_supplier_products.copy()
+    del new_supplier_products
     new_supplier_products_ = new_supplier_products_.reset_index()
     url = f"https://api.optiply.com/v1/supplierProducts?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
     new_supplier_products_["supplierproduct_OP_id"] = None
@@ -1287,8 +1292,7 @@ if new_supplier_products is not None and not new_supplier_products.empty:
                     supplier_products_snapshot = pd.concat([supplier_products_snapshot, supplierProducts409], ignore_index=True)
                     del supplierProducts409
                     supplier_products_snapshot.to_csv(f"{SNAPSHOT_DIR}/supplier_products.snapshot.csv", index=False)
-                    supplier_products = get_snapshot("supplier_products", SNAPSHOT_DIR)
-        
+                    del supplier_products_snapshot        
 
 #############Update Supplier_Products###########
 if update_supplier_products is not None:
@@ -1330,7 +1334,6 @@ if update_supplier_products is not None:
         # Send the updated product
         response = auth._request("PATCH", url=url, data=payload)
     snapshot_records(update_supplier_products, "supplier_products", SNAPSHOT_DIR, pk="supprod_id")
-    supplier_products_snapshot = get_snapshot("supplier_products", SNAPSHOT_DIR)
     del update_supplier_products
 
 
@@ -1355,10 +1358,13 @@ if delete_supplier_products is not None:
             supplier_products_snapshot = supplier_products_snapshot[supplier_products_snapshot["supplierproduct_OP_id"] != row["supplierproduct_OP_id"]]
             supplier_products_snapshot.to_csv(f"{SNAPSHOT_DIR}/supplier_products.snapshot.csv", index=False)
     del delete_supplier_products
+    del supplier_products_snapshot
 
 ### buy_orders
 buy_orders = input_data.get("buy_orders")
 buy_order_lines = input_data.get("buy_orders_by_id")
+buy_orders_v2 = input_data.get("buy_orders_v2")
+buy_order_lines_v2 = input_data.get("buy_orders_by_id_v2")
 
 if buy_orders is not None:
     # Keeping only relevant columns
@@ -1382,6 +1388,45 @@ if buy_orders is not None:
     buy_orders["supplierName"] = buy_orders["supplierName"].fillna("")
     buy_orders["cancelled"] = buy_orders["cancelled"].fillna("")
 
+
+if buy_orders_v2 is not None:
+    # Keeping only relevant columns
+    buy_orders_v2 = buy_orders_v2[["id", "created", "cancelled", "customer_title", "status"]]
+    buy_order_lines_v2 = buy_order_lines_v2[["id", "purchase_order_suppliers","purchase_order_products"]]
+    buy_order_lines_v2 = gs.explode_json_to_rows(buy_order_lines_v2, "purchase_order_suppliers")
+    buy_order_lines_v2 = buy_order_lines_v2[["id", "purchase_order_suppliers.supplier.name","purchase_order_products"]]
+    buy_order_lines_v2 = buy_order_lines_v2.rename(
+    columns={
+        "id": "buyOrderId",
+        "purchase_order_suppliers.supplier.name": "supplierName",
+    }
+    )
+
+    buy_order_lines_v2["purchase_order_products"] = buy_order_lines_v2["purchase_order_products"].fillna("[]")
+    buy_order_lines_v2 = buy_order_lines_v2[buy_order_lines_v2['purchase_order_products'] != "[]"]
+    buy_orders_v2 = buy_orders_v2.merge(buy_order_lines_v2, how="left", left_on="id", right_on="buyOrderId")
+
+    buy_orders_v2 = buy_orders_v2.rename(
+        columns={
+            "created": "placed",
+            "customer_title": "customer_reference",
+            "purchase_order_products": "products",
+        }
+    )
+
+    buy_orders_v2["totalValue"] = 0
+    buy_orders_v2["accountId"] = api_creds["account_id"]
+    buy_orders_v2["supplierName"] = buy_orders_v2["supplierName"].fillna("")
+    buy_orders_v2["cancelled"] = buy_orders_v2["cancelled"].fillna("")
+
+
+#if buy_orders exists and buy_orders_v2 exists, then merge them, else if buy_orders_v2 exists, then buy_orders = buy_orders_v2
+if buy_orders is not None and buy_orders_v2 is not None:
+    buy_orders = pd.concat([buy_orders, buy_orders_v2], ignore_index=True)
+elif buy_orders_v2 is not None:
+    buy_orders = buy_orders_v2
+    #drop buy_orders_v2
+    del buy_orders_v2
 #-----------------------------------------------------------------------
 
 
@@ -1506,15 +1551,20 @@ if new_buy_orders is not None and suppliers_snapshot is not None:
         left_on="supplierName",
         right_on="name"
     )
+    del suppliers_snapshot
 
     new_buy_orders = new_buy_orders.rename(columns={"optiply_id": "supplier_OP_id"})
     new_buy_orders = new_buy_orders.drop(columns=["name"])
     new_buy_orders = new_buy_orders[new_buy_orders["supplier_OP_id"].notnull()]
 
 if new_buy_orders is not None and not new_buy_orders.empty:
+
+    #drop lines where status is completed
+    new_buy_orders = new_buy_orders[new_buy_orders["status"] != "completed"]
     # Preparing the URL
 
     new_buy_orders_ = new_buy_orders.copy()
+    del new_buy_orders
     new_buy_orders_ = new_buy_orders_.reset_index()
     url = f"https://api.optiply.com/v1/buyOrders?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
@@ -1526,27 +1576,7 @@ if new_buy_orders is not None and not new_buy_orders.empty:
             # preparing payload for buy_orders
             url = f"https://api.optiply.com/v1/buyOrders?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
-            #if row status is completed, then add completed date
-            if row["status"] == "complete":
-                payload = json.dumps(
-                    {
-                        "data": {
-                            "type": "buyOrders",
-                            "attributes": {
-                                "placed": row["placed"].split("+")[0] + "Z",
-                                "totalValue": row["totalValue"],
-                                "supplierId": int(row["supplier_OP_id"]),
-                                "completed": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
-                                "remoteId": row["id"],
-                                "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
-                                    "%Y-%m-%dT%H:%M:%SZ"
-                                ),
-                            },
-                        }
-                    }
-                )
-            else:
-                payload = json.dumps(
+            payload = json.dumps(
                 {
                     "data": {
                         "type": "buyOrders",
@@ -1569,9 +1599,7 @@ if new_buy_orders is not None and not new_buy_orders.empty:
             new_buy_orders_.loc[i, "optiply_id"] = str(
                 response.json()["data"]["id"]
             )
-
-    
-                
+     
     except:
         raise Exception(
             f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
@@ -1582,14 +1610,15 @@ if new_buy_orders is not None and not new_buy_orders.empty:
         new_buy_orders_ = new_buy_orders_.drop(columns=["supplier_OP_id"])
         snapshot_records(new_buy_orders_, "buy_orders", SNAPSHOT_DIR, pk="buyOrderId")
         del new_buy_orders_
-        buy_orders = get_snapshot("buy_orders", SNAPSHOT_DIR)
+        
 
 #keep only the lines where status is completed
 if update_buy_orders is not None:
     buy_orders_snapshot = buy_orders_snapshot[buy_orders_snapshot["status"] != "completed"]
-    update_buy_orders = update_buy_orders[update_buy_orders["status"] == "completed"]
+    #update_buy_orders = update_buy_orders[update_buy_orders["status"] == "completed"]
     #keep only lines from update_buy_orders that are in buy_orders_snapshot
     update_buy_orders = update_buy_orders[update_buy_orders["buyOrderId"].isin(list(buy_orders_snapshot["buyOrderId"]))]
+    del buy_orders_snapshot
 
 if update_buy_orders is not None:
     #Iterating buy_orders
@@ -1599,29 +1628,35 @@ if update_buy_orders is not None:
         #Preparing the URL
         url = f"https://api.optiply.com/v1/buyOrders/{buyOrderId}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
-        #preparing payload
-        payload = json.dumps(
-            {
+        #preparing pre_payload
+        pre_payload = {
                 "data": {
                     "type": "buyOrders",
                     "attributes": {
                         "completed": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
+                        "remoteId": row["id"],
                         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
                             "%Y-%m-%dT%H:%M:%SZ"
                         ),
                     },
                 }
             }
-        )
+        
+
+        if row["status"] != "completed":
+            pre_payload["data"]["attributes"].pop("completed", None)
+
+        # set final payload as JSON
+        payload = json.dumps(pre_payload)
+        
         #Send the updated buy_order
         response = auth._request("PATCH", url=url, data=payload)
 
+
     #Appending product information on optiply_buy_orders table
     snapshot_records(update_buy_orders, "buy_orders", SNAPSHOT_DIR, pk="buyOrderId")
+    del update_buy_orders
 
-    buy_orders = get_snapshot("buy_orders", SNAPSHOT_DIR)
-
-buy_orders_snapshot = get_snapshot("buy_orders", SNAPSHOT_DIR)
 
 deleted_buy_orders_snapshot = get_snapshot("deleted_buy_orders", SNAPSHOT_DIR)
 if deleted_buy_orders is not None:
@@ -1647,14 +1682,11 @@ if deleted_buy_orders is not None:
 
     # Creating a snapshot of the deleted sell_orders table 
     snapshot_records(deleted_buy_orders, "deleted_buy_orders", SNAPSHOT_DIR, pk="id")
-
-    deleted_buy_orders = get_snapshot("deleted_buy_orders", SNAPSHOT_DIR)
-
-deleted_buy_orders_snapshot = get_snapshot("deleted_buy_orders", SNAPSHOT_DIR)
+    del deleted_buy_orders
 
 ### order_lines (buy order by Id) - 
-
 orders_lines = input.get("buy_orders_by_id", dtype="object")
+orders_lines_v2 = input.get("buy_orders_by_id_v2", dtype="object")
 buy_orders_ids = get_snapshot("buy_orders", SNAPSHOT_DIR)
 products = get_snapshot("products", SNAPSHOT_DIR)
 deleted_buy_orders_snapshot = get_snapshot("deleted_buy_orders", SNAPSHOT_DIR)
@@ -1734,6 +1766,91 @@ if orders_lines is not None and products is not None and orders_lines.empty == F
     
     orders_lines["product_optiply_id"] = orders_lines["product_optiply_id"].fillna("")
 
+
+if orders_lines_v2 is not None and products is not None:
+    # Keeping only relevant columns
+    orders_lines_v2 = orders_lines_v2[["id", "purchase_order_products", "purchase_order_suppliers"]]
+
+    orders_lines_v2 = gs.explode_json_to_rows(orders_lines_v2, "purchase_order_suppliers")
+
+    orders_lines_v2 = orders_lines_v2[["id", "purchase_order_suppliers.supplier.name","purchase_order_products"]]
+
+    orders_lines_v2 = orders_lines_v2.rename(
+    columns={
+        "purchase_order_suppliers.supplier.name": "supplier_name",
+        "purchase_order_products": "products",
+    }
+    )
+
+    orders_lines_v2["products"] = orders_lines_v2["products"].fillna("[]")
+    orders_lines_v2 = orders_lines_v2[orders_lines_v2['products'] != "[]"]
+
+
+if orders_lines_v2 is not None and products is not None and orders_lines_v2.empty == False:
+    # Exploding nested rows
+    orders_lines_v2["products"] = orders_lines_v2["products"].apply(extract_decimals)
+    orders_lines_v2 = gs.explode_json_to_rows(orders_lines_v2, "products")
+    if "products.product" in orders_lines_v2.columns and "products.product.id" not in orders_lines_v2.columns:
+        orders_lines_v2["products.product"] = orders_lines_v2["products.product"].fillna("")
+        orders_lines_v2 = orders_lines_v2[orders_lines_v2['products.product'] != ""]
+
+if orders_lines_v2 is not None:
+    if not orders_lines_v2.empty and "products.id" in orders_lines_v2.columns:
+        orders_lines_v2 = orders_lines_v2[
+            [   
+                    'id',
+                    'supplier_name',
+                    'products.id',
+                    'products.fulfillment_product_id',
+                    'products.amount',
+                    'products.fulfillment_product.ean',
+                    'products.fulfillment_product.sku',
+                    'products.fulfillment_product.name',
+            ]
+        ]
+
+        orders_lines_v2 = orders_lines_v2.rename(
+            columns={
+                "id": "buyOrderId",
+                "products.id": "id",
+                "products.amount": "quantity",
+                "products.fulfillment_product_id": "articleCode",
+                # "products.product.price_store": "price",
+                # "products.product.price_cost": "price_cost",
+                # "products.product.amount_total": "stockLevel",
+                "products.fulfillment_product.name": "name",
+                "products.fulfillment_product.sku": "skuCode",
+                "products.fulfillment_product.ean": "eanCode",
+            }
+        )
+
+    #import products snapshot
+    products = get_snapshot("products", SNAPSHOT_DIR)
+
+    #get "price","price_cost" and "stockLevel" from products snapshot to orders_lines_v2 by articleCode
+    if not products.empty:
+        products = products[["articleCode", "optiply_id", "price_cost"]].rename(columns={"optiply_id": "product_optiply_id"})
+        orders_lines_v2 = orders_lines_v2.merge(
+            products[["articleCode", "product_optiply_id", "price_cost"]],
+            how="left",
+            on="articleCode",
+        )
+        del products
+
+    #filling empty values
+    orders_lines_v2["product_optiply_id"] = orders_lines_v2["product_optiply_id"].fillna("")
+    orders_lines_v2["price_cost"] = orders_lines_v2["price_cost"].fillna(0)
+    orders_lines_v2["quantity"] = orders_lines_v2["quantity"].fillna(0)
+    orders_lines_v2["articleCode"] = orders_lines_v2["articleCode"].fillna("")
+
+#Merge orders_lines_v2 with orders_lines if they both exist and not empty else equal orders_lines to orders_lines_v2
+if orders_lines_v2 is not None and not orders_lines_v2.empty and orders_lines is not None and not orders_lines.empty:
+    orders_lines = pd.concat([orders_lines, orders_lines_v2], ignore_index=True)
+elif orders_lines_v2 is not None and not orders_lines_v2.empty:
+    orders_lines = orders_lines_v2
+    #drop orders_lines_v2
+    del orders_lines_v2
+
 orders_lines_snapshot = get_snapshot("orders_lines", SNAPSHOT_DIR)
 if orders_lines_snapshot is not None:
     orders_lines_snapshot["id"] = orders_lines_snapshot["id"].astype(str)
@@ -1753,6 +1870,7 @@ if orders_lines_snapshot is not None and orders_lines is not None:
         if not deleted_buy_orders_snapshot.empty:
             deleted_mask = update_orders_lines["buyOrderId"].isin(list(deleted_buy_orders_snapshot["buyOrderId"]))
             update_orders_lines = update_orders_lines[~deleted_mask]
+        del deleted_buy_orders_snapshot
 
     if not update_orders_lines.empty:
         update_orders_lines = update_orders_lines.merge(
@@ -1763,11 +1881,12 @@ if orders_lines_snapshot is not None and orders_lines is not None:
     else:
         # If no updateble orders_lines are given, then this should be none
         update_orders_lines = None
+    del orders_lines_snapshot
 
 else:
     new_orders_lines = orders_lines
     update_orders_lines = None
-
+del orders_lines
 #-----------------------------------------------------------------------
 
 # update order_lines.snapshot with the lines from the exported optiply buy orders
@@ -1838,6 +1957,7 @@ if new_orders_lines is not None and not new_orders_lines.empty and op_buy_orders
 
         # Add op_order_lines to the snapshot orders_lines
         snapshot_records(add_orderlines_to_snap, "orders_lines", SNAPSHOT_DIR, pk="id")
+        del add_orderlines_to_snap
 
 
     # Remove from new_orders_lines the rows where op_order_lines['id'] == new_orders_lines['buyOrderId']
@@ -1865,6 +1985,7 @@ if (
 if new_orders_lines is not None and buy_orders_ids is not None:
     # Preparing the URL
     new_orders_lines_ = new_orders_lines.copy()
+    del new_orders_lines
     new_orders_lines_ = new_orders_lines_.reset_index()
     url = f"https://api.optiply.com/v1/buyOrderLines?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
@@ -1874,7 +1995,7 @@ if new_orders_lines is not None and buy_orders_ids is not None:
     # Iterating orders_lines
     try:
         for i, row in new_orders_lines_.iterrows():
-            new_orders_lines_["price"] = new_orders_lines_["price"].apply(check_price)
+
             buyOrderId_line = buy_orders_ids[row["buyOrderId"] == buy_orders_ids["buyOrderId"]]
             if not len(buyOrderId_line):
                 continue
@@ -1887,55 +2008,12 @@ if new_orders_lines is not None and buy_orders_ids is not None:
                 elif isinstance(buyOrderLine_json["optiply_id"], list):
                     buyOrderId = buyOrderLine_json["optiply_id"][0]
 
-                if  row["product_optiply_id"]:
-                    product_id = row["product_optiply_id"]
-                else:
-                    try:
-                        #replace Nan in eanCode with null
-                        if pd.isnull(row["eanCode"]):
-                            row["eanCode"] = ""
-                        # preparing payload for products
-                        payload = json.dumps(
-                            {
-                                "data": {
-                                    "type": "products",
-                                    "attributes": {
-                                        "price": row["price"],
-                                        "name": row["name"],
-                                        "skuCode": row["skuCode"],
-                                        "stockLevel": int(row["stockLevel"]),
-                                        "articleCode": row["articleCode"],
-                                        "eanCode": row["eanCode"],
-                                        "unlimitedStock": False,
-                                        #"remoteId": row["articleCode"],
-                                        "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
-                                            "%Y-%m-%dT%H:%M:%SZ"
-                                        ),
-                                    },
-                                }
-                            }
-                        )
-
-                        # Request to create the product
-                        url = f"https://api.optiply.com/v1/products?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
-                        response = auth._request("POST", url=url, data=payload)
-                        product_data_json = response.json()
-                        product_id = product_data_json["data"]["id"]
-                    except:
-                        raise Exception(
-                            f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
-                        )
-                    finally:
-                        snapshot_records(
-                            new_products, "products", SNAPSHOT_DIR, pk="articleCode"
-                        )
-                        products = get_snapshot("products", SNAPSHOT_DIR)
-                        products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
+            if  row["product_optiply_id"]:
+                product_id = row["product_optiply_id"]
                 # preparing payload for order_lines
                 subtotalValue = int(row["quantity"]) * float(row["price_cost"])
                 #round subtotalValue to 2 decimals
                 subtotalValue = round(subtotalValue, 2)
-
                 payload = json.dumps(
                     {
                         "data": {
@@ -1971,13 +2049,11 @@ if new_orders_lines is not None and buy_orders_ids is not None:
         new_orders_lines_ = new_orders_lines_[~new_orders_lines_["optiply_id"].isna()]
         snapshot_records(new_orders_lines_, "orders_lines", SNAPSHOT_DIR, pk="id")
         del new_orders_lines_
-        orders_lines = get_snapshot("orders_lines", SNAPSHOT_DIR)
 
 if update_orders_lines is not None:
 
     update_orders_lines = update_orders_lines[~update_orders_lines["optiply_id"].isna()]
     buy_orders_lines_ids = get_snapshot("orders_lines", SNAPSHOT_DIR)
-
 
     #convert buy_orders_lines_ids.quantity and update_orders_lines.quantity  to float with one decimal
     buy_orders_lines_ids["quantity"] = buy_orders_lines_ids["quantity"].astype(float)
@@ -1999,7 +2075,6 @@ if update_orders_lines is not None:
     update_orders_lines = update_orders_lines[update_orders_lines["concat_data"] != update_orders_lines["concat_data_old"]]
     #drop column concat_data_old
     update_orders_lines = update_orders_lines.drop(columns=["concat_data_old"])
-
 
     # Iterating produtcs
     for i, row in update_orders_lines.iterrows():
@@ -2064,12 +2139,10 @@ if update_orders_lines is not None:
     update_orders_lines = update_orders_lines.drop(columns=["concat_data"])
     # Appending product information on optiply_orders_lines table
     snapshot_records(update_orders_lines, "orders_lines", SNAPSHOT_DIR, pk="id")
-    orders_lines = get_snapshot("orders_lines", SNAPSHOT_DIR)
+    del update_orders_lines
 
-orders_lines_snapshot = get_snapshot("orders_lines", SNAPSHOT_DIR)
 
 ### receipt_lines
-
 receipt_lines = input_data.get("receipt_lines")
 buy_orders_lines_ids = get_snapshot("orders_lines", SNAPSHOT_DIR)
 deleted_buy_orders_snapshot = get_snapshot("deleted_buy_orders", SNAPSHOT_DIR)
@@ -2148,6 +2221,7 @@ if receipt_lines_snapshot is not None and receipt_lines is not None:
         if not deleted_buy_orders_snapshot.empty:
             deleted_mask = update_receipt_lines["buyOrderId"].isin(list(deleted_buy_orders_snapshot["buyOrderId"]))
             update_receipt_lines = update_receipt_lines[~deleted_mask]
+            del deleted_mask
 
     # If there are updatable receipt_lines 
     if not update_receipt_lines.empty:
@@ -2173,6 +2247,7 @@ if (
 if new_receipt_lines is not None and buy_orders_lines_ids is not None and not buy_orders_lines_ids.empty:
     # Preparing the URL
     new_receipt_lines_ = new_receipt_lines.copy()
+    del new_receipt_lines
     new_receipt_lines_ = new_receipt_lines_.reset_index()
     url = f"https://api.optiply.com/v1/receiptLines?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
@@ -2238,6 +2313,7 @@ if new_receipt_lines is not None and buy_orders_lines_ids is not None and not bu
         snapshot_records(new_receipt_lines_, "receipt_lines", SNAPSHOT_DIR, pk="uuid")
         del new_receipt_lines_
         receipt_lines = get_snapshot("receipt_lines", SNAPSHOT_DIR)
+    del buy_orders_lines_ids
 
 if update_receipt_lines is not None:
 
@@ -2284,3 +2360,117 @@ if update_receipt_lines is not None:
 
     # Appending product information on optiply_receipt_lines table
     snapshot_records(update_receipt_lines, "receipt_lines", SNAPSHOT_DIR, pk="uuid")
+    del update_receipt_lines
+    del receipt_lines_snapshot
+
+### receipt_lines V2
+receipt_lines_v2 = input_data.get("buy_orders_by_id_v2")
+
+#if receipt_lines_v2 is not None, then keep only the lines where status is not cancelled
+if receipt_lines_v2 is not None:
+    receipt_lines_v2 = receipt_lines_v2[receipt_lines_v2["status"] != "cancelled"]
+    receipt_lines_v2 = receipt_lines_v2[["id", "purchase_order_products"]]
+    receipt_lines_v2 = receipt_lines_v2[receipt_lines_v2['purchase_order_products'].apply(len) > 0]
+    buy_orders_ids = get_snapshot("buy_orders", SNAPSHOT_DIR)
+    #if buy_orders_ids is not none keep only the lines where id is in buy_orders_ids
+    if buy_orders_ids is not None:
+        buy_orders_ids = buy_orders_ids[["id"]]
+        buy_orders_ids["id"] = buy_orders_ids["id"].astype(str)
+        receipt_lines_v2["id"] = receipt_lines_v2["id"].astype(str)
+        receipt_lines_v2 = receipt_lines_v2[receipt_lines_v2["id"].isin(list(buy_orders_ids["id"]))]
+        del buy_orders_ids
+
+    #explode purchase_order_products
+    receipt_lines_v2 = gs.explode_json_to_rows(receipt_lines_v2, "purchase_order_products")
+    #keep only id, purchase_order_products.amount','purchase_order_products.purchase_order_label_products'
+    receipt_lines_v2 = receipt_lines_v2[["purchase_order_products.id", "purchase_order_products.purchase_order_label_products"]]
+    #delete rows where purchase_order_products.purchase_order_label_products  len is 0
+    receipt_lines_v2 = receipt_lines_v2[receipt_lines_v2['purchase_order_products.purchase_order_label_products'].apply(len) > 0]
+
+     #if receipt_lines_v2 is not none or empty creTE COLUMNS ASD =1
+    if receipt_lines_v2 is not None and not receipt_lines_v2.empty:
+        receipt_lines_v2 = gs.explode_json_to_rows(receipt_lines_v2, "purchase_order_products.purchase_order_label_products")
+        #keep only id, 'purchase_order_products.purchase_order_label_products.amount', 'purchase_order_products.purchase_order_label_products.created'],
+        receipt_lines_v2 = receipt_lines_v2[["purchase_order_products.id", "purchase_order_products.purchase_order_label_products.amount", "purchase_order_products.purchase_order_label_products.created"]]
+        #rename columns
+        receipt_lines_v2 = receipt_lines_v2.rename(
+            columns={
+                "purchase_order_products.id": "id",
+                "purchase_order_products.purchase_order_label_products.amount": "quantity",
+                "purchase_order_products.purchase_order_label_products.created": "occurred",
+            }
+        )
+        #apply strftime and int to occurred column
+        receipt_lines_v2["delivery_id_date"] = receipt_lines_v2["occurred"].apply(lambda x: int(datetime.datetime.strptime(x, "%Y-%m-%dT%H:%M:%S%z").strftime("%Y%m%d%H%M%S")))
+        receipt_lines_v2["id"] = receipt_lines_v2["id"].astype(str)
+        receipt_lines_v2["delivery_id_date"] = receipt_lines_v2["delivery_id_date"].astype(str)
+        receipt_lines_v2["uuid"] = receipt_lines_v2["id"] + "_|_" + receipt_lines_v2["delivery_id_date"].astype(str)
+        receipt_lines_v2 = receipt_lines_v2.drop(columns=["delivery_id_date"])
+        #get orders_lines snapshot
+        orders_lines = get_snapshot("orders_lines", SNAPSHOT_DIR)
+        #if orders_lines is not empty, then merge receipt_lines_v2 with orders_lines
+        if orders_lines is not None and not orders_lines.empty:
+            receipt_lines_v2 = receipt_lines_v2.merge(
+                orders_lines[["id", "optiply_id"]],
+                how="left",
+                on="id",
+            )
+            del orders_lines
+            #drop rows where optiply_id is empty
+            receipt_lines_v2 = receipt_lines_v2[receipt_lines_v2["optiply_id"].notna()]
+            #rename optiply_id to buyOrderLineId
+            receipt_lines_v2 = receipt_lines_v2.rename(columns={"optiply_id": "buyOrderLineId"})
+        else:
+            receipt_lines_v2 = None
+    else:
+        receipt_lines_v2 = None
+
+if receipt_lines_v2 is not None:
+    receipt_lines_v2_snapshot = get_snapshot("receipt_lines_v2", SNAPSHOT_DIR)
+    if receipt_lines_v2_snapshot is not None:
+        #delete rows where uuid is in receipt_lines_v2_snapshot
+        receipt_lines_v2 = receipt_lines_v2[~receipt_lines_v2["uuid"].isin(list(receipt_lines_v2_snapshot["uuid"]))]
+        del receipt_lines_v2_snapshot
+
+    receipt_lines_v2_ = receipt_lines_v2.copy()
+    del receipt_lines_v2
+    receipt_lines_v2_ = receipt_lines_v2_.reset_index()
+    url = f"https://api.optiply.com/v1/receiptLines?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+
+    receipt_lines_v2_["optiply_id"] = None
+
+    # Iterating receipt_lines_v2
+    try:
+        for i, row in receipt_lines_v2_.iterrows():
+
+            payload = json.dumps(
+                {
+                    "data": {
+                        "type": "receiptLines",
+                        "attributes": {
+                            "quantity": int(row["quantity"]),
+                            "buyOrderLineId": int(row["buyOrderLineId"]),
+                            "occurred": row["occurred"].split("+")[0] + "Z",
+                            "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
+                                "%Y-%m-%dT%H:%M:%SZ"
+                            ),
+                        },
+                    }
+                }
+            )
+            # Request to create the receipt_line
+            response = auth._request("POST", url=url, data=payload)
+            # Keeping the data for the new receipt_line
+            receipt_lines_v2_.loc[i, "optiply_id"] = str(
+                response.json()["data"]["id"]
+            )
+    except:
+        raise Exception(
+            f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
+        )
+    finally:
+        # Filter out receipt_lines_v2 without 'optiply_id' (Non posted records)
+        receipt_lines_v2_ = receipt_lines_v2_[~receipt_lines_v2_["optiply_id"].isna()
+        ]
+        snapshot_records(receipt_lines_v2_, "receipt_lines_v2", SNAPSHOT_DIR, pk="uuid")
+        del receipt_lines_v2_
