@@ -303,34 +303,14 @@ if export_buy_orders:
     print("Checking buyOrders...")
     # Getting snapshots to filter only new BuyOrders
     buy_orders_snap = get_snaphot("export_optiply_buy_orders", SNAPSHOT_DIR)
-    posted_buy_orders = get_snaphot(f"BuyOrders_{flow_id}", SNAPSHOT_DIR)
 
     if buy_orders_snap is not None and not buy_orders_snap.empty:
-        # find the updated_at value of the latest successfully posted buy_order if posted buy_orders snapshot exists
-        if posted_buy_orders is not None and not posted_buy_orders.empty:
-            max_bo_posted_id = posted_buy_orders["InputId"].astype(int).max()
-            last_check_row = buy_orders_snap[buy_orders_snap["id"] == max_bo_posted_id]
-            if not last_check_row.empty:
-                last_check = (
-                    pd.to_datetime(last_check_row["updated_at"])
-                    .iloc[0]
-                    .strftime("%Y-%m-%dT%H:%M:%SZ")
-                )
-        
-        else:
-            # getting the last updated_at value
-            last_check = (
-                pd.to_datetime(buy_orders_snap["updated_at"])
-                .max()
-                .strftime("%Y-%m-%dT%H:%M:%SZ")
-            )
-
+        # getting the last updated_at value
+        last_check = (pd.to_datetime(buy_orders_snap["updated_at"]).max().strftime("%Y-%m-%dT%H:%M:%SZ"))
         # Preparing url to filter the BuyOrders since the last updated_at registered
-        #url = f"https://api.optiply.com/v1/buyOrders?filter[completed]=null&page[limit]=100&filter[updatedAt][gt]={last_check}"
         url = f"https://api.optiply.com/v1/buyOrders?filter[completed]=null&page[limit]=100&filter[createdFromPublicApi]=false&filter[updatedAt][gt]={last_check}"
     else:
         # Preparing url for no previous receipt lines ID
-        #url = f"https://api.optiply.com/v1/buyOrders?filter[completed]=null&page[limit]=100"
         url = f"https://api.optiply.com/v1/buyOrders?filter[completed]=null&page[limit]=100&filter[createdFromPublicApi]=false"
 
     # getting the data
