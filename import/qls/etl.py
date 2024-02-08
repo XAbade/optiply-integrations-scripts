@@ -950,7 +950,6 @@ if update_suppliers is not None:
 suppliers_snapshot = get_snapshot("suppliers", SNAPSHOT_DIR)
 
 ## supplier_products
-###### Changes Start ES-1 ######
 
 supplier_products = input.get("supplier_products", dtype="object")
 supplier_products_snapshot = get_snapshot("supplier_products", SNAPSHOT_DIR)
@@ -1159,7 +1158,6 @@ if new_supplier_products is not None and products_snapshot is not None:
     new_supplier_products = new_supplier_products[new_supplier_products["supplier_OP_id"].notnull()]
     new_supplier_products = new_supplier_products[new_supplier_products["product_OP_id"].notnull()]
 
-
 #delete duplicate lines from new_supplier_products using supprod_id
 if new_supplier_products is not None:
     new_supplier_products = new_supplier_products.drop_duplicates(subset=["supprod_id"])
@@ -1167,6 +1165,66 @@ if new_supplier_products is not None:
 
     #apply check_price function to price column
     new_supplier_products["price"] = new_supplier_products["price"].apply(check_price)
+
+
+#############Update Supplier_Products###########
+if update_supplier_products is not None:
+    update_supplier_products = update_supplier_products[~update_supplier_products["supplierproduct_OP_id"].isna()]
+    update_supplier_products["price"] = update_supplier_products["price"].apply(check_price)
+    #force supplierproduct_OP_id to be int
+    update_supplier_products["supplierproduct_OP_id"] = update_supplier_products["supplierproduct_OP_id"].astype(int)
+    # Iterating update supplier produtcs
+    try:
+            
+        for i, row in update_supplier_products.iterrows():
+            # Preparing the URL
+            url = f"https://api.optiply.com/v1/supplierProducts/{row['supplierproduct_OP_id']}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+            # preparing payload
+            pre_payload = {
+                    "data": {
+                        "type": "supplierProducts",
+                        "attributes": {
+                            "price": row["price"],
+                            "name": row["name"],
+                            "skuCode": row["skuCode"],
+                            "lotSize": int(row["lotSize"]),
+                            "articleCode": row["articleCode"],
+                            "eanCode": row["eanCode"],
+                            "status": "enabled",
+                            "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
+                                "%Y-%m-%dT%H:%M:%SZ"
+                            ),
+                        },
+                    }
+                }
+                    
+            if not sync_lotsize_from_mastercartons:
+                pre_payload["data"]["attributes"].pop("lotSize", None)
+            if not sync_sp_price:
+                pre_payload["data"]["attributes"].pop("price", None)
+
+            # set final payload as JSON
+            payload = json.dumps(pre_payload)
+            
+            # Send the updated product
+            response = auth._request("PATCH", url=url, data=payload)
+            if response.status_code == 404:
+                #delete the supplier_product from the snapshot
+                delete_from_snapshot(row, "supplier_products", SNAPSHOT_DIR, pk="ID")
+                #append the row dataframe to the new_supplier_products dataframe
+                new_supplier_products = pd.concat([new_supplier_products, update_supplier_products.loc[i]], ignore_index=True, sort=False)
+                #delete the row from update_supplier_products dataframe
+                update_supplier_products = update_supplier_products.drop(i)
+                continue
+
+    except:
+        raise Exception(
+            f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
+        )
+    finally:
+        snapshot_records(update_supplier_products, "supplier_products", SNAPSHOT_DIR, pk="supprod_id")
+    del update_supplier_products
+
 
 supplierProducts409 = []
 if new_supplier_products is not None and not new_supplier_products.empty:
@@ -1237,9 +1295,9 @@ if new_supplier_products is not None and not new_supplier_products.empty:
         ]
     #concat concat_attributes in new_supplier_products_
         if(sync_sp_price==False):
-            update_supplier_products["price"] = 0
+            new_supplier_products_["price"] = 0
         if(sync_lotsize_from_mastercartons==False):
-            update_supplier_products["lotSize"] = 0
+            new_supplier_products_["lotSize"] = 0
         new_supplier_products_["concat_attributes"] = concat_columns(
             new_supplier_products_,
             [
@@ -1293,48 +1351,6 @@ if new_supplier_products is not None and not new_supplier_products.empty:
                     del supplierProducts409
                     supplier_products_snapshot.to_csv(f"{SNAPSHOT_DIR}/supplier_products.snapshot.csv", index=False)
                     del supplier_products_snapshot        
-
-#############Update Supplier_Products###########
-if update_supplier_products is not None:
-    update_supplier_products = update_supplier_products[~update_supplier_products["supplierproduct_OP_id"].isna()]
-    update_supplier_products["price"] = update_supplier_products["price"].apply(check_price)
-    #force supplierproduct_OP_id to be int
-    update_supplier_products["supplierproduct_OP_id"] = update_supplier_products["supplierproduct_OP_id"].astype(int)
-    # Iterating update supplier produtcs
-    for i, row in update_supplier_products.iterrows():
-        # Preparing the URL
-        url = f"https://api.optiply.com/v1/supplierProducts/{row['supplierproduct_OP_id']}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
-        # preparing payload
-        pre_payload = {
-                "data": {
-                    "type": "supplierProducts",
-                    "attributes": {
-                        "price": row["price"],
-                        "name": row["name"],
-                        "skuCode": row["skuCode"],
-                        "lotSize": int(row["lotSize"]),
-                        "articleCode": row["articleCode"],
-                        "eanCode": row["eanCode"],
-                        "status": "enabled",
-                        "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
-                            "%Y-%m-%dT%H:%M:%SZ"
-                        ),
-                    },
-                }
-            }
-                
-        if not sync_lotsize_from_mastercartons:
-            pre_payload["data"]["attributes"].pop("lotSize", None)
-        if not sync_sp_price:
-            pre_payload["data"]["attributes"].pop("price", None)
-
-        # set final payload as JSON
-        payload = json.dumps(pre_payload)
-
-        # Send the updated product
-        response = auth._request("PATCH", url=url, data=payload)
-    snapshot_records(update_supplier_products, "supplier_products", SNAPSHOT_DIR, pk="supprod_id")
-    del update_supplier_products
 
 
 #############Delete Supplier_Products###########
@@ -1561,6 +1577,7 @@ if new_buy_orders is not None and not new_buy_orders.empty:
 
     #drop lines where status is completed
     new_buy_orders = new_buy_orders[new_buy_orders["status"] != "completed"]
+    new_buy_orders = new_buy_orders[new_buy_orders["status"] != "archived"]
     # Preparing the URL
 
     new_buy_orders_ = new_buy_orders.copy()
@@ -1615,6 +1632,8 @@ if new_buy_orders is not None and not new_buy_orders.empty:
 #keep only the lines where status is completed
 if update_buy_orders is not None:
     buy_orders_snapshot = buy_orders_snapshot[buy_orders_snapshot["status"] != "completed"]
+    buy_orders_snapshot = buy_orders_snapshot[buy_orders_snapshot["status"] != "archived"]
+
     #update_buy_orders = update_buy_orders[update_buy_orders["status"] == "completed"]
     #keep only lines from update_buy_orders that are in buy_orders_snapshot
     update_buy_orders = update_buy_orders[update_buy_orders["buyOrderId"].isin(list(buy_orders_snapshot["buyOrderId"]))]
@@ -1643,7 +1662,7 @@ if update_buy_orders is not None:
             }
         
 
-        if row["status"] != "completed":
+        if row["status"] != "completed" or row["status"] != "archived":
             pre_payload["data"]["attributes"].pop("completed", None)
 
         # set final payload as JSON
