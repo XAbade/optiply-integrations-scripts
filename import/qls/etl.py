@@ -811,7 +811,7 @@ if deleted_sell_orders is not None:
         finally:
             # Creating a snapshot of the deleted sell_orders table 
             snapshot_records(deleted_sell_orders, "deleted_sell_orders", SNAPSHOT_DIR, pk="id")
-            del deleted_sell_orders
+    del deleted_sell_orders
 
 
 ## suppliers
