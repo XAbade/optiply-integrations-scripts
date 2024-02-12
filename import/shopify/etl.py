@@ -1017,7 +1017,9 @@ if (
 
 inventory_items_snap = get_snapshot("inventory_items", SNAPSHOT_DIR)
 
-if "mergedinfo" not in inventory_items_snap.columns:
+
+
+if inventory_items_snap is not None and "mergedinfo" not in inventory_items_snap.columns:
     inventory_items_snap["mergedinfo"] = ""
     inventory_items_snap = snapshot_records(
                 inventory_items_snap[
