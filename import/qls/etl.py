@@ -1409,31 +1409,40 @@ if buy_orders_v2 is not None:
     # Keeping only relevant columns
     buy_orders_v2 = buy_orders_v2[["id", "created", "cancelled", "customer_title", "status"]]
     buy_order_lines_v2 = buy_order_lines_v2[["id", "purchase_order_suppliers","purchase_order_products"]]
-    buy_order_lines_v2 = gs.explode_json_to_rows(buy_order_lines_v2, "purchase_order_suppliers")
-    buy_order_lines_v2 = buy_order_lines_v2[["id", "purchase_order_suppliers.supplier.name","purchase_order_products"]]
-    buy_order_lines_v2 = buy_order_lines_v2.rename(
-    columns={
-        "id": "buyOrderId",
-        "purchase_order_suppliers.supplier.name": "supplierName",
-    }
-    )
-
-    buy_order_lines_v2["purchase_order_products"] = buy_order_lines_v2["purchase_order_products"].fillna("[]")
-    buy_order_lines_v2 = buy_order_lines_v2[buy_order_lines_v2['purchase_order_products'] != "[]"]
-    buy_orders_v2 = buy_orders_v2.merge(buy_order_lines_v2, how="left", left_on="id", right_on="buyOrderId")
-
-    buy_orders_v2 = buy_orders_v2.rename(
+    #fillna  purchase_order_suppliers
+    buy_order_lines_v2["purchase_order_suppliers"] = buy_order_lines_v2["purchase_order_suppliers"].fillna("[]")
+    #drop lines where purchase_order_suppliers is []
+    buy_order_lines_v2 = buy_order_lines_v2[buy_order_lines_v2['purchase_order_suppliers'] != "[]"]
+    #if buy_order_lines_v2 is not empty, then explode purchase_order_suppliers
+    if not buy_order_lines_v2.empty:
+        buy_order_lines_v2 = gs.explode_json_to_rows(buy_order_lines_v2, "purchase_order_suppliers")
+        buy_order_lines_v2 = buy_order_lines_v2[["id", "purchase_order_suppliers.supplier.name","purchase_order_products"]]
+        buy_order_lines_v2 = buy_order_lines_v2.rename(
         columns={
-            "created": "placed",
-            "customer_title": "customer_reference",
-            "purchase_order_products": "products",
+            "id": "buyOrderId",
+            "purchase_order_suppliers.supplier.name": "supplierName",
         }
-    )
+        )
 
-    buy_orders_v2["totalValue"] = 0
-    buy_orders_v2["accountId"] = api_creds["account_id"]
-    buy_orders_v2["supplierName"] = buy_orders_v2["supplierName"].fillna("")
-    buy_orders_v2["cancelled"] = buy_orders_v2["cancelled"].fillna("")
+        buy_order_lines_v2["purchase_order_products"] = buy_order_lines_v2["purchase_order_products"].fillna("[]")
+        buy_order_lines_v2 = buy_order_lines_v2[buy_order_lines_v2['purchase_order_products'] != "[]"]
+        buy_orders_v2 = buy_orders_v2.merge(buy_order_lines_v2, how="left", left_on="id", right_on="buyOrderId")
+
+        buy_orders_v2 = buy_orders_v2.rename(
+            columns={
+                "created": "placed",
+                "customer_title": "customer_reference",
+                "purchase_order_products": "products",
+            }
+        )
+
+        buy_orders_v2["totalValue"] = 0
+        buy_orders_v2["accountId"] = api_creds["account_id"]
+        buy_orders_v2["supplierName"] = buy_orders_v2["supplierName"].fillna("")
+        buy_orders_v2["cancelled"] = buy_orders_v2["cancelled"].fillna("")
+    else:
+        buy_orders_v2 = None
+        buy_order_lines_v2 = None
 
 
 #if buy_orders exists and buy_orders_v2 exists, then merge them, else if buy_orders_v2 exists, then buy_orders = buy_orders_v2
@@ -1572,6 +1581,8 @@ if new_buy_orders is not None and suppliers_snapshot is not None:
     new_buy_orders = new_buy_orders.rename(columns={"optiply_id": "supplier_OP_id"})
     new_buy_orders = new_buy_orders.drop(columns=["name"])
     new_buy_orders = new_buy_orders[new_buy_orders["supplier_OP_id"].notnull()]
+else:
+    new_buy_orders = None
 
 if new_buy_orders is not None and not new_buy_orders.empty:
 
@@ -1624,7 +1635,8 @@ if new_buy_orders is not None and not new_buy_orders.empty:
     finally:
         # Filter out buy_orders without 'optiply_id' (Non posted records)
         new_buy_orders_ = new_buy_orders_[~new_buy_orders_["optiply_id"].isna()]
-        new_buy_orders_ = new_buy_orders_.drop(columns=["supplier_OP_id"])
+        if "supplier_OP_id" in new_buy_orders_.columns:
+            new_buy_orders_ = new_buy_orders_.drop(columns=["supplier_OP_id"])
         snapshot_records(new_buy_orders_, "buy_orders", SNAPSHOT_DIR, pk="buyOrderId")
         del new_buy_orders_
         
@@ -1789,20 +1801,24 @@ if orders_lines is not None and products is not None and orders_lines.empty == F
 if orders_lines_v2 is not None and products is not None:
     # Keeping only relevant columns
     orders_lines_v2 = orders_lines_v2[["id", "purchase_order_products", "purchase_order_suppliers"]]
+    orders_lines_v2["purchase_order_suppliers"] = orders_lines_v2["purchase_order_suppliers"].fillna("[]")
+    #drop lines where purchase_order_suppliers is []
+    orders_lines_v2 = orders_lines_v2[orders_lines_v2['purchase_order_suppliers'] != "[]"]
 
-    orders_lines_v2 = gs.explode_json_to_rows(orders_lines_v2, "purchase_order_suppliers")
-
-    orders_lines_v2 = orders_lines_v2[["id", "purchase_order_suppliers.supplier.name","purchase_order_products"]]
-
-    orders_lines_v2 = orders_lines_v2.rename(
-    columns={
-        "purchase_order_suppliers.supplier.name": "supplier_name",
-        "purchase_order_products": "products",
-    }
-    )
-
-    orders_lines_v2["products"] = orders_lines_v2["products"].fillna("[]")
-    orders_lines_v2 = orders_lines_v2[orders_lines_v2['products'] != "[]"]
+    #if orders_lines_v2 is not empty, then explode purchase_order_suppliers
+    if not orders_lines_v2.empty:
+        orders_lines_v2 = gs.explode_json_to_rows(orders_lines_v2, "purchase_order_suppliers")
+        orders_lines_v2 = orders_lines_v2[["id", "purchase_order_suppliers.supplier.name","purchase_order_products"]]
+        orders_lines_v2 = orders_lines_v2.rename(
+        columns={
+            "purchase_order_suppliers.supplier.name": "supplier_name",
+            "purchase_order_products": "products",
+        }
+        )
+        orders_lines_v2["products"] = orders_lines_v2["products"].fillna("[]")
+        orders_lines_v2 = orders_lines_v2[orders_lines_v2['products'] != "[]"]
+    else:
+        orders_lines_v2 = None
 
 
 if orders_lines_v2 is not None and products is not None and orders_lines_v2.empty == False:
@@ -2385,6 +2401,7 @@ if update_receipt_lines is not None:
 ### receipt_lines V2
 receipt_lines_v2 = input_data.get("buy_orders_by_id_v2")
 
+
 #if receipt_lines_v2 is not None, then keep only the lines where status is not cancelled
 if receipt_lines_v2 is not None:
     receipt_lines_v2 = receipt_lines_v2[receipt_lines_v2["status"] != "cancelled"]
@@ -2398,15 +2415,19 @@ if receipt_lines_v2 is not None:
         receipt_lines_v2["id"] = receipt_lines_v2["id"].astype(str)
         receipt_lines_v2 = receipt_lines_v2[receipt_lines_v2["id"].isin(list(buy_orders_ids["id"]))]
         del buy_orders_ids
+    
+    #if receipt_lines_v2 not empty, then keep only the lines where purchase_order_products is not empty
+    if not receipt_lines_v2.empty:
+        
+        #explode purchase_order_products
+        receipt_lines_v2 = gs.explode_json_to_rows(receipt_lines_v2, "purchase_order_products")
+        #keep only id, purchase_order_products.amount','purchase_order_products.purchase_order_label_products'
+        receipt_lines_v2 = receipt_lines_v2[["purchase_order_products.id", "purchase_order_products.purchase_order_label_products"]]
+        #delete rows where purchase_order_products.purchase_order_label_products  len is 0
+        receipt_lines_v2 = receipt_lines_v2[receipt_lines_v2['purchase_order_products.purchase_order_label_products'].apply(len) > 0]
+    else:
+        receipt_lines_v2 = None
 
-    #explode purchase_order_products
-    receipt_lines_v2 = gs.explode_json_to_rows(receipt_lines_v2, "purchase_order_products")
-    #keep only id, purchase_order_products.amount','purchase_order_products.purchase_order_label_products'
-    receipt_lines_v2 = receipt_lines_v2[["purchase_order_products.id", "purchase_order_products.purchase_order_label_products"]]
-    #delete rows where purchase_order_products.purchase_order_label_products  len is 0
-    receipt_lines_v2 = receipt_lines_v2[receipt_lines_v2['purchase_order_products.purchase_order_label_products'].apply(len) > 0]
-
-     #if receipt_lines_v2 is not none or empty creTE COLUMNS ASD =1
     if receipt_lines_v2 is not None and not receipt_lines_v2.empty:
         receipt_lines_v2 = gs.explode_json_to_rows(receipt_lines_v2, "purchase_order_products.purchase_order_label_products")
         #keep only id, 'purchase_order_products.purchase_order_label_products.amount', 'purchase_order_products.purchase_order_label_products.created'],
