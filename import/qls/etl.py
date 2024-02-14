@@ -1862,8 +1862,9 @@ if orders_lines_v2 is not None:
     #import products snapshot
     products = get_snapshot("products", SNAPSHOT_DIR)
 
+
     #get "price","price_cost" and "stockLevel" from products snapshot to orders_lines_v2 by articleCode
-    if not products.empty:
+    if not products.empty and not orders_lines_v2.empty:
         products = products[["articleCode", "optiply_id", "price_cost"]].rename(columns={"optiply_id": "product_optiply_id"})
         orders_lines_v2 = orders_lines_v2.merge(
             products[["articleCode", "product_optiply_id", "price_cost"]],
@@ -1872,11 +1873,11 @@ if orders_lines_v2 is not None:
         )
         del products
 
-    #filling empty values
-    orders_lines_v2["product_optiply_id"] = orders_lines_v2["product_optiply_id"].fillna("")
-    orders_lines_v2["price_cost"] = orders_lines_v2["price_cost"].fillna(0)
-    orders_lines_v2["quantity"] = orders_lines_v2["quantity"].fillna(0)
-    orders_lines_v2["articleCode"] = orders_lines_v2["articleCode"].fillna("")
+        #filling empty values
+        orders_lines_v2["product_optiply_id"] = orders_lines_v2["product_optiply_id"].fillna("")
+        orders_lines_v2["price_cost"] = orders_lines_v2["price_cost"].fillna(0)
+        orders_lines_v2["quantity"] = orders_lines_v2["quantity"].fillna(0)
+        orders_lines_v2["articleCode"] = orders_lines_v2["articleCode"].fillna("")
 
 #Merge orders_lines_v2 with orders_lines if they both exist and not empty else equal orders_lines to orders_lines_v2
 if orders_lines_v2 is not None and not orders_lines_v2.empty and orders_lines is not None and not orders_lines.empty:
