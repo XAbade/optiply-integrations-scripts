@@ -1996,10 +1996,10 @@ if new_orders_lines is not None and not new_orders_lines.empty and op_buy_orders
         del add_orderlines_to_snap
 
 
-    #convert buyOrderId to int
-    op_buy_orders["id"] = op_buy_orders["id"].astype(int)
-    #convert new_orders_lines["buyOrderId"] to int
-    new_orders_lines["buyOrderId"] = new_orders_lines["buyOrderId"].astype(int)
+    #convert buyOrderId to str
+    op_buy_orders["id"] = op_buy_orders["id"].astype(str)
+    #convert new_orders_lines["buyOrderId"] to str
+    new_orders_lines["buyOrderId"] = new_orders_lines["buyOrderId"].astype(str)
     # Remove from new_orders_lines the rows where op_order_lines['id'] == new_orders_lines['buyOrderId']
     new_orders_lines = new_orders_lines[~new_orders_lines["buyOrderId"].isin(list(op_buy_orders["id"]))]
 
