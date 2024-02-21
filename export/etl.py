@@ -48,22 +48,21 @@ target = data[0]['target']
 print(f"DEBUG: Target is {target}")
 
 # define Export defaults according to Tap
-# Taps to where we export buyOrders:
-default_export_buy_orders = target in [
-    "exact",
-    "montapacking",
-    "qls",
-    "qlsv2",
-    "zohobooks",
-    "zoho-inventory"
-    ]
+# Taps to where we export buyOrders: (checks if StartsWith because sometimes there are new versions like odoo-v3 or qlvv2)
+default_export_buy_orders = (
+    target.startswith("exact")
+    or target.startswith("montapacking")
+    or target.startswith("qls")
+    or target.startswith("zohobooks")
+    or target.startswith("zoho-inventory")
+    or target.startswith("odoo")          
+    )
 
 # Taps to where we export stock updates: (checks if StartsWith because sometimes there are new versions like shopify-v2 or woocommerce-v2)
-default_export_stock = target.startswith("shopify") or target.startswith("woocommerce")
-# default_export_stock = target in [
-#     "shopify-v2",
-#     "woocommerce"
-#     ]
+default_export_stock = (
+    target.startswith("shopify")
+    or target.startswith("woocommerce")
+    )
 
 # # Taps to where we export receipts:
 # default_export_receipts = target in [
