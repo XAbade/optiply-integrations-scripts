@@ -157,8 +157,12 @@ def concat_columns(df, columns, sep='_|_'):
     selected = df[columns].astype(str)
     
     # Concatenate the selected columns for each row
-    concatenated = selected.apply(lambda x: sep.join(x), axis=1)
-    return concatenated
+    concatenated = selected.agg(sep.join, axis=1)
+    
+    # Create a DataFrame with a single column
+    concatenated_df = pd.DataFrame(concatenated, columns=['concat_attributes'])
+    
+    return concatenated_df
 
 def convert_to_int(value):
     try:
@@ -2022,6 +2026,16 @@ if (
 ):
     state_json = None
 
+if new_orders_lines is not None and not new_orders_lines.empty:
+    #convert new_orders_lines['buyOrderId'] to int 
+    new_orders_lines["buyOrderId"] = new_orders_lines["buyOrderId"].astype(str)
+    #remove .0 from new_orders_lines["buyOrderId"]
+    new_orders_lines["buyOrderId"] = new_orders_lines["buyOrderId"].str.replace('.0', '', regex=False)  
+if buy_orders_ids is not None and not buy_orders_ids.empty:
+    #remove .0 from buy_orders_ids['buyOrderId '] and convert it to str
+    buy_orders_ids["buyOrderId"] = buy_orders_ids["buyOrderId"].astype(str)
+    buy_orders_ids["buyOrderId"] = buy_orders_ids["buyOrderId"].str.replace('.0', '', regex=False)
+
 if new_orders_lines is not None and buy_orders_ids is not None:
     # Preparing the URL
     new_orders_lines_ = new_orders_lines.copy()
@@ -2105,6 +2119,12 @@ if update_orders_lines is not None:
     update_orders_lines["concat_data"] = update_orders_lines["quantity"].astype(str) + "_|_" + update_orders_lines["price_cost"].astype(str)
     buy_orders_lines_ids["concat_data"] = buy_orders_lines_ids["quantity"].astype(str) + "_|_" + buy_orders_lines_ids["price_cost"].astype(str)
     #get concat_data column from buy_orders_lines_ids to update_orders_lines using id as key
+
+    #convert buy_orders_lines_ids["id"] to str
+    buy_orders_lines_ids["id"] = buy_orders_lines_ids["id"].astype(str) 
+    #convert update_orders_lines["id"] to str
+    update_orders_lines["id"] = update_orders_lines["id"].astype(str)
+
     update_orders_lines = update_orders_lines.merge(
         buy_orders_lines_ids[["id", "concat_data"]],
         how="left",
@@ -2453,8 +2473,14 @@ if receipt_lines_v2 is not None:
         receipt_lines_v2 = receipt_lines_v2.drop(columns=["delivery_id_date"])
         #get orders_lines snapshot
         orders_lines = get_snapshot("orders_lines", SNAPSHOT_DIR)
+        if receipt_lines_v2 is not None and not receipt_lines_v2.empty:
+            receipt_lines_v2["id"] = receipt_lines_v2["id"].astype(str)
+
         #if orders_lines is not empty, then merge receipt_lines_v2 with orders_lines
         if orders_lines is not None and not orders_lines.empty:
+            #convert orders_lines["id"] to str
+            orders_lines["id"] = orders_lines["id"].astype(str)
+
             receipt_lines_v2 = receipt_lines_v2.merge(
                 orders_lines[["id", "optiply_id"]],
                 how="left",
