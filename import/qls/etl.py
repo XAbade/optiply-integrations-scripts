@@ -60,20 +60,6 @@ else:
 print(f"Sync product deletions: {sync_product_deletions}")
 
 #--------------------------------------------------------------
-
-# option to not sync lot size from master cartons
-# if os.path.exists(job_state_path):
-#     job_state = read_json_file(job_state_path)
-#     sync_lotsize_from_mastercartons = job_state.get("sync_lotsize_from_mastercartons", True)
-#     sync_sp_price = job_state.get("sync_sp_price", True)
-# else:
-#     sync_lotsize_from_mastercartons = True
-#     sync_sp_price = True
-
-# print(f"Sync lotsize from mastercartons: {sync_lotsize_from_mastercartons}")
-# print(f"Sync sp price: {sync_sp_price}")
-#--------------------------------------------------------------
-
 # Get config
 config_path = f"./config.json"
 if os.path.exists(config_path):
@@ -92,7 +78,11 @@ else:
 print(f"Sync lotsize from mastercartons: {sync_lotsize_from_mastercartons}")
 print(f"Sync sp price: {sync_sp_price}")
 #--------------------------------------------------------------
-
+# Backup config
+import shutil
+backup_path = os.path.join(SNAPSHOT_DIR, "config_qls_backup.json")
+shutil.copy(config_path, backup_path)
+#--------------------------------------------------------------
 if os.path.exists(state_path):
     with open(state_path) as f:
         state_json = json.load(f)  # default as False (only get the)
@@ -192,6 +182,8 @@ if products_stock is not None:
     products_stock["amount_available"] = pd.to_numeric(products_stock["amount_available"], errors='coerce')
     products_stock["amount_backorder"] = pd.to_numeric(products_stock["amount_backorder"], errors='coerce')
     products_stock["amount_internally_moving"] = pd.to_numeric(products_stock["amount_internally_moving"], errors='coerce')
+    # set minimum amount_internally_moving to 0, any negative value will be set to 0
+    products_stock["amount_internally_moving"] = products_stock["amount_internally_moving"].clip(lower=0)
 
     products_stock["stockLevel"] = products_stock["amount_available"] - products_stock["amount_backorder"] + products_stock["amount_internally_moving"]
 
