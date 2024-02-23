@@ -2244,8 +2244,11 @@ receipt_lines_snapshot = get_snapshot("receipt_lines", SNAPSHOT_DIR)
 if receipt_lines_snapshot is not None:
     receipt_lines_snapshot["uuid"] = receipt_lines_snapshot["uuid"].astype(str)
 
-if receipt_lines_snapshot is not None and receipt_lines is not None:
+    if len(receipt_lines_snapshot) == 0:
+        receipt_lines_snapshot = None
 
+
+if receipt_lines_snapshot is not None and receipt_lines is not None:
     # mask to filter in/out the receipt_lines present on the snapshot
     receipt_lines["uuid"] = receipt_lines["uuid"].astype(str)
     mask = receipt_lines["uuid"].isin(list(receipt_lines_snapshot["uuid"]))
