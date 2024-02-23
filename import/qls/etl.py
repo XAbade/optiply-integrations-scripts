@@ -184,6 +184,7 @@ if products_stock is not None:
     products_stock["amount_internally_moving"] = pd.to_numeric(products_stock["amount_internally_moving"], errors='coerce')
     # set minimum amount_internally_moving to 0, any negative value will be set to 0
     products_stock["amount_internally_moving"] = products_stock["amount_internally_moving"].clip(lower=0)
+    products_stock["amount_backorder"] = products_stock["amount_backorder"].clip(lower=0)
 
     products_stock["stockLevel"] = products_stock["amount_available"] - products_stock["amount_backorder"] + products_stock["amount_internally_moving"]
 
