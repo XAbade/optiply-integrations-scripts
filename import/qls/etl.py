@@ -248,6 +248,7 @@ if products is not None and products_stock is not None:
 
 stock_variation = get_snapshot("products", SNAPSHOT_DIR)
 if stock_variation is not None and not stock_variation.empty and products_stock is not None and not products_stock.empty:
+    stock_variation = stock_variation.drop(columns=["optiply_id", "concat_attributes"])
     #keep only lines where status is enabled
     stock_variation = stock_variation[stock_variation["status"] == "enabled"]
     if not stock_variation.empty:
@@ -303,6 +304,35 @@ else:
 
 
 products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
+if products_snapshot is not None:
+    #create column status and set it to enabled if it doesn't exist
+    if "status" not in products_snapshot.columns:
+        products_snapshot["status"] = "enabled"
+        #force concat_attributes to be string
+        products_snapshot["concat_attributes"] = products_snapshot["concat_attributes"].astype(str)
+        products_snapshot["concat_attributes"] = products_snapshot["concat_attributes"].apply(lambda x: x if x.endswith("_|_enabled") or x.endswith("deleted") else x + "_|_enabled")
+
+    if "assembled" not in products_snapshot.columns:
+        products_snapshot["assembled"] = False
+        #save products_snapshot to csv
+        snapshot_records(products_snapshot, "products", SNAPSHOT_DIR, pk="articleCode")
+        products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
+    #if assembled is not nan, set it to true, else set it to false
+    products_snapshot["assembled"] = products_snapshot["assembled"].apply(lambda x: True if x == True else False)
+    
+
+    products_snapshot["articleCode"] = products_snapshot["articleCode"].astype(str)
+    #check if concat_attributes exists in products_snapshot and if it doesn't, create it empty
+    if "concat_attributes" not in products_snapshot.columns:
+        products_snapshot["concat_attributes"] = ""
+
+        #check if concat_attributes is nan in any row and if it is, replace it with a string containing info from columns "price","name","skuCode","stockLevel","articleCode","eanCode" using _|_ as separator
+        products_snapshot["concat_attributes"] = products_snapshot["concat_attributes"].fillna(products_snapshot[["price","name","skuCode","stockLevel","articleCode","eanCode", "status"]].astype(str).agg('_|_'.join, axis=1))
+    
+#save products_snapshot to csv
+    snapshot_records(products_snapshot, "products", SNAPSHOT_DIR, pk="articleCode")
+    products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
+
 if products_snapshot is not None and products is not None:
 
     # mask to filter in/out the products present on the snapshot
@@ -330,7 +360,6 @@ if products_snapshot is not None and products is not None:
 else:
     new_products = products
     update_products = None
-
 
 if update_products is not None:
 
