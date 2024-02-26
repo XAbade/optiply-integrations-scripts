@@ -176,7 +176,16 @@ def check_price(preco):
 
 ###
 products = input.get("products", dtype="object")
+#drop duplicates on products by id
+if products is not None:
+    products = products.drop_duplicates(subset=['id'], keep='last')
+
 products_stock = input.get("products_stock", dtype="object")
+#drop duplicates on products_stock by id
+if products_stock is not None:
+    products_stock = products_stock.drop_duplicates(subset=['id'], keep='last')
+
+
 
 if products_stock is not None:
     products_stock["amount_available"] = pd.to_numeric(products_stock["amount_available"], errors='coerce')
@@ -228,6 +237,10 @@ if products is not None and products_stock is not None:
     products["name"] = products["name"].str.replace(r"^\s+", "")
 
     supplier_products_bundle = input.get("supplier_products", dtype="object")
+    #drop duplicates on supplier_products by id
+    if supplier_products_bundle is not None:
+        supplier_products_bundle = supplier_products_bundle.drop_duplicates(subset=['id'], keep='last')
+    
     #keep only id and bundle_products columns from supplier_products
     if supplier_products_bundle is not None:
         supplier_products_bundle = supplier_products_bundle[["id", "bundle_products"]]
@@ -950,6 +963,9 @@ suppliers_snapshot = get_snapshot("suppliers", SNAPSHOT_DIR)
 ## supplier_products
 
 supplier_products = input.get("supplier_products", dtype="object")
+#drop duplicates on supplier_products by id
+if supplier_products is not None:
+    supplier_products = supplier_products.drop_duplicates(subset=['id'], keep='last')
 supplier_products_snapshot = get_snapshot("supplier_products", SNAPSHOT_DIR)
 delete_supplier_products = None
 
@@ -1715,7 +1731,13 @@ if deleted_buy_orders is not None:
 
 ### order_lines (buy order by Id) - 
 orders_lines = input.get("buy_orders_by_id", dtype="object")
+#drop duplicate lines from orders_lines
+if orders_lines is not None:
+    orders_lines = orders_lines.drop_duplicates(subset=["id"])
 orders_lines_v2 = input.get("buy_orders_by_id_v2", dtype="object")
+#drop duplicate lines from orders_lines_v2
+if orders_lines_v2 is not None:
+    orders_lines_v2 = orders_lines_v2.drop_duplicates(subset=["id"])
 buy_orders_ids = get_snapshot("buy_orders", SNAPSHOT_DIR)
 products = get_snapshot("products", SNAPSHOT_DIR)
 deleted_buy_orders_snapshot = get_snapshot("deleted_buy_orders", SNAPSHOT_DIR)
