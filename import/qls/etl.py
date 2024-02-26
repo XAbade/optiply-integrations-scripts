@@ -184,6 +184,10 @@ if products_stock is not None:
 
 
 if products_stock is not None:
+    #drop lines where amount_available, amount_backorder and amount_internally_moving is null
+    products_stock = products_stock[products_stock["amount_available"].notna()]
+    products_stock = products_stock[products_stock["amount_backorder"].notna()]
+    products_stock = products_stock[products_stock["amount_internally_moving"].notna()]
     products_stock["amount_available"] = pd.to_numeric(products_stock["amount_available"], errors='coerce')
     products_stock["amount_backorder"] = pd.to_numeric(products_stock["amount_backorder"], errors='coerce')
     products_stock["amount_internally_moving"] = pd.to_numeric(products_stock["amount_internally_moving"], errors='coerce')
@@ -221,7 +225,7 @@ if products is not None and products_stock is not None:
 
     products = products.merge(
         products_stock,
-        how="left",
+        how="inner",
         left_on="articleCode",
         right_on="articleCode",
     )
