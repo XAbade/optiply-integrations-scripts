@@ -374,7 +374,7 @@ if new_products is not None:
     # Preparing the URL
     new_products_ = new_products.copy()
     del new_products
-    new_products_ = new_products_.reset_index()
+    new_products_ = new_products_.reset_index(drop=True)
     url = f"https://api.optiply.com/v1/products?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
     new_products_["optiply_id"] = None
@@ -669,7 +669,7 @@ if new_orders is not None:
     # Preparing the URL
 
     new_orders_ = new_orders.copy()
-    new_orders_ = new_orders_.reset_index()
+    new_orders_ = new_orders_.reset_index(drop=True)
 
     url = f"https://api.optiply.com/v1/sellOrders?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
@@ -873,7 +873,7 @@ if new_suppliers is not None:
 
     new_suppliers_ = new_suppliers.copy()
     del new_suppliers
-    new_suppliers_ = new_suppliers_.reset_index()
+    new_suppliers_ = new_suppliers_.reset_index(drop=True)
     url = f"https://api.optiply.com/v1/suppliers?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
     new_suppliers_["optiply_id"] = None
@@ -1229,7 +1229,7 @@ if new_supplier_products is not None and not new_supplier_products.empty:
     # Preparing the URL
     new_supplier_products_ = new_supplier_products.copy()
     del new_supplier_products
-    new_supplier_products_ = new_supplier_products_.reset_index()
+    new_supplier_products_ = new_supplier_products_.reset_index(drop=True)
     url = f"https://api.optiply.com/v1/supplierProducts?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
     new_supplier_products_["supplierproduct_OP_id"] = None
     # Iterating supplier_products
@@ -1591,7 +1591,7 @@ if new_buy_orders is not None and not new_buy_orders.empty:
 
     new_buy_orders_ = new_buy_orders.copy()
     del new_buy_orders
-    new_buy_orders_ = new_buy_orders_.reset_index()
+    new_buy_orders_ = new_buy_orders_.reset_index(drop=True)
     url = f"https://api.optiply.com/v1/buyOrders?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
     new_buy_orders_["optiply_id"] = None
@@ -2034,7 +2034,7 @@ if new_orders_lines is not None and buy_orders_ids is not None:
     # Preparing the URL
     new_orders_lines_ = new_orders_lines.copy()
     del new_orders_lines
-    new_orders_lines_ = new_orders_lines_.reset_index()
+    new_orders_lines_ = new_orders_lines_.reset_index(drop=True)
     url = f"https://api.optiply.com/v1/buyOrderLines?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
     new_orders_lines_["optiply_id"] = None
@@ -2305,7 +2305,7 @@ if new_receipt_lines is not None and buy_orders_lines_ids is not None and not bu
     # Preparing the URL
     new_receipt_lines_ = new_receipt_lines.copy()
     del new_receipt_lines
-    new_receipt_lines_ = new_receipt_lines_.reset_index()
+    new_receipt_lines_ = new_receipt_lines_.reset_index(drop=True)
     url = f"https://api.optiply.com/v1/receiptLines?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
     new_receipt_lines_["optiply_id"] = None
@@ -2502,7 +2502,7 @@ if receipt_lines_v2 is not None:
 
     receipt_lines_v2_ = receipt_lines_v2.copy()
     del receipt_lines_v2
-    receipt_lines_v2_ = receipt_lines_v2_.reset_index()
+    receipt_lines_v2_ = receipt_lines_v2_.reset_index(drop=True)
     url = f"https://api.optiply.com/v1/receiptLines?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
     receipt_lines_v2_["optiply_id"] = None
