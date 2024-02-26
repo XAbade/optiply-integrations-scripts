@@ -154,16 +154,12 @@ def concat_columns(df, columns, sep='_|_'):
     
     return concatenated_df
 
-def convert_to_int(value):
+def try_convert_to_int(value):
     try:
-        # Attempt to convert to float and then to int
-        value_float = float(value)
-        if not value_float.is_integer():
-            raise ValueError("Non-integer float")
-        return int(value_float)
-    except (ValueError, TypeError):
-        # If conversion fails or value is not an integer float, return the original value
-        return value
+        return str(int(float(value)))
+    except (TypeError, ValueError):
+        return str(value)
+    
 
 def check_price(preco):
     #if preco str, convert to float and round to 2 decimals
@@ -196,7 +192,7 @@ if products_stock is not None:
     products_stock["amount_backorder"] = products_stock["amount_backorder"].clip(lower=0)
     products_stock["stockLevel"] = products_stock["amount_available"] - products_stock["amount_backorder"] + products_stock["amount_internally_moving"]
     products_stock = products_stock[["id", "stockLevel"]]
-    products_stock["stockLevel"] = products_stock["stockLevel"].apply(convert_to_int)
+    products_stock["stockLevel"] = products_stock["stockLevel"].apply(try_convert_to_int)
     products_stock = products_stock.rename(columns={"id": "articleCode"})
 
 if products is not None and products_stock is not None:
@@ -1478,7 +1474,7 @@ if buy_orders_snapshot is not None and "status" not in buy_orders_snapshot.colum
 
 # if customer_reference ends with .0, then convert to int
 if buy_orders is not None:
-    buy_orders["customer_reference"]  = buy_orders["customer_reference"].apply(convert_to_int)
+    buy_orders["customer_reference"]  = buy_orders["customer_reference"].apply(try_convert_to_int)
 
 # if buy_orders.customer_reference is in export_optiply_buy_orders.id, then add it to the buy_orders.snapshot.csv
 export_buy_orders_snap = get_snapshot("export_optiply_buy_orders", SNAPSHOT_DIR)
@@ -1523,9 +1519,8 @@ else:
 
 buy_orders_snapshot = get_snapshot("buy_orders", SNAPSHOT_DIR)
 if buy_orders_snapshot is not None and buy_orders is not None:
-    buy_orders_snapshot["buyOrderId"] = buy_orders_snapshot["buyOrderId"].astype(str)
-    # mask to filter in/out the buy_orders present on the snapshot
-    buy_orders["buyOrderId"] = buy_orders["buyOrderId"].astype(str)
+    buy_orders_snapshot["buyOrderId"] = buy_orders_snapshot["buyOrderId"].apply(try_convert_to_int)
+    buy_orders["buyOrderId"] = buy_orders["buyOrderId"].apply(try_convert_to_int)
     mask = buy_orders["buyOrderId"].isin(list(buy_orders_snapshot["buyOrderId"]))
 
     # Applying the Mask
@@ -1604,7 +1599,7 @@ if new_buy_orders is not None and not new_buy_orders.empty:
     new_buy_orders = new_buy_orders[new_buy_orders["status"] != "completed"]
     new_buy_orders = new_buy_orders[new_buy_orders["status"] != "archived"]
     # Preparing the URL
-
+    
     new_buy_orders_ = new_buy_orders.copy()
     del new_buy_orders
     new_buy_orders_ = new_buy_orders_.reset_index(drop=True)
