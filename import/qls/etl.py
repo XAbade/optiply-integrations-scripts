@@ -1602,8 +1602,10 @@ if new_buy_orders is not None and not new_buy_orders.empty:
     #drop lines where status is completed
     new_buy_orders = new_buy_orders[new_buy_orders["status"] != "completed"]
     new_buy_orders = new_buy_orders[new_buy_orders["status"] != "archived"]
+    new_buy_orders = new_buy_orders[new_buy_orders["status"] != "closed"]
+    new_buy_orders = new_buy_orders[new_buy_orders["status"] != "draft"]
     # Preparing the URL
-    
+
     new_buy_orders_ = new_buy_orders.copy()
     del new_buy_orders
     new_buy_orders_ = new_buy_orders_.reset_index(drop=True)
@@ -1658,6 +1660,7 @@ if new_buy_orders is not None and not new_buy_orders.empty:
 if update_buy_orders is not None:
     buy_orders_snapshot = buy_orders_snapshot[buy_orders_snapshot["status"] != "completed"]
     buy_orders_snapshot = buy_orders_snapshot[buy_orders_snapshot["status"] != "archived"]
+    buy_orders_snapshot = buy_orders_snapshot[buy_orders_snapshot["status"] != "closed"]
 
     #update_buy_orders = update_buy_orders[update_buy_orders["status"] == "completed"]
     #keep only lines from update_buy_orders that are in buy_orders_snapshot
@@ -1894,6 +1897,9 @@ if orders_lines_v2 is not None:
 
         #filling empty values
         orders_lines_v2["product_optiply_id"] = orders_lines_v2["product_optiply_id"].fillna("")
+        #set product_optiply_id as int
+        orders_lines_v2 = orders_lines_v2[orders_lines_v2['product_optiply_id'] != ""]
+        orders_lines_v2["product_optiply_id"] = orders_lines_v2["product_optiply_id"].astype(int)
         orders_lines_v2["price_cost"] = orders_lines_v2["price_cost"].fillna(0)
         orders_lines_v2["quantity"] = orders_lines_v2["quantity"].fillna(0)
         orders_lines_v2["articleCode"] = orders_lines_v2["articleCode"].fillna("")
