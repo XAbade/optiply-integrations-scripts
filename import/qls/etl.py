@@ -126,9 +126,11 @@ input = gs.Reader(INPUT_DIR)
 
 def integer_converter(value):
     try:
+        #convert value to str
+        value = str(value)
         return str(value.split(".")[0])
     except:
-        return ""
+        return value
 
 def extract_decimals(value):
     return value.replace("Decimal", "")
@@ -296,8 +298,8 @@ if products is not None:
     products["stockLevel"] = products["stockLevel"].apply(round_to_2)
     products["price"] = products["price_store"].apply(round_to_2)
     products["price_cost"] = products["price_cost"].apply(round_to_2)
-    products["eanCode"] = products["eanCode"].apply(integer_converter)
     products["eanCode"] = products["eanCode"].astype(str)
+    products["eanCode"] = products["eanCode"].apply(integer_converter)
     products["skuCode"] = products["skuCode"].fillna("")
     products["eanCode"] = products["eanCode"].fillna("")
     products["unlimitedStock"] = False
@@ -2453,6 +2455,8 @@ receipt_lines_v2 = input_data.get("buy_orders_by_id_v2")
 
 #if receipt_lines_v2 is not None, then keep only the lines where status is not cancelled
 if receipt_lines_v2 is not None:
+    #drop lines where purchase_order_products is []
+    receipt_lines_v2 = receipt_lines_v2[receipt_lines_v2['purchase_order_products'] != "[]"]
     receipt_lines_v2 = receipt_lines_v2[receipt_lines_v2["status"] != "cancelled"]
     receipt_lines_v2 = receipt_lines_v2[["id", "purchase_order_products"]]
     receipt_lines_v2 = receipt_lines_v2[receipt_lines_v2['purchase_order_products'].apply(len) > 0]
