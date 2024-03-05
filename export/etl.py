@@ -48,7 +48,7 @@ target = data[0]['target']
 print(f"DEBUG: Target is {target}")
 
 # define Export defaults according to Tap
-# Taps to where we export buyOrders: (checks if StartsWith because sometimes there are new versions like odoo-v3 or qlvv2)
+# Taps to where we export buyOrders:
 default_export_buy_orders = (
     target.startswith("exact")
     or target.startswith("montapacking")
@@ -295,6 +295,9 @@ if export_stock:
         # payload.to_csv(f"{OUTPUT_DIR}/UpdateInventory.csv",index=False)
         gs.to_singer(payload, "UpdateInventory", OUTPUT_DIR)
 
+else:
+    print("Skipping itemDeliveries, not needed for this Tenant!")
+
 # BUYORDERS ---------------------------------------------------------------------
 ## Getting BuyOrders from Optiply
         
@@ -336,6 +339,7 @@ if export_buy_orders:
             "attributes.remoteIdMap",
             "attributes.supplierId",  # Will merge with suppliers data
             "attributes.remoteDataSyncedToDate",
+            "attributes.expectedDeliveryDate",
             "relationships.buyOrderLines.links.related",  # Necessary to get the order lines
         ]
 
@@ -349,6 +353,7 @@ if export_buy_orders:
                 "attributes.placed": "placed",
                 "attributes.supplierId": "supplierId",
                 "attributes.remoteIdMap": "remoteId",
+                "attributes.expectedDeliveryDate": "delivery_date",
             }
         )
 
@@ -399,14 +404,13 @@ if export_buy_orders:
     if not suppliers.empty:
         # Explode the attributes to get the updatedAt and the deliveryTime
         suppliers = gs.explode_json_to_cols(suppliers, "attributes")
-        filter_cols =  ["id", "attributes.deliveryTime", "attributes.updatedAt", "attributes.name", "attributes.remoteIdMap"]
+        filter_cols =  ["id", "attributes.updatedAt", "attributes.name", "attributes.remoteIdMap"]
         suppliers_cols = [col for col in filter_cols if col in suppliers.columns]
         suppliers = suppliers[suppliers_cols]
 
         # Rename the columns
         suppliers = suppliers.rename(
             columns={
-                "attributes.deliveryTime": "deliveryTime",
                 "attributes.updatedAt": "updated_at",
                 "attributes.name": "supplier_name",
             }
@@ -453,15 +457,9 @@ if export_buy_orders:
             buyOrders = buyOrders.merge(
                 suppliers_monta, how="left", left_on="supplierId", right_on="supplier_id"
             )
-        # In case of a null deliveryTime will set to zero.
-        buyOrders["deliveryTime"] = buyOrders["deliveryTime"].fillna(0)
-        buyOrders["deliveryTime"] = buyOrders["deliveryTime"].astype("int64")
 
-        # Convering deliveryTime from integer to days timedelta
-        buyOrders["deliveryTime"] = pd.to_timedelta(buyOrders["deliveryTime"], "d")
         buyOrders["placed"] = pd.to_datetime(buyOrders["placed"])
-        buyOrders["delivery_date"] = buyOrders["placed"] + buyOrders["deliveryTime"]
-        buyOrders = buyOrders.drop(columns="deliveryTime")
+        buyOrders["delivery_date"] = pd.to_datetime(buyOrders["delivery_date"])
 
         if import_buyOrders_snap is not None and not import_buyOrders_snap.empty and "Warehouse" in import_buyOrders_snap.columns:
             buyOrders = buyOrders.merge(
@@ -642,3 +640,6 @@ if export_buy_orders:
         )
         # Creating the singer file
         gs.to_singer(buyOrders, "BuyOrders", OUTPUT_DIR)
+
+else:
+    print("Skipping buyOrders, not needed for this Tenant!")
