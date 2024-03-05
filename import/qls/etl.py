@@ -290,6 +290,9 @@ if stock_variation is not None and not stock_variation.empty and products_stock 
             stock_variation = stock_variation[["name", "articleCode", "suppliers", "skuCode", "price_store", "price_cost", "eanCode", "assembled", "stockLevel"]]
             #copy articleCode to id
             stock_variation["id"] = stock_variation["articleCode"]
+else:
+    stock_variation=None
+
 del products_stock
 products = pd.concat([products, stock_variation], ignore_index=True)
 del stock_variation 
@@ -463,7 +466,8 @@ if sync_product_deletions and products is not None and products_snapshot is not 
     print("Syncing product deletions...")
 
     # keep only status=enabled products from products_snapshot
-    products_snapshot_ = products_snapshot[products_snapshot["status"] == "enabled"]
+    #products_snapshot_ = products_snapshot[products_snapshot["status"] == "enabled"]
+    products_snapshot_ = products_snapshot
 
     # create deleted_products dataframe with products that are in the snap_products but not in the products
     products["articleCode"] = products["articleCode"].astype("str")
@@ -1660,9 +1664,9 @@ if new_buy_orders is not None and not new_buy_orders.empty:
 
 #keep only the lines where status is completed
 if update_buy_orders is not None:
-    buy_orders_snapshot = buy_orders_snapshot[buy_orders_snapshot["status"] != "completed"]
-    buy_orders_snapshot = buy_orders_snapshot[buy_orders_snapshot["status"] != "archived"]
-    buy_orders_snapshot = buy_orders_snapshot[buy_orders_snapshot["status"] != "closed"]
+    #buy_orders_snapshot = buy_orders_snapshot[buy_orders_snapshot["status"] != "completed"]
+    #buy_orders_snapshot = buy_orders_snapshot[buy_orders_snapshot["status"] != "archived"]
+    #buy_orders_snapshot = buy_orders_snapshot[buy_orders_snapshot["status"] != "closed"]
 
     #update_buy_orders = update_buy_orders[update_buy_orders["status"] == "completed"]
     #keep only lines from update_buy_orders that are in buy_orders_snapshot
@@ -1692,7 +1696,7 @@ if update_buy_orders is not None:
             }
         
 
-        if row["status"] != "completed" or row["status"] != "archived":
+        if row["status"] != "completed" and row["status"] != "archived" and row["status"] != "closed":
             pre_payload["data"]["attributes"].pop("completed", None)
 
         # set final payload as JSON
@@ -1913,6 +1917,16 @@ elif orders_lines_v2 is not None and not orders_lines_v2.empty:
     orders_lines = orders_lines_v2
     #drop orders_lines_v2
     del orders_lines_v2
+
+#import buy_orders snapshot
+buy_orders_snapshot = get_snapshot("buy_orders", SNAPSHOT_DIR)
+#keep only buy_orders_snapshot lines where cancelled is not NaN
+buy_orders_snapshot = buy_orders_snapshot[~buy_orders_snapshot["cancelled"].notna()]
+#keep only the lines where buyOrderId is in buy_orders_snapshot['id']
+if orders_lines is not None and not orders_lines.empty and buy_orders_snapshot is not None and not buy_orders_snapshot.empty:
+    orders_lines["buyOrderId"] = orders_lines["buyOrderId"].astype(str)
+    buy_orders_snapshot["id"] = buy_orders_snapshot["id"].astype(str)
+    orders_lines = orders_lines[orders_lines["buyOrderId"].isin(list(buy_orders_snapshot["id"]))]
 
 orders_lines_snapshot = get_snapshot("orders_lines", SNAPSHOT_DIR)
 if orders_lines_snapshot is not None:
