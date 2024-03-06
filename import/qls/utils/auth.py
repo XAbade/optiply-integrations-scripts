@@ -162,11 +162,16 @@ class OptiplyAuthenticator:
                 self.get_access()
         if (
             response.status_code > 400 or response.status_code < 200
-        ) and response.status_code not in [404 , 409]:
+        ) and response.status_code not in [404 , 409, 500]:
             response.raise_for_status()
         # If the status of the response is not a success code, we raise an Exception
         # TODO: Will this cause an issue because of the backoff?
-        if response.status_code not in [200, 201, 204, 409] and not (response.status_code == 404 and method == 'DELETE' and ('supplierProducts' in kwargs.get("url"))) and not (response.status_code == 404 and method == 'PATCH' and ('supplierProducts' in kwargs.get("url"))):
+        if (
+            response.status_code not in [200, 201, 204, 409]
+            and not (response.status_code == 404 and method == 'DELETE' and ('supplierProducts' in kwargs.get("url")))
+            and not (response.status_code == 404 and method == 'PATCH' and ('supplierProducts' in kwargs.get("url")))
+            and not (response.status_code == 500 and method == 'POST' and ('supplierProducts' in kwargs.get("url")))
+        ):
             raise Exception(response.text)
         return response
     
