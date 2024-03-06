@@ -1230,7 +1230,7 @@ if update_supplier_products is not None:
             response = auth._request("PATCH", url=url, data=payload)
             if response.status_code == 404:
                 #delete the supplier_product from the snapshot
-                delete_from_snapshot(row, "supplier_products", SNAPSHOT_DIR, pk="ID")
+                delete_from_snapshot(row, "supplier_products", SNAPSHOT_DIR, pk="supprod_id")
                 #append the row dataframe to the new_supplier_products dataframe
                 new_supplier_products = pd.concat([new_supplier_products, update_supplier_products.loc[i]], ignore_index=True, sort=False)
                 #delete the row from update_supplier_products dataframe
