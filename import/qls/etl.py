@@ -1298,8 +1298,9 @@ if new_supplier_products is not None and not new_supplier_products.empty:
                 response = auth._request("POST", url=url, data=payload)
                 if response.status_code == 409:
                     supplierProducts409.append(row)
-                    #remove the row from new_supplier_products_
-                    new_supplier_products_ = new_supplier_products_.drop(i)
+                    continue
+                # Temporary fix - Error 500 because the product is ignored in Optiply
+                elif response.status_code == 500:
                     continue
                 # Keeping the data for the new supplier_products
                 new_supplier_products_.loc[i, "supplierproduct_OP_id"] = str(
