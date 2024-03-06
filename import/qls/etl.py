@@ -186,10 +186,14 @@ if products_stock is not None:
 
 
 if products_stock is not None:
+    products_stock["amount_available"] = products_stock["amount_available"].fillna(0)
+    products_stock["amount_backorder"] = products_stock["amount_backorder"].fillna(0)
+    products_stock["amount_internally_moving"] = products_stock["amount_internally_moving"].fillna(0)
+
     #drop lines where amount_available, amount_backorder and amount_internally_moving is null
-    products_stock = products_stock[products_stock["amount_available"].notna()]
-    products_stock = products_stock[products_stock["amount_backorder"].notna()]
-    products_stock = products_stock[products_stock["amount_internally_moving"].notna()]
+    #products_stock = products_stock[products_stock["amount_available"].notna()]
+    #products_stock = products_stock[products_stock["amount_backorder"].notna()]
+    #products_stock = products_stock[products_stock["amount_internally_moving"].notna()]
     products_stock["amount_available"] = pd.to_numeric(products_stock["amount_available"], errors='coerce')
     products_stock["amount_backorder"] = pd.to_numeric(products_stock["amount_backorder"], errors='coerce')
     products_stock["amount_internally_moving"] = pd.to_numeric(products_stock["amount_internally_moving"], errors='coerce')
