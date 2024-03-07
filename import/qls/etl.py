@@ -231,8 +231,6 @@ if products is not None and products_stock is not None:
         left_on="articleCode",
         right_on="articleCode",
     )
-    print(products)
-
 
     #drop lines with no name
     products = products[products["name"].notna()]
@@ -295,8 +293,9 @@ else:
     stock_variation=None
 
 del products_stock
-products = pd.concat([products, stock_variation], ignore_index=True)
-del stock_variation 
+if products is not None and stock_variation is not None:
+    products = pd.concat([products, stock_variation], ignore_index=True)
+    del stock_variation 
 
 if products is not None:
     products["stockLevel"] = products["stockLevel"].apply(round_to_2)
@@ -501,54 +500,65 @@ if sync_product_deletions and products is not None and products_snapshot is not 
 if update_products is not None:
     update_products=update_products.fillna("")
 
-
+update_products_404=[]
 if update_products is not None:
+    update_products_404 = pd.DataFrame(columns=update_products.columns)
     update_products["price"] = update_products["price"].apply(check_price)
 
-    # Iterating produtcs
-    for i, row in update_products.iterrows():
-
-        product_optiplyId = int(row['optiply_id'])
-        # Preparing the URL
-        url = f"https://api.optiply.com/v1/products/{product_optiplyId}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
-
-        #replace Nan in eanCode with null
-        if pd.isnull(row["eanCode"]):
-            row["eanCode"] = ""
-        # preparing payload
-            
-        pre_payload = {
-                        "data": {
-                            "type": "products",
-                            "attributes": {
-                                "price": row["price"],
-                                "name": row["name"],
-                                "skuCode": row["skuCode"],
-                                "stockLevel": int(row["stockLevel"]),
-                                "articleCode": row["articleCode"],
-                                "eanCode": row["eanCode"],
-                                "status": row["status"],
-                                "assembled": row["assembled"],
-                                "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
-                                    "%Y-%m-%dT%H:%M:%SZ"
-                                ),
-                            },
+    try:
+        # Iterating produtcs
+        for i, row in update_products.iterrows():
+            product_optiplyId = int(row['optiply_id'])
+            # Preparing the URL
+            url = f"https://api.optiply.com/v1/products/{product_optiplyId}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+            #replace Nan in eanCode with null
+            if pd.isnull(row["eanCode"]):
+                row["eanCode"] = ""
+            # preparing payload
+            pre_payload = {
+                            "data": {
+                                "type": "products",
+                                "attributes": {
+                                    "price": row["price"],
+                                    "name": row["name"],
+                                    "skuCode": row["skuCode"],
+                                    "stockLevel": int(row["stockLevel"]),
+                                    "articleCode": row["articleCode"],
+                                    "eanCode": row["eanCode"],
+                                    "status": row["status"],
+                                    "assembled": row["assembled"],
+                                    "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
+                                        "%Y-%m-%dT%H:%M:%SZ"
+                                    ),
+                                },
+                            }
                         }
-                    }
 
-        if row["assembled"] == "":
-            pre_payload["data"]["attributes"].pop("assembled", None)
+            if row["assembled"] == "":
+                pre_payload["data"]["attributes"].pop("assembled", None)
+            # set final payload as JSON
+            payload = json.dumps(pre_payload)
+            
+            # Send the updated product
+            response = auth._request("PATCH", url=url, data=payload)
+            if response.status_code == 404:
+                #add line i to update_products_404
+                update_products_404 = update_products_404.append(row, ignore_index=True)
+                update_products = update_products.drop(i)
+                continue
 
-        # set final payload as JSON
-        payload = json.dumps(pre_payload)
+    except:
+        raise Exception(
+            f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
+        )
+    finally:
+        # Appending product information on optiply_products table
+        snapshot_records(update_products, "products", SNAPSHOT_DIR, pk="articleCode")
+        del update_products
+        products = get_snapshot("products", SNAPSHOT_DIR)
 
-        # Send the updated product
-        response = auth._request("PATCH", url=url, data=payload)
-
-    # Appending product information on optiply_products table
-    snapshot_records(update_products, "products", SNAPSHOT_DIR, pk="articleCode")
-    del update_products
-    products = get_snapshot("products", SNAPSHOT_DIR)
+if update_products_404 is not None and len(update_products_404) > 0:
+    delete_from_snapshot(update_products_404, "products", SNAPSHOT_DIR, pk="optiply_id")
 
 products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
 
@@ -701,55 +711,10 @@ if new_orders is not None:
             lines = []
             for j, row2 in order_lines_dummy.iterrows():
                 if not row2["product_optiply_id"]:
-                    try:
-                        row2["stockLevel"] = row2["stockLevel"].apply(round_to_2)
-                        #replace Nan in eanCode with null
-                        if pd.isnull(row["eanCode"]):
-                            row["eanCode"] = ""
-                        # preparing payload for products
-                        payload = json.dumps(
-                            {
-                                "data": {
-                                    "type": "products",
-                                    "attributes": {
-                                        "price": row2["price"],
-                                        "name": row2["name"],
-                                        "skuCode": row2["skuCode"],
-                                        "stockLevel": int(row2["stockLevel"]),
-                                        "articleCode": row2["articleCode"],
-                                        "eanCode": row2["eanCode"],
-                                        "unlimitedStock": False,
-                                        #"remoteId": row2["articleCode"],
-                                        "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
-                                            "%Y-%m-%dT%H:%M:%SZ"
-                                        ),
-                                    },
-                                }
-                            }
-                        )
-
-                        # Request to create the product
-                        products_url = f"https://api.optiply.com/v1/products?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
-                        response = auth._request("POST", url=products_url, data=payload)
-                        product_data_json = response.json()
-                        product_id = product_data_json["data"]["id"]
-                        row_snapshot = row2.copy()
-                        row_snapshot["optiply_id"] = product_id
-                        row_snapshot = row_snapshot[["articleCode", "price_store", "stockLevel", "name", "skuCode", "eanCode", "quantity", "optiply_id"]]
-                        row_snapshot = row_snapshot.to_frame().transpose()
-                    except:
-                        raise Exception(
-                            f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
-                        )
-                    finally:
-                        snapshot_records(
-                            row_snapshot, "products", SNAPSHOT_DIR, pk="articleCode"
-                        )
-                        products = get_snapshot("products", SNAPSHOT_DIR)
-                        products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
+                    #drop the row
+                    order_lines_dummy = order_lines_dummy.drop(j)
                 else:
                     product_id = row2["product_optiply_id"]
-
                 lines.append(
                     {
                         "subtotalValue": round(float(row2["price_store"]), 2),
