@@ -12,6 +12,7 @@ def get_product_payload(row, map, unit_factors, unit_filter, use_BOM_to_prodAsse
     
     stock = (float(row["CurrentStock"]) - float(row["PlanningOut"])) * unit_factor
     if not math.isnan(stock):
+        stock = round(stock, 2)
         stock = math.floor(stock)
     else:
         stock = 0
@@ -104,20 +105,21 @@ def get_supplier_product_payload(row, map, useMOQ, useLOT, unit_factors, use_lea
     price = round(price, 2)
     lotSize = None
     if useLOT:
-        lotSize = int(get_row_value(row, map, "PurchaseUnitFactor")) * unit_factor        
+        purchase_unit_factor = get_row_value(row, map, "PurchaseUnitFactor")
+        purchase_unit_factor = int(float(purchase_unit_factor))
+        lotSize = purchase_unit_factor * unit_factor        
         if lotSize > 0:
             lotSize = lotSize
             price = float(row["PurchasePrice"]) / lotSize
             #rounding the price to 2 decimals
             price = round(price, 2)
         else:
-            lotSize = 1 
+            lotSize = 1
  
-    
-
     deliveryTime = None
     if use_lead_time and get_row_value(row, map, "deliveryTime"):
-        deliveryTime = int(get_row_value(row, map, "deliveryTime"))
+        deliveryTime = get_row_value(row, map, "deliveryTime")
+        deliveryTime = int(float(deliveryTime))
         if deliveryTime != None:
             if deliveryTime > 0:
                 deliveryTime = deliveryTime
