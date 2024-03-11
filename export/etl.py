@@ -44,6 +44,7 @@ print(f"DEBUG: url to GET Target info is {url}")
 headers={"Content-Type": "application/json", "x-api-key": api_key}
 
 data = _request(url,headers)
+print(f"DEBUG: Target config info is {data}")
 target = data[0]['target']
 print(f"DEBUG: Target is {target}")
 
