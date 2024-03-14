@@ -18,7 +18,6 @@ def delete_from_snapshot(delete_items, stream, snapshot_dir, pk="id"):
         snapshot[pk] = snapshot[pk].astype(str)
     else:
         return None
-    delete_items[pk] = delete_items[pk].astype(str)
     delete_items = pd.concat([snapshot, delete_items])
     delete_items = delete_items.drop_duplicates(pk, keep=False)
     delete_items.to_csv(f"{snapshot_dir}/{stream}.snapshot.csv", index=False)
