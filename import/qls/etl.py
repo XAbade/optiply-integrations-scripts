@@ -1152,9 +1152,10 @@ if new_supplier_products is not None:
     #apply check_price function to price column
     new_supplier_products["price"] = new_supplier_products["price"].apply(check_price)
 
-
 #############Update Supplier_Products###########
 if update_supplier_products is not None:
+    #add collumn response to update_supplier_products
+    update_supplier_products["response"] = None
     update_supplier_products = update_supplier_products[~update_supplier_products["supplierproduct_OP_id"].isna()]
     update_supplier_products["price"] = update_supplier_products["price"].apply(check_price)
     #force supplierproduct_OP_id to be int
@@ -1194,13 +1195,9 @@ if update_supplier_products is not None:
             
             # Send the updated product
             response = auth._request("PATCH", url=url, data=payload)
+            update_supplier_products.loc[i, "response"] = response.status_code
+
             if response.status_code == 404:
-                #delete the supplier_product from the snapshot
-                delete_from_snapshot(row, "supplier_products", SNAPSHOT_DIR, pk="supprod_id")
-                #append the row dataframe to the new_supplier_products dataframe
-                new_supplier_products = pd.concat([new_supplier_products, update_supplier_products.loc[i]], ignore_index=True, sort=False)
-                #delete the row from update_supplier_products dataframe
-                update_supplier_products = update_supplier_products.drop(i)
                 continue
 
     except:
@@ -1208,9 +1205,18 @@ if update_supplier_products is not None:
             f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
         )
     finally:
+        create_supplier_products = update_supplier_products[update_supplier_products["response"] == 404]
+        update_supplier_products = update_supplier_products[update_supplier_products["response"] == 200]
+        #drop column response
+        update_supplier_products = update_supplier_products.drop(columns=["response"])
+        create_supplier_products = create_supplier_products.drop(columns=["response"])
+        #delete the supplier_product from the snapshot
+        delete_from_snapshot(create_supplier_products, "supplier_products", SNAPSHOT_DIR, pk="supprod_id")
+        #append the row dataframe to the new_supplier_products dataframe
+        new_supplier_products = pd.concat([new_supplier_products, create_supplier_products], ignore_index=True, sort=False)
         snapshot_records(update_supplier_products, "supplier_products", SNAPSHOT_DIR, pk="supprod_id")
     del update_supplier_products
-
+    del create_supplier_products
 
 supplierProducts409 = []
 if new_supplier_products is not None and not new_supplier_products.empty:
@@ -1264,9 +1270,7 @@ if new_supplier_products is not None and not new_supplier_products.empty:
                 if response.status_code == 409:
                     supplierProducts409.append(row)
                     continue
-                # Temporary fix - Error 500 because the product is ignored in Optiply
-                elif response.status_code == 500:
-                    continue
+
                 # Keeping the data for the new supplier_products
                 new_supplier_products_.loc[i, "supplierproduct_OP_id"] = str(
                     response.json()["data"]["id"]
