@@ -1575,7 +1575,7 @@ if new_buy_orders is not None and not new_buy_orders.empty:
     #drop lines where status is completed
     new_buy_orders = new_buy_orders[new_buy_orders["status"] != "completed"]
     new_buy_orders = new_buy_orders[new_buy_orders["status"] != "archived"]
-    new_buy_orders = new_buy_orders[new_buy_orders["status"] != "closed"]
+    #new_buy_orders = new_buy_orders[new_buy_orders["status"] != "closed"]
     new_buy_orders = new_buy_orders[new_buy_orders["status"] != "draft"]
     # Preparing the URL
 
@@ -1663,7 +1663,7 @@ if update_buy_orders is not None:
             }
         
 
-        if row["status"] != "completed" and row["status"] != "archived" and row["status"] != "closed":
+        if row["status"] != "completed" and row["status"] != "archived":
             pre_payload["data"]["attributes"].pop("completed", None)
 
         # set final payload as JSON
