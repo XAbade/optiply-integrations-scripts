@@ -162,10 +162,16 @@ class OptiplyAuthenticator:
 
         # If the status of the response is not a success code, we raise an Exception
         # TODO: Will this cause an issue because of the backoff?
-        if response.status_code not in [200, 201, 204, 409] or (response.status_code == 404 and method == 'DELETE' and ('supplierProducts' in kwargs.get("url"))):
+        if (
+            response.status_code not in [200, 201, 204, 409]
+            # this error is specific for Suppliers and we will retry the POST without the email
+            and not (response.status_code == 400 and "is not a valid address" in response.text)
+            # this error is specific for SuppliersProducts that might already been deleted form the customer in our FE OR if is a sellOrder
+            and not (response.status_code == 404 and method == 'DELETE' and ('supplierProducts' in kwargs.get("url")))
+            and not (response.status_code == 404 and method == 'DELETE' and ('receiptLines' in kwargs.get("url")))
+        ):
             raise Exception(response.text)
         return response
-
 
     def get_data(self,url,pagination = True,params = None):
 
