@@ -4,7 +4,7 @@ from pydantic import BaseModel
 
 
 class Product(BaseModel):
-    name: Optional[str]
+    name: str
     unlimitedStock: bool
     stockLevel: int
     skuCode: Optional[str]
@@ -31,7 +31,7 @@ class Supplier(BaseModel):
     remoteDataSyncedToDate: datetime
 
 class SupplierProduct(BaseModel):
-    name: Optional[str]
+    name: str
     remoteId: str
     price: Optional[float]
     skuCode: Optional[str]
