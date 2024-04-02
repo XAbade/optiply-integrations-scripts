@@ -21,19 +21,6 @@ input_data = gs.read_csv_folder(INPUT_DIR)
 # Read Webhook Output to handle deletions
 state_path = "./state.json"
 
-#products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
-
-#-------------temp fix to reduce orders snapshot size----------------
-orders_snapshot = get_snapshot("orders", SNAPSHOT_DIR)
-if orders_snapshot is not None:
-    if "products" in orders_snapshot.columns:
-        orders_snapshot = orders_snapshot.drop(columns=["products"])
-        #save orders_snapshot to csv
-        snapshot_records(orders_snapshot, "orders", SNAPSHOT_DIR, pk="id")
-del orders_snapshot
-
-#--------------------------------------------------------------
-
 # check flags used for specific jobs
 def read_json_file(filename):
     # read file
@@ -71,12 +58,17 @@ if os.path.exists(config_path):
     sync_sp_price = configjs.get(
         "sync_sp_price", True
     )  # Pull supplier_products Prices
+    sync_sp_sku = configjs.get(
+        "sync_sp_sku", True
+    )  # sync products sku to supplier_products or just don't sync at all
 else:
     sync_lotsize_from_mastercartons = True
     sync_sp_price = True
+    sync_sp_sku = True
 
 print(f"Sync lotsize from mastercartons: {sync_lotsize_from_mastercartons}")
 print(f"Sync sp price: {sync_sp_price}")
+print(f"Sync sp sku: {sync_sp_sku}")
 #--------------------------------------------------------------
 # Backup config
 import shutil
@@ -171,6 +163,17 @@ def check_price(preco):
         return 0
     else:
         return preco
+
+#-------------temp fix to reduce orders snapshot size----------------
+orders_snapshot = get_snapshot("orders", SNAPSHOT_DIR)
+if orders_snapshot is not None:
+    if "products" in orders_snapshot.columns:
+        orders_snapshot = orders_snapshot.drop(columns=["products"])
+        #save orders_snapshot to csv
+        snapshot_records(orders_snapshot, "orders", SNAPSHOT_DIR, pk="id")
+del orders_snapshot
+
+#--------------------------------------------------------------
 
 ###
 products = input.get("products", dtype="object")
@@ -1189,6 +1192,8 @@ if update_supplier_products is not None:
                 pre_payload["data"]["attributes"].pop("lotSize", None)
             if not sync_sp_price:
                 pre_payload["data"]["attributes"].pop("price", None)
+            if not sync_sp_sku:
+                pre_payload["data"]["attributes"].pop("skuCode", None)
 
             # set final payload as JSON
             payload = json.dumps(pre_payload)
@@ -1224,7 +1229,6 @@ if new_supplier_products is not None and not new_supplier_products.empty:
     new_supplier_products_ = new_supplier_products.copy()
     del new_supplier_products
     new_supplier_products_ = new_supplier_products_.reset_index(drop=True)
-    url = f"https://api.optiply.com/v1/supplierProducts?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
     new_supplier_products_["supplierproduct_OP_id"] = None
     # Iterating supplier_products
     try:
@@ -1258,6 +1262,8 @@ if new_supplier_products is not None and not new_supplier_products.empty:
                     pre_payload["data"]["attributes"].pop("lotSize", None)
                 if not sync_sp_price:
                     pre_payload["data"]["attributes"].pop("price", None)
+                if not sync_sp_sku:
+                    pre_payload["data"]["attributes"].pop("skuCode", None)
 
                 # set final payload as JSON
                 payload = json.dumps(pre_payload)
