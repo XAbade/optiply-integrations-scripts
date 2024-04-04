@@ -186,7 +186,12 @@ products_stock = input.get("products_stock", dtype="object")
 if products_stock is not None:
     products_stock = products_stock.drop_duplicates(subset=['id'], keep='last')
 
+    # remove rows where ean codis null or empty
+    products = products[products["ean"].notna()]
+    products = products[products["ean"] != ""]
 
+    if len(products) == 0:
+        products = None
 
 if products_stock is not None:
     products_stock["amount_available"] = products_stock["amount_available"].apply(round_to_2)
