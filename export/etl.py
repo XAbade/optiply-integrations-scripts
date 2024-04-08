@@ -81,20 +81,13 @@ export_stock = config.get("export_stock", default_export_stock)
 
 print(f"{TENANT_ID} export_buy_orders: {export_buy_orders} | {TENANT_ID} export_stock: {export_stock}")
 
-# # Get it from the linked source
-# api_key = os.environ.get("API_KEY", "4JKWUk1pplawD9glfloRC9x2l8oF8sU18FPUNdjJ") # x-api-key
-# flow_id = "p6BFCREDz"
-# url = f'https://client-api.hotglue.xyz/{ENV_ID}/{flow_id}/{TENANT_ID}/linkedSources?config=true'
-# headers={"Content-Type": "application/json", "x-api-key": api_key}
-
-# data = _request(url,headers)
-# source_monta = next((x for x in data if x['tap'] == "montapacking"), None)
-# source_exact = next((x for x in data if x['tap'] == "exact"), None)
-
 # MONTAPACKING - Check for second_flavor flag for Montapacking
 second_flavor = False
+multi_shop = False
 if target == "montapacking":
     second_flavor = config.get("second_flavor", False)
+    # Tenant 1127 and 1127_1 - 2 tenants and Monta shops linked to the same Optiply Shop, so we need to make sure we send the buyOrders only to the correct tenant
+    multi_shop = config.get("multi_shop", False)
 print(f"DEBUG: second_flavor is {second_flavor}")
 
 # EXACT - Check useLOT flag for Exact - this will be used to set the final lot_size used to calculate the final buyOrderLine.quantity
@@ -102,7 +95,6 @@ use_lot = True
 if target == "exact":
     use_lot = config.get("useLOT", True)
 print(f"DEBUG: useLOT flag is set to {use_lot}")
-
 
 # FUNCTIONS---------------------------------------------------------------------
 def extract_remoteId(remoteId):
@@ -455,17 +447,36 @@ if export_buy_orders:
         )
         # In case second flavor is true, merge with suppliers_monta
         if second_flavor:
-            buyOrders = buyOrders.merge(
-                suppliers_monta, how="left", left_on="supplierId", right_on="supplier_id"
-            )
+            # keep only buyOrders from the suppliers existent in Import supplier.snapshot
+            if multi_shop:
+                buyOrders = buyOrders.merge(
+                    suppliers_monta,
+                    how="inner",
+                    left_on="supplierId",
+                    right_on="supplier_id"
+                )
+            else:
+                buyOrders = buyOrders.merge(
+                    suppliers_monta,
+                    how="left",
+                    left_on="supplierId",
+                    right_on="supplier_id"
+                )
 
         buyOrders["placed"] = pd.to_datetime(buyOrders["placed"])
         buyOrders["delivery_date"] = pd.to_datetime(buyOrders["delivery_date"])
 
         if import_buyOrders_snap is not None and not import_buyOrders_snap.empty and "Warehouse" in import_buyOrders_snap.columns:
             buyOrders = buyOrders.merge(
-                import_buyOrders_snap, how="left", left_on="id", right_on="optiply_id"
+                import_buyOrders_snap,
+                how="left",
+                left_on="id",
+                right_on="optiply_id"
             )
+
+        # check if buyOrders has content
+        if buyOrders is not None and len(buyOrders) == 0:
+            buyOrders = None
 
     # Getting products to relate productId with sku in BuyOrderLines
     # and then save them to the snapshot for it to be used later.
