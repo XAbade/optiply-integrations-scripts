@@ -171,6 +171,7 @@ class OptiplyAuthenticator:
             and not (response.status_code == 404 and method == 'DELETE' and ('receiptLines' in kwargs.get("url")))
             and not (response.status_code == 404 and method == 'DELETE' and ('buyOrderLines' in kwargs.get("url")))
             and not (response.status_code == 404 and method == 'DELETE' and ('buyOrders' in kwargs.get("url")))
+            and not (response.status_code == 404 and method == 'DELETE' and ('products' in kwargs.get("url")))
         ):
             raise Exception(response.text)
         return response
