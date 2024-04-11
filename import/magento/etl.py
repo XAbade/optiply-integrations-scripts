@@ -302,12 +302,8 @@ if use_inventory_source_items and source_items is not None:
         #get name, articleCode, price, status, optiply_id from products_snapshot to missing_source_items using skuCode as key
         missing_source_items = missing_source_items.merge(products_snapshot[["skuCode", "name", "articleCode", "price", "status","UnlimitedStock", "updated_at"]], how = 'left', on = 'skuCode')
 
-
 if not use_stock_statuses and not use_inventory_source_items:
     products = None
-
-
-
 
 #if type_id does not equal to simple set qty to 0 and unlimited stock to true
 if products is not None:
@@ -331,6 +327,13 @@ else:
 
 # POST only product where status is enabled, we don't need to post disabled products
 if new_products is not None:
+    # keep only rows where name is not null and not empty
+    new_products = new_products[new_products["name"].notnull()]
+    new_products = new_products[new_products["name"].notna()]
+    new_products = new_products[new_products["name"] != ""]
+    new_products = new_products[new_products["name"] != "nan"]
+    new_products = new_products[new_products["name"] != "NaN"]
+
     new_products = new_products[new_products["status"] == "enabled"]
     new_products["price2"] = new_products["price"].round(2).apply(lambda x: '{:.2f}'.format(x)) #transform price_x to 2 decimal places
     new_products["mergedinfo"] = new_products["price2"].astype(str) + "_|_" + new_products["name"].astype(str) + "_|_" + new_products["skuCode"].astype(str) + "_|_" + new_products["qty"].astype(str) + "_|_" + new_products["UnlimitedStock"].astype(str) + "_|_" + new_products["status"].astype(str)
@@ -708,6 +711,4 @@ if orders is not None:
                 new_orders = new_orders[["entity_id", "created_at", "optiply_id"]]
                 snapshot_records(new_orders, "orders", SNAPSHOT_DIR, pk="entity_id")
                 del new_orders
-
-
-            
+     
