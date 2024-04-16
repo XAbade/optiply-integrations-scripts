@@ -173,6 +173,31 @@ if orders_snapshot is not None:
         snapshot_records(orders_snapshot, "orders", SNAPSHOT_DIR, pk="id")
 del orders_snapshot
 
+#-------------# delete unnecessary columns from supplier_products_snapshotshot----------------
+# delete unnecessary columns from supplier_products_snapshotshot
+supplier_products_snapshot = get_snapshot("supplier_products", SNAPSHOT_DIR)
+if supplier_products_snapshot is not None and not supplier_products_snapshot.empty:
+    supplier_products_snapshot = supplier_products_snapshot[
+        [
+            "articleCode",
+            "concat_attributes",
+            "lotSize",
+            "name",
+            "price",
+            "eanCode",
+            "product_OP_id",
+            "product_master_cartons",
+            "skuCode",
+            "supplierId",
+            "supplierName",
+            "supplier_OP_id",
+            "supplierproduct_OP_id",
+            "supprod_id"
+        ]
+    ]
+
+    supplier_products_snapshot.to_csv(f"{SNAPSHOT_DIR}/supplier_products.snapshot.csv", index=False)
+del supplier_products_snapshot
 #--------------------------------------------------------------
 
 ###
@@ -186,12 +211,7 @@ products_stock = input.get("products_stock", dtype="object")
 if products_stock is not None:
     products_stock = products_stock.drop_duplicates(subset=['id'], keep='last')
 
-    # remove rows where ean codis null or empty
-    products = products[products["ean"].notna()]
-    products = products[products["ean"] != ""]
 
-    if len(products) == 0:
-        products = None
 
 if products_stock is not None:
     products_stock["amount_available"] = products_stock["amount_available"].apply(round_to_2)
@@ -1311,10 +1331,12 @@ if new_supplier_products is not None and not new_supplier_products.empty:
                 "lotSize"
             ]
         )
-        supplier_products_snapshot = pd.concat([supplier_products_snapshot, new_supplier_products_], ignore_index=True)
+        # supplier_products_snapshot = pd.concat([supplier_products_snapshot, new_supplier_products_], ignore_index=True)
+        # del new_supplier_products_
+        # supplier_products_snapshot.to_csv(f"{SNAPSHOT_DIR}/supplier_products.snapshot.csv", index=False)
+        # supplier_products = get_snapshot("supplier_products", SNAPSHOT_DIR)
+        snapshot_records(new_supplier_products_, "supplier_products", SNAPSHOT_DIR, pk="supprod_id")
         del new_supplier_products_
-        supplier_products_snapshot.to_csv(f"{SNAPSHOT_DIR}/supplier_products.snapshot.csv", index=False)
-        supplier_products = get_snapshot("supplier_products", SNAPSHOT_DIR)
 
 
     # handle 409 sps#
@@ -1349,34 +1371,36 @@ if new_supplier_products is not None and not new_supplier_products.empty:
                             "lotSize"
                         ]
                     )
-                    supplier_products_snapshot = pd.concat([supplier_products_snapshot, supplierProducts409], ignore_index=True)
+                    # supplier_products_snapshot = pd.concat([supplier_products_snapshot, supplierProducts409], ignore_index=True)
+                    # del supplierProducts409
+                    # supplier_products_snapshot.to_csv(f"{SNAPSHOT_DIR}/supplier_products.snapshot.csv", index=False)
+                    # del supplier_products_snapshot
+                    snapshot_records(supplierProducts409, "supplier_products", SNAPSHOT_DIR, pk="supprod_id")
                     del supplierProducts409
-                    supplier_products_snapshot.to_csv(f"{SNAPSHOT_DIR}/supplier_products.snapshot.csv", index=False)
-                    del supplier_products_snapshot        
 
 
 #############Delete Supplier_Products###########
 #condition to avoid not defined error of delete_supplier_products
 supplier_products_snapshot = get_snapshot("supplier_products", SNAPSHOT_DIR)
 if delete_supplier_products is not None:
-    for i, row in delete_supplier_products.iterrows():
-        SPOptiplyId = int(row["supplierproduct_OP_id"])
-        #Preparing the URL
-        url = f"https://api.optiply.com/v1/supplierProducts/{SPOptiplyId}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
-        #Send the updated buy order line
-        try:
+    try:
+        for i, row in delete_supplier_products.iterrows():
+            SPOptiplyId = int(row["supplierproduct_OP_id"])
+            #Preparing the URL
+            url = f"https://api.optiply.com/v1/supplierProducts/{SPOptiplyId}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
             response = auth._request("DELETE", url=url)
+
             if response.status_code == 404:
                 continue
-        except:
-            raise Exception(
-                f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
-            )
-        finally:
-            supplier_products_snapshot = supplier_products_snapshot[supplier_products_snapshot["supplierproduct_OP_id"] != row["supplierproduct_OP_id"]]
-            supplier_products_snapshot.to_csv(f"{SNAPSHOT_DIR}/supplier_products.snapshot.csv", index=False)
+    except:
+        raise Exception(
+            f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
+        )
+    finally:
+        delete_from_snapshot(delete_supplier_products, "supplier_products", SNAPSHOT_DIR, pk="supprod_id")
+
     del delete_supplier_products
-    del supplier_products_snapshot
+
 
 ### buy_orders
 buy_orders = input_data.get("buy_orders")
