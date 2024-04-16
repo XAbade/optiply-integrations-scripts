@@ -173,31 +173,6 @@ if orders_snapshot is not None:
         snapshot_records(orders_snapshot, "orders", SNAPSHOT_DIR, pk="id")
 del orders_snapshot
 
-#-------------# delete unnecessary columns from supplier_products_snapshotshot----------------
-# delete unnecessary columns from supplier_products_snapshotshot
-supplier_products_snapshot = get_snapshot("supplier_products", SNAPSHOT_DIR)
-if supplier_products_snapshot is not None and not supplier_products_snapshot.empty:
-    supplier_products_snapshot = supplier_products_snapshot[
-        [
-            "articleCode",
-            "concat_attributes",
-            "lotSize",
-            "name",
-            "price",
-            "eanCode",
-            "product_OP_id",
-            "product_master_cartons",
-            "skuCode",
-            "supplierId",
-            "supplierName",
-            "supplier_OP_id",
-            "supplierproduct_OP_id",
-            "supprod_id"
-        ]
-    ]
-
-    supplier_products_snapshot.to_csv(f"{SNAPSHOT_DIR}/supplier_products.snapshot.csv", index=False)
-del supplier_products_snapshot
 #--------------------------------------------------------------
 
 ###
