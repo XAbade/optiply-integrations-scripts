@@ -1306,10 +1306,6 @@ if new_supplier_products is not None and not new_supplier_products.empty:
                 "lotSize"
             ]
         )
-        # supplier_products_snapshot = pd.concat([supplier_products_snapshot, new_supplier_products_], ignore_index=True)
-        # del new_supplier_products_
-        # supplier_products_snapshot.to_csv(f"{SNAPSHOT_DIR}/supplier_products.snapshot.csv", index=False)
-        # supplier_products = get_snapshot("supplier_products", SNAPSHOT_DIR)
         snapshot_records(new_supplier_products_, "supplier_products", SNAPSHOT_DIR, pk="supprod_id")
         del new_supplier_products_
 
@@ -1346,10 +1342,6 @@ if new_supplier_products is not None and not new_supplier_products.empty:
                             "lotSize"
                         ]
                     )
-                    # supplier_products_snapshot = pd.concat([supplier_products_snapshot, supplierProducts409], ignore_index=True)
-                    # del supplierProducts409
-                    # supplier_products_snapshot.to_csv(f"{SNAPSHOT_DIR}/supplier_products.snapshot.csv", index=False)
-                    # del supplier_products_snapshot
                     snapshot_records(supplierProducts409, "supplier_products", SNAPSHOT_DIR, pk="supprod_id")
                     del supplierProducts409
 
@@ -1372,7 +1364,8 @@ if delete_supplier_products is not None:
             f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
         )
     finally:
-        delete_from_snapshot(delete_supplier_products, "supplier_products", SNAPSHOT_DIR, pk="supprod_id")
+        delete_supplier_products["supplierproduct_OP_id"] = delete_supplier_products["supplierproduct_OP_id"].astype(str)
+        delete_from_snapshot(delete_supplier_products, "supplier_products", SNAPSHOT_DIR, pk="supplierproduct_OP_id")
 
     del delete_supplier_products
 
