@@ -973,7 +973,7 @@ if supplier_products is not None:
             delete_supplier_products = delete_supplier_products[delete_supplier_products["id"].isin(supplier_products_snapshot["articleCode"])]
             supplier_products_snapshot["articleCode"] = supplier_products_snapshot["articleCode"].astype(str)
             delete_supplier_products["id"] = delete_supplier_products["id"].astype(str)
-            delete_supplier_products = pd.merge(delete_supplier_products, supplier_products_snapshot[["articleCode", "supplierproduct_OP_id"]], how="left", left_on="id", right_on="articleCode")
+            delete_supplier_products = pd.merge(delete_supplier_products, supplier_products_snapshot[["articleCode", "supplierproduct_OP_id","supprod_id" ]], how="left", left_on="id", right_on="articleCode")
 
         else:
             delete_supplier_products = None
@@ -1068,7 +1068,7 @@ if supplier_products_snapshot is not None and supplier_products is not None:
     #delete lines where supprod_id is in supplier_products
     supprod_for_delete = supprod_for_delete[~supprod_for_delete["supprod_id"].isin(supplier_products["supprod_id"])]
     #keep only supplierproduct_OP_id, articleCode and supplier_OP_id columns from supprod_for_delete
-    supprod_for_delete = supprod_for_delete[["supplierproduct_OP_id", "articleCode"]]
+    supprod_for_delete = supprod_for_delete[["supplierproduct_OP_id", "articleCode", "supprod_id"]]
     #create id column in supprod_for_delete wjth articleCode data
     supprod_for_delete["id"] = supprod_for_delete["articleCode"]
     #add supprod_for_delete to delete_supplier_products
@@ -1350,6 +1350,9 @@ if new_supplier_products is not None and not new_supplier_products.empty:
 #condition to avoid not defined error of delete_supplier_products
 supplier_products_snapshot = get_snapshot("supplier_products", SNAPSHOT_DIR)
 if delete_supplier_products is not None:
+    #drop id column
+    delete_supplier_products = delete_supplier_products.drop(columns=["id"])
+    print(delete_supplier_products)
     try:
         for i, row in delete_supplier_products.iterrows():
             SPOptiplyId = int(row["supplierproduct_OP_id"])
@@ -1364,8 +1367,7 @@ if delete_supplier_products is not None:
             f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
         )
     finally:
-        delete_supplier_products["supplierproduct_OP_id"] = delete_supplier_products["supplierproduct_OP_id"].astype(str)
-        delete_from_snapshot(delete_supplier_products, "supplier_products", SNAPSHOT_DIR, pk="supplierproduct_OP_id")
+        delete_from_snapshot(delete_supplier_products, "supplier_products", SNAPSHOT_DIR, pk="supprod_id")
 
     del delete_supplier_products
 
