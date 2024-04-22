@@ -181,11 +181,16 @@ products = input.get("products", dtype="object")
 if products is not None:
     products = products.drop_duplicates(subset=['id'], keep='last')
 
+    # remove rows where ean codis null or empty
+    products = products[products["ean"].notna()]
+    products = products[products["ean"] != ""]
+    if len(products) == 0:
+        products = None
+
 products_stock = input.get("products_stock", dtype="object")
 #drop duplicates on products_stock by id
 if products_stock is not None:
     products_stock = products_stock.drop_duplicates(subset=['id'], keep='last')
-
 
 
 if products_stock is not None:
@@ -1350,9 +1355,8 @@ if new_supplier_products is not None and not new_supplier_products.empty:
 #condition to avoid not defined error of delete_supplier_products
 supplier_products_snapshot = get_snapshot("supplier_products", SNAPSHOT_DIR)
 if delete_supplier_products is not None:
-    #drop id column
     delete_supplier_products = delete_supplier_products.drop(columns=["id"])
-    print(delete_supplier_products)
+
     try:
         for i, row in delete_supplier_products.iterrows():
             SPOptiplyId = int(row["supplierproduct_OP_id"])
@@ -1894,6 +1898,40 @@ elif orders_lines_v2 is not None and not orders_lines_v2.empty:
     #drop orders_lines_v2
     del orders_lines_v2
 
+
+#---------------delete buy_order_lines
+delete_bol = get_snapshot("orders_lines", SNAPSHOT_DIR)
+if delete_bol is not None and not delete_bol.empty and orders_lines is not None and not orders_lines.empty:
+    delete_bol = delete_bol[["buyOrderId", "id","optiply_id"]]
+    delete_bol["buyOrderId"] = delete_bol["buyOrderId"].astype(str)
+    orders_lines["buyOrderId"] = orders_lines["buyOrderId"].astype(str)
+    #keep only the delete_bol lines where buyOrderId is in orders_lines.buyOrderId
+    delete_bol = delete_bol[delete_bol["buyOrderId"].isin(list(orders_lines["buyOrderId"]))]
+    delete_bol["id"] = delete_bol["id"].astype(str)
+    orders_lines["id"] = orders_lines["id"].astype(str)
+    #keep only lines where id is not in orders_lines.id
+    delete_bol = delete_bol[~delete_bol["id"].isin(list(orders_lines["id"]))]
+
+
+    if not delete_bol.empty or delete_bol is not None:
+        if delete_bol is not None:
+            for i, row in delete_bol.iterrows():
+                try:
+                    bol_id = int(row['optiply_id'])
+                    # Preparing the URL
+                    url = f"https://api.optiply.com/v1/buyOrderLines/{bol_id}?accountId={api_creds['account_id']}"
+                            
+                    # Send the updated product
+                    response = auth._request("DELETE", url=url)
+                except:
+                    raise Exception(
+                    f"ETL FAILED WHILE DELETING RECORDS -- SNAPSHOTTING DELETED RECORDS"
+                )
+                finally:
+                    delete_bol["optiply_id"] = delete_bol["optiply_id"].astype(str)
+                    delete_from_snapshot(delete_bol, "orders_lines", SNAPSHOT_DIR, pk="optiply_id")
+            del delete_bol
+
 #import buy_orders snapshot
 buy_orders_snapshot = get_snapshot("buy_orders", SNAPSHOT_DIR)
 #keep only buy_orders_snapshot lines where cancelled is not NaN
@@ -2023,15 +2061,12 @@ if new_orders_lines is not None and not new_orders_lines.empty and op_buy_orders
     # Delete op_order_lines and op_buy_orders
     del op_orderlines_to_snap
 
-
 # if len of new_orders_lines = 0, then set new_orders_lines to None
 if new_orders_lines is not None and len(new_orders_lines) == 0:
     new_orders_lines = None
 
 #-----------------------------------------------------------------------
-
 # If the state id is in the new_orders_lines table, then discart it!
-
 if (
     state_json is not None
     and new_orders_lines is not None
