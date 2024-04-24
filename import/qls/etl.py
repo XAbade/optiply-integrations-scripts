@@ -1913,23 +1913,22 @@ if delete_bol is not None and not delete_bol.empty and orders_lines is not None 
     delete_bol = delete_bol[~delete_bol["id"].isin(list(orders_lines["id"]))]
 
 
-    if not delete_bol.empty or delete_bol is not None:
-        if delete_bol is not None:
+    if delete_bol is not None and not delete_bol.empty:
+        try:
             for i, row in delete_bol.iterrows():
-                try:
-                    bol_id = int(row['optiply_id'])
-                    # Preparing the URL
-                    url = f"https://api.optiply.com/v1/buyOrderLines/{bol_id}?accountId={api_creds['account_id']}"
-                            
-                    # Send the updated product
-                    response = auth._request("DELETE", url=url)
-                except:
-                    raise Exception(
-                    f"ETL FAILED WHILE DELETING RECORDS -- SNAPSHOTTING DELETED RECORDS"
-                )
-                finally:
-                    delete_bol["optiply_id"] = delete_bol["optiply_id"].astype(str)
-                    delete_from_snapshot(delete_bol, "orders_lines", SNAPSHOT_DIR, pk="optiply_id")
+                bol_id = int(row['optiply_id'])
+                # Preparing the URL
+                url = f"https://api.optiply.com/v1/buyOrderLines/{bol_id}?accountId={api_creds['account_id']}"
+                        
+                # Send the updated product
+                response = auth._request("DELETE", url=url)
+        except:
+            raise Exception(
+            f"ETL FAILED WHILE DELETING RECORDS -- SNAPSHOTTING DELETED RECORDS"
+        )
+        finally:
+            delete_bol["optiply_id"] = delete_bol["optiply_id"].astype(str)
+            delete_from_snapshot(delete_bol, "orders_lines", SNAPSHOT_DIR, pk="optiply_id")
             del delete_bol
 
 #import buy_orders snapshot
