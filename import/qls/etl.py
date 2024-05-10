@@ -597,6 +597,10 @@ if orders is not None:
 
     if not orders.empty:
         order_lines_copy = orders.copy()
+
+        #FITA COLA PRETA - Início
+        order_lines_copy["products"] = order_lines_copy["products"].str.replace(r"\\\\", r"\\")
+        #FITA COLA PRETA - Fim
         order_lines_copy = gs.explode_json_to_rows(order_lines_copy, "products")
         order_lines_copy = order_lines_copy[
             [
@@ -1527,6 +1531,7 @@ if buy_orders_snapshot is not None and buy_orders is not None:
 
     #getting deleted buy_orders
     deleted_buy_orders = update_buy_orders_copy[update_buy_orders_copy["cancelled"] != ""]
+    del update_buy_orders_copy
 
     # If there are updatable buy_orders check the date modified
     # and filter it by it
@@ -1715,6 +1720,16 @@ if deleted_buy_orders is not None:
 
     # Creating a snapshot of the deleted sell_orders table 
     snapshot_records(deleted_buy_orders, "deleted_buy_orders", SNAPSHOT_DIR, pk="id")
+
+    #delete buy order lines from snapshot where buyOrderId is in deleted_buy_orders
+    buy_order_lines_snapshot = get_snapshot("orders_lines", SNAPSHOT_DIR)
+    if buy_order_lines_snapshot is not None:
+        mask = buy_order_lines_snapshot["buyOrderId"].isin(list(deleted_buy_orders["buyOrderId"]))
+        buy_order_lines_snapshot = buy_order_lines_snapshot[mask]
+        del mask
+        delete_from_snapshot(buy_order_lines_snapshot, "orders_lines", SNAPSHOT_DIR, pk="id")
+        del buy_order_lines_snapshot
+
     del deleted_buy_orders
 
 ### order_lines (buy order by Id) - 
@@ -1941,6 +1956,14 @@ if orders_lines is not None and not orders_lines.empty and buy_orders_snapshot i
     buy_orders_snapshot["id"] = buy_orders_snapshot["id"].astype(str)
     orders_lines = orders_lines[orders_lines["buyOrderId"].isin(list(buy_orders_snapshot["id"]))]
 
+deleted_buy_orders_snapshot = get_snapshot("deleted_buy_orders", SNAPSHOT_DIR)
+if orders_lines is not None and not orders_lines.empty and deleted_buy_orders_snapshot is not None and not deleted_buy_orders_snapshot.empty:
+    orders_lines["buyOrderId"] = orders_lines["buyOrderId"].astype(str)
+    deleted_buy_orders_snapshot["buyOrderId"] = deleted_buy_orders_snapshot["buyOrderId"].astype(str)
+    orders_lines = orders_lines[~orders_lines["buyOrderId"].isin(list(deleted_buy_orders_snapshot["buyOrderId"]))]
+    del deleted_buy_orders_snapshot
+
+deleted_buy_orders_snapshot = get_snapshot("deleted_buy_orders", SNAPSHOT_DIR)
 orders_lines_snapshot = get_snapshot("orders_lines", SNAPSHOT_DIR)
 if orders_lines_snapshot is not None:
     orders_lines_snapshot["id"] = orders_lines_snapshot["id"].astype(str)
