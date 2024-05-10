@@ -1,999 +1,1112 @@
-import gluestick as gs
-import pandas as pd
-import os
-# import requests
-import json
-from utils.auth import OptiplyAuthenticator
-from utils.tools import (
-    snapshot_records,
-    get_snapshot,
-    delete_from_snapshot,
-)
-import datetime
-from ast import literal_eval
-
-# standard directory for hotglue
-ROOT_DIR = os.environ.get("ROOT_DIR", ".")
-INPUT_DIR = f"{ROOT_DIR}/sync-output"
-OUTPUT_DIR = f"{ROOT_DIR}/etl-output"
-SNAPSHOT_DIR = f"{ROOT_DIR}/snapshots"
-
-# Read input data
-input_data = gs.read_csv_folder(
-    INPUT_DIR,
-    converters={
-        "products": {"sku": str, "id": str},
-        "product_variance": {"sku": str, "id": str},
-    },
-)
-
-# Read Webhook Output to handle deletions
-
-state_path = "./state.json"
-
-products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
-
-if os.path.exists(state_path):
-    with open(state_path) as f:
-        state_json = json.load(f)  # default as False (only get the)
-
-    # Checking empty state and Webhooks
-    # State empty -> None
-    if state_json == {}:
-        state_json = None
-
-    # State with more than one key -> None (This means that the webhook is handling a creation/update/restore)
-    # We need to handle this and set the state to None if there's data in sync-output
-    if state_json is not None:
-
-        # len(state_json.keys()) > 2 catches any creation/update but we need to filter the restore
-        # of a trashed product that gives the same state as a creation but in with no data for update
-        # in sync-output
-
-        if state_json is not None and len(state_json.keys()) > 2:
-            state_json = {"id": state_json.get("id"), "restore": True}
-
-else:
-    state_json = None
-
-# Get tenant config
-config_path = f"{SNAPSHOT_DIR}/tenant-config.json"
-
-if os.path.exists(config_path):
-    with open(config_path) as f:
-        config = json.load(f)
-else:
-    raise Exception("No 'tenant-config.json' provided.")
-
-api_creds = config["apiCredentials"]
-
-auth = OptiplyAuthenticator(api_creds, config_path, OUTPUT_DIR)
-
-# Get config
-config_path = f"./config.json"
-if os.path.exists(config_path):
-    with open(config_path) as f:
-        configjs = json.load(f)
-    pullAllOrders = configjs.get(
-        "pullAllOrders", False
-    )  # default as False (only get the completed ones)
-else:
-    pullAllOrders = False
-
-#--------------------------------------------------------------
-
-# check flags used for specific jobs
-def read_json_file(filename):
-    # read file
-    with open(f"{filename}", 'r') as filetoread:
-        data = filetoread.read()
-
-    # parse file
-    content = json.loads(data)
-
-    return content
-
-#ROOT_DIR = os.environ.get("ROOT_DIR", ".")
-job_state_path = os.path.join(ROOT_DIR, "state.json")
-
-if os.path.exists(job_state_path):
-    job_state = read_json_file(job_state_path)
-    # sync_product_deletions means that we are running a FULL Sync for Products and we want to delete all products in Optiply that are not in QLS anymore
-    sync_product_deletions = job_state.get("sync_product_deletions", False)
-    # patch_all_products means that we are running a FULL Sync for Products and we want to update all products in Optiply with the latest data from QLS - NOT IMPLEMENTED YET
-    #patch_all_products = job_state.get("patch_all_products", False) - NOT IMPLEMENTED YET
-else:
-    sync_product_deletions = False
-
-print(f"Sync product deletions: {sync_product_deletions}")
-
-#--------------------------------------------------------------
-
-# FUNCTIONS
-# Products Variants: Function to get option_values
-def parse_option_values(x):
-    try:
-        return literal_eval(x)
-    except:
-        return []
-
-
-## Mapping products
-# Mapping the products from WooCommerce to send them to the Optiply's fields.
-
-# Importing products information
-products = input_data.get("products")
-variants = input_data.get("product_variance")
-
-if products is not None:
-    # Remove duplicates
-    products = products.drop_duplicates("id", keep="first")
-
-if variants is not None:
-    # Remove duplicates, keep first
-    variants = variants.drop_duplicates("id", keep="first")
-
-# Mapping caracteristics from WooCommerce to Optiply's
-if products is not None and not products.empty:
-    # Keeping only relevant columns
-    products = products[
-        [
-            "name",
-            "sku",
-            "id",
-            "price",
-            "virtual",
-            "downloadable",
-            "manage_stock",
-            "type",
-            "variations",
-            "stock_quantity",
-            "status",
-            "date_modified_gmt",
-        ]
-    ]
-
-    # Separating products with variant from those without variants
-    mask = products["type"] == "variable"
-
-    products_with_variants = products[mask]
-    products = products[~mask].drop(columns=["variations"])
-
-    if variants is not None and not variants.empty:
-        variants = variants[
-            [
-                "sku",
-                "id",
-                "price",
-                "virtual",
-                "downloadable",
-                "manage_stock",
-                "stock_quantity",
-                "status",
-                "date_modified_gmt",
-                "attributes",
-            ]
-        ]
-
-        products_with_variants = products_with_variants[["name", "variations"]]
-
-        products_with_variants["variations"] = products_with_variants["variations"].apply(literal_eval)
-        products_with_variants = products_with_variants.explode("variations").rename(
-            columns={"variations": "id"}
-        )
-        products_with_variants["id"] = products_with_variants["id"].astype(str)
-
-        variants = variants.merge(products_with_variants, how="left", on="id")
-        #variants = gs.explode_json_to_rows(variants, "attributes")
-
-        # Setting the correct finalName
-        # Get option_values and concatenate label to finalName
-        variants['attributes'] = variants['attributes'].apply(parse_option_values)
-        variants['concatVarName'] = variants['attributes'].apply(lambda x: ' '.join([i['option'] for i in x]))
-
-        variants = variants.drop_duplicates("id", keep="last")
-
-        #if "attributes.option" in variants:
-        #    variants["name"] = (variants["name"].fillna("") + " " + variants["attributes.option"].fillna("")).str.strip()
-
-        # If concatVarName is not empty, add it to variants['name']
-        if variants['concatVarName'].notnull().any():
-            variants['name'] = variants['name'] + ' ' + variants['concatVarName']
-
-        variants["sku"] = variants["sku"].astype(str)
-
-        variants = variants[
-            [
-                "name",
-                "sku",
-                "id",
-                "price",
-                "virtual",
-                "downloadable",
-                "manage_stock",
-                "stock_quantity",
-                "status",
-                "date_modified_gmt",
-            ]
-        ]
-
-    products = products[
-        [
-            "name",
-            "sku",
-            "id",
-            "price",
-            "virtual",
-            "downloadable",
-            "manage_stock",
-            "stock_quantity",
-            "status",
-            "date_modified_gmt",
-        ]
-    ]
-
-    if variants is not None:
-        products = pd.concat([products, variants])
-
-    # Renaming the columns
-    products = products.rename(
-        columns={
-            "name": "name",
-            "sku": "skuCode",
-            "id": "articleCode",
-            "stock_quantity": "stockLevel",
-        }
-    )
-
-    # Implementing 'unlimitedStock' logic
-    products["unlimitedStock"] = ~(
-        (products["virtual"] == False)
-        & (products["downloadable"] == False)
-        & (products["manage_stock"] == True)
-    )
-
-    # Dropping irrelevant columns
-    products = products.drop(columns=["virtual", "downloadable", "manage_stock"])
-
-    # Setting 'notBeingBought' to False
-    # products["notBeingBought"] = False
-
-    # Setting 'status' as enable or disable
-    products["status"] = (products["status"] == "publish").map(
-        {True: "enabled", False: "disabled"}
-    )
-
-    # Filling nan tock level with 0
-    products["stockLevel"] = products["stockLevel"].fillna(0)
-    products["price"] = products["price"].fillna(0.0)
-
-    # Changing the datetime from string to pd.datetime type
-    products["date_modified_gmt"] = pd.to_datetime(products["date_modified_gmt"], utc=True, format='ISO8601')
-
-    # ensuring stockLevel is int
-    products["stockLevel"] = products["stockLevel"].astype("int64")
-
-    # Filling the rest with ''
-    products = products.fillna("")
-
-#### Separating New and Updateble products
-
-# Getting products snapshot
-products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
-
-# if there are snapshotted products will check for updates
-# and sort them into update_products and new_products
-
-if products_snapshot is not None and products is not None:
-    # Ensuring type
-    products_snapshot["articleCode"] = products_snapshot["articleCode"].astype(str)
-    # products['articleCode'] = products['articleCode'].astype(str)
-
-    # mask to filter in/out the products present on the snapshots
-    mask = products["articleCode"].isin(list(products_snapshot["articleCode"].astype(str)))
-
-    # Applying the Mask
-    # new products are not in the snapshot
-    new_products = products[~mask].fillna("")
-
-    # Update candidates are in the snapshot
-    update_products = products[mask].fillna("")
-
-    # If there are updatable products check the date modified
-    # and filter it
-    if not update_products.empty:
-        # the old date is from the snapshots
-        products_snapshot["date_modified_gmt_old"] = pd.to_datetime(products_snapshot["date_modified_gmt"], utc=True, format='ISO8601')
-        # the new date
-        update_products["date_modified_gmt"] = pd.to_datetime(update_products["date_modified_gmt"], utc=True, format='ISO8601')
-
-        # merge products with snapshot (to get the date_old and optiply_id)
-        update_products = update_products.merge(
-            products_snapshot[["articleCode", "date_modified_gmt_old", "optiply_id"]],
-            how="left",
-            on="articleCode",
-        )
-
-        # Filter by date
-        # TODO: Uncomment this line
-        # update_products = update_products[
-        #     update_products["date_modified_gmt"]
-        #     > update_products["date_modified_gmt_old"]
-        # ]
-
-        # drop the old column
-        update_products = update_products.drop(columns="date_modified_gmt_old")
-
-    else:
-        # If no updateble products are given, then this should be none
-        update_products = None
-else:
-    # if there's no snapshots, all products in the sync output are new.
-    new_products = products
-    # and the update_products are none
-    update_products = None
-
-if (state_json is not None and new_products is not None and new_products["articleCode"].astype("int64").isin([state_json.get("id")]).sum() > 0):
-    state_json = None
-
-### Posting New Products
-
-# NEW PRODUCTS: We don't want to try to POST disabled Products, remove them from new_products
-if new_products is not None:
-    new_products = new_products[new_products["status"] != "disabled"]
-
-# Sending new products
-if new_products is not None:
-
-    # Preparing the URL
-    url = f"https://api.optiply.com/v1/products?accountId={api_creds['account_id']}"
-
-    # reseting index
-    new_products = new_products.reset_index()
-    new_products["optiply_id"] = None
-
-    # Iterating produtcs
-    try:
-        for i, row in new_products.iterrows():
-            
-            price = str(row['price']).replace('-','0')
-            # preparing payload
-            payload = json.dumps(
-                {
-                    "data": {
-                        "type": "products",
-                        "attributes": {
-                            # "notBeingBought": row["notBeingBought"],
-                            "price": price,
-                            "name": row["name"],
-                            "skuCode": row["skuCode"] if row["skuCode"] else "",
-                            "stockLevel": row["stockLevel"],
-                            "unlimitedStock": row["unlimitedStock"],
-                            "status": row["status"],
-                            "articleCode": row["articleCode"],
-                            "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
-                        },
-                    }
-                }
-            )
-
-            # # Preparing Auth Headers
-            # headers = {
-            #             'Content-Type': 'application/vnd.api+json',
-            #             'Authorization': f'Bearer {auth.access_token()}'
-            #           }
-            print(f"POST {url} payload: [{payload}]")
-            response = auth._request("POST", url=url, data=payload)
-            if response.status_code in [200, 201]:
-                print(f"POST SUCCESSFUL")
-                print(f"STATUS CODE {response.status_code}")
-                # Keeping the optiply_id for the new products to save
-                new_products.loc[i, "optiply_id"] = str(response.json()["data"]["id"])
-            else:
-                print(f"STATUS CODE {response.status_code}")
-                raise Exception(response.text)
-
-    except:
-        raise Exception(f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS")
-    finally:
-        # Filter out products without 'optiply_id' (Non posted records)
-        new_products = new_products[~new_products["optiply_id"].isna()]
-        products_snapshot = snapshot_records(new_products, "products", SNAPSHOT_DIR, pk="articleCode")
-
-#--------------------------------------------------------------
-
-products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
-# PRODUCT DEELETIONS
-if sync_product_deletions and products is not None and products_snapshot is not None and not products_snapshot.empty:
-    print("Syncing product deletions...")
-
-    # keep only status=enabled products from products_snapshot
-    products_snapshot = products_snapshot[products_snapshot["status"] == "enabled"]
-
-    # create deleted_products dataframe with products that are in the snap_products but not in the products
-    products["articleCode"] = products["articleCode"].astype("int64")
-    products_snapshot["articleCode"] = products_snapshot["articleCode"].astype("int64")
-    deleted_products = products_snapshot[~products_snapshot['articleCode'].isin(products['articleCode'])]
-    if len(deleted_products) == 0:
-        deleted_products = None
-
-    if deleted_products is not None:
-        deleted_products['status'] = 'disabled'
-        deleted_products['unlimitedStock'] = deleted_products['unlimitedStock'].fillna(False)
-
-        #deleted_products["mergedinfo"] = deleted_products["price"].astype(str) + "_|_" + deleted_products["name"].astype(str) + "_|_" + deleted_products["skuCode"].astype(str) + "_|_" + deleted_products["qty"].astype(str) + "_|_" + deleted_products["UnlimitedStock"].astype(str) + "_|_" + deleted_products["status"].astype(str)
-
-        if update_products is not None:
-            # Concatenate products and deleted_products
-            update_products = pd.concat([update_products,deleted_products],ignore_index=True)
-        else:
-            update_products = deleted_products
-
-    del deleted_products
-    
-#--------------------------------------------------------------
-
-### Updating Products
-if update_products is not None:
-    # check if there're optiply_ids available
-    update_products = update_products[~update_products["optiply_id"].isna()]
-    # Fill the price with 0.0 if it's NaN
-    update_products["price"] = update_products["price"].fillna(0.0)
-    update_products["skuCode"] = update_products["skuCode"].fillna("")
-
-    # Iterating over products in the update_products DataFrame
-    for i, row in update_products.iterrows():
-
-        # Preparing the URL
-        url = f"https://api.optiply.com/v1/products/{int(row['optiply_id'])}?accountId={api_creds['account_id']}"
-        price = str(row['price']).replace('-', '0')
-
-        # Conditionally constructing the payload based on the status
-        if row['status'] == 'disabled':
-            payload = json.dumps(
-                {
-                    "data": {
-                        "type": "products",
-                        "attributes": {
-                            "status": row["status"],
-                            "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
-                                "%Y-%m-%dT%H:%M:%SZ"
-                            ),
-                        },
-                    }
-                }
-            )
-        else:
-            payload = json.dumps(
-                {
-                    "data": {
-                        "type": "products",
-                        "attributes": {
-                            "price": price,
-                            "name": row["name"],
-                            "skuCode": row["skuCode"] if row["skuCode"] else "",
-                            "stockLevel": row["stockLevel"],
-                            "unlimitedStock": row["unlimitedStock"],
-                            "status": row["status"],
-                            "articleCode": row["articleCode"],
-                            "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
-                                "%Y-%m-%dT%H:%M:%SZ"
-                            ),
-                        },
-                    }
-                }
-            )
-
-        print(f"PATCH {url} payload: [{payload}]")
-        response = auth._request("PATCH", url=url, data=payload)
-
-        if response.status_code in [200, 201]:
-            print(f"PATCH SUCCESSFUL")
-            print(f"STATUS CODE {response.status_code}")
-            pass
-        else:
-            print(f"STATUS CODE {response.status_code}")
-            raise Exception(response.text)
-
-# Creating a snapshot of updated product records
-products_snapshot = snapshot_records(
-    update_products, "products", SNAPSHOT_DIR, pk="articleCode"
-)
-products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
-
-### Trashing Products
-if state_json is not None and products_snapshot is not None:
-
-    # Gets the disable product if from the state
-    product_id = state_json.get("id", None)
-    enable = state_json.get("restore", False)
-    if product_id is None:
-        state_json = None
-
-    # Ensuring type of articleCode to match the int in state.json
-    products_snapshot["articleCode"] = products_snapshot["articleCode"].astype(int)
-
-    # list the disabled products
-    # Since there is one product in optiply for each product variant in woocommerce
-    # One delted product in woocommerce could result in multiple products in optiply
-    delete_products = products_snapshot[
-        products_snapshot["articleCode"].isin([product_id])
-    ]
-
-    # if the sku is NaN -> ""
-    delete_products['skuCode'] = delete_products['skuCode'].fillna('')
-
-    # if the list is not empty (there is a match in products)
-    # then delete all the optiply products related to the one deleted
-    if not delete_products.empty:
-
-        if enable:
-            delete_products["status"] = "enabled"
-        else:
-            delete_products["status"] = "disabled"
-
-        for i, row in delete_products.iterrows():
-            # Preparing the URL
-            url = f"https://api.optiply.com/v1/products/{int(row['optiply_id'])}?accountId={api_creds['account_id']}"
-
-            # # Preparing Auth Headers
-            # headers = {
-            # 'Content-Type': 'application/vnd.api+json',
-            # 'Authorization': f'Bearer {auth.access_token()}'
-            # }
-
-            # preparing payload
-            payload = json.dumps(
-                {
-                    "data": {
-                        "type": "products",
-                        "attributes": {
-                            # "notBeingBought": row["notBeingBought"],
-                            # "price": row["price"],
-                            # "name": row["name"],
-                            # "skuCode": row["skuCode"] if row["skuCode"] else "", # This piece was not working for some reason
-                            # "stockLevel": row["stockLevel"],
-                            # "unlimitedStock": row["unlimitedStock"],
-                            "status": row["status"],
-                            # "articleCode": row["articleCode"],
-                            # "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
-                            #     "%Y-%m-%dT%H:%M:%SZ"
-                            # ),
-                        },
-                    }
-                }
-            )
-
-            print(f"PATCH {url} payload: [{payload}]")
-            response = auth._request("PATCH", url=url, data=payload)
-
-            if response.status_code in [200, 201, 204]:
-                print(f"PATCH SUCCESSFUL")
-                print(f"STATUS CODE {response.status_code}")
-            else:
-                print(f"STATUS CODE {response.status_code}")
-                raise Exception(response.text)
-
-        products_snapshot = snapshot_records(
-            delete_products, "products", SNAPSHOT_DIR, pk="articleCode"
-        )
-        # If the id was matched in the products table, then the state will be None, so
-        # it does not tries to delete an order with the same id
-        # Not the best way to handle this.
-        # If the Id exists for both we're assuming that the product should always be deleted.
-        state_json = None
-
-#--------------------------------------------------------------
-
-## Mapping Orders
-# Importing ordersr information
-orders = input_data.get("orders")
-
-# filter out empty line_items
-if orders is not None:
-    order_lines = orders[orders["line_items"] != "[]"]
-else:
-    order_lines = None
-
-if order_lines is not None and not order_lines.empty:
-
-    # Getting the order lines from orders
-    order_lines = gs.explode_json_to_rows(
-        order_lines[["id", "status", "line_items"]], "line_items"
-    )
-
-    # Selecting relevant columns
-    order_lines = order_lines[
-        [
-            "id",
-            "line_items.product_id",
-            "line_items.variation_id",
-            "line_items.quantity",
-            "line_items.subtotal",
-            "status",
-        ]
-    ]
-
-    # Force types to str
-    order_lines["line_items.product_id"] = (
-        order_lines["line_items.product_id"].astype("Int64").astype(str)
-    )
-    order_lines["line_items.variation_id"] = (
-        order_lines["line_items.variation_id"].astype("Int64").astype(str)
-    )
-
-    order_lines["article_id"] = order_lines.apply(lambda x: x['line_items.product_id'] if x['line_items.variation_id'] == '0' else x['line_items.variation_id'],axis=1)
-
-    if products_snapshot is None:
-        raise Exception("No Products / Snapshot Products Available")
-
-    products_snapshot["articleCode"] = products_snapshot["articleCode"].astype(str)
-    products_snapshot = products_snapshot[products_snapshot["status"] == "enabled"]
-
-    order_lines = order_lines.merge(
-        products_snapshot[["articleCode", "optiply_id"]],
-        how="left",
-        left_on="article_id",
-        right_on="articleCode",
-    )
-
-    # Renaming the columns
-    order_lines = order_lines.rename(
-        columns={
-            "optiply_id": "productId",
-            "line_items.quantity": "quantity",
-            "line_items.subtotal": "subtotalValue",
-        }
-    )
-
-    # enforce types
-    order_lines["productId"] = order_lines["productId"].astype("Int64").astype(str)
-    order_lines = order_lines[order_lines["productId"] != "<NA>"]
-    order_lines["quantity"] = order_lines["quantity"].astype(int)
-    order_lines["subtotalValue"] = order_lines["subtotalValue"].astype(float)
-
-    # Selecting relevant columns
-    orders = orders[["id", "total", "date_created_gmt", "date_modified_gmt", "status"]]
-
-    # Renaming columns
-    orders = orders.rename(
-        columns={
-            "total": "totalValue",
-            "date_created_gmt": "placed",
-            "date_modified_gmt": "completed",
-        }
-    )
-    orders["date_modified_gmt"] = pd.to_datetime(orders["completed"], utc=True, format='ISO8601')
-    orders = orders.fillna("")
-
-# separating the orders in Update / Create
-
-update_orders = None
-
-snapshoted_orders = get_snapshot("orders", SNAPSHOT_DIR)
-
-if snapshoted_orders is not None and orders is not None:
-
-    snapshoted_orders["date_modified_gmt_old"] = pd.to_datetime(
-        snapshoted_orders["date_modified_gmt"], utc=True, format='ISO8601'
-    )
-
-    # Force both to be string for comparison
-    snapshoted_orders["id"] = snapshoted_orders["id"].astype(str)
-    orders["id"] = orders["id"].astype(str)
-
-    # mask to filter in/out the orders present on the snapshot
-    mask = orders["id"].isin(list(snapshoted_orders["id"]))
-
-    # Applying the Mask
-    new_orders = orders[~mask]
-    update_orders = orders[mask]
-
-    if not update_orders.empty:
-
-        # merging with snapshotted orders
-        update_orders = update_orders.merge(
-            snapshoted_orders[["id", "date_modified_gmt_old"]],
-            how="left",
-            on="id"
-        )
-
-        # comparing date last modified
-        update_orders = update_orders[update_orders["date_modified_gmt_old"] <= update_orders["date_modified_gmt"]]
-        update_orders = update_orders.drop(columns="date_modified_gmt_old")
-
-        # merging the products with the new information
-        update_orders = update_orders.merge(
-            snapshoted_orders[["id", "optiply_id"]],
-            how="left",
-            on="id"
-        )
-
-        # force id back to int
-        update_orders["id"] = update_orders["id"].astype(int)
-    else:
-        update_orders = None
-
-    # force id back to int
-    new_orders["id"] = new_orders["id"].astype(int)
-else:
-    new_orders = orders
-"""
-if update_orders is not None:
-
-    # Get only completed as default (pullAllOrders == True)
-    update_orders_ = update_orders[update_orders["status"] != "cancelled"]
-    update_orders_ = update_orders_[~update_orders_["optiply_id"].isna()]
-    update_orders_["optiply_id"] = update_orders_["optiply_id"].astype(int)
-
-    if not pullAllOrders:
-        update_orders_ = update_orders_[update_orders_["status"] == "completed"]
-
-    for i, row in update_orders_.iterrows():
-
-        url = f"https://api.optiply.com/v1/sellOrders/{int(row['optiply_id'])}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
-
-        order_lines_dummy = order_lines[order_lines["id"] == row["id"]]
-
-        if order_lines_dummy["productId"].isna().sum() == 0:
-            # Checks if the order lines has valid product ids
-
-            lines = []
-
-            for j, row2 in order_lines_dummy.iterrows():
-
-                lines.append(
-                    {
-                        "quantity": row2["quantity"],
-                        "subtotalValue": float(row2["subtotalValue"]),
-                        "productId": int(row2["productId"]),
-                    }
-                )
-
-            # check if all products exist in this account
-            products_list = [i['productId'] for i in lines]
-
-            # Getting the products
-            check_products = auth.get_data(url = f"https://api.optiply.com/v1/products",params={'filter[id]':products_list})
-
-            # if there's one product missing for this SellOrder, don't patch it.
-            if len(check_products) != len(products_list):
-                lines = None
-
-            if not lines:
-                # Do not send empty orders
-                continue
-
-            payload = json.dumps(
-                {
-                    "data": {
-                        "type": "sellOrders",
-                        "id": int(row["optiply_id"]),
-                        "attributes": {
-                            "orderLines": lines,
-                            "remoteId": row["id"],
-                            "completed": row["completed"] + "Z",
-                            "placed": row["placed"] + "Z",
-                            "totalValue": row["totalValue"],
-                            "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
-                                "%Y-%m-%dT%H:%M:%SZ"
-                            ),
-                        },
-                    }
-                }
-            )
-
-        else:
-            continue
-
-        headers = {
-            "Content-Type": "application/vnd.api+json",
-            "Authorization": f"Bearer {auth.access_token()}",
-        }
-        print(f"PATCH {url} payload: [{payload}]")
-        response = auth._request("PATCH", url=url, headers=headers, data=payload)
-
-        if response.status_code in [200, 201, 204]:
-            print(f"PATCH SUCCESSFUL")
-            print(f"STATUS CODE {response.status_code}")
-        elif response.status_code in [404]:
-            print(f"DEBUG RESPONSE: {response.text}")
-            print(f"DEBUG: Skipping PATCH")
-        # elif response.status_code in [404]:
-        #     print(
-        #         f"PATCH UNSUCCESSFUL \n ORDER DOES NOT EXIST \n APPENDING TO NEW ORDER"
-        #     )
-        #     new_orders = pd.concat(
-        #         [
-        #             new_orders,
-        #             update_orders_[update_orders_["id"] == row["id"]][
-        #                 [
-        #                     "id",
-        #                     "totalValue",
-        #                     "placed",
-        #                     "completed",
-        #                     "status",
-        #                     "date_modified_gmt",
-        #                 ]
-        #             ],
-        #         ]
-        #     )
-        #     print(f"STATUS CODE {response.status_code}")
-        else:
-            print(f"STATUS CODE {response.status_code}")
-            print(f"Payload: {payload}")
-            raise Exception(response.text)
-    orders = snapshot_records(update_orders_, "orders", SNAPSHOT_DIR, pk="id")
-"""
-### Uploading Sell Orders
-
-if new_orders is not None:
-
-    # Get only completed as default (pullAllOrders == True)
-    new_orders = new_orders[new_orders["status"] != "cancelled"]
-    if not pullAllOrders:
-        new_orders = new_orders[new_orders["status"] == "completed"]
-    new_orders = new_orders.reset_index()
-
-    new_orders["optiply_id"] = None
-
-    url = f"https://api.optiply.com/v1/sellOrders?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
-
-    try:
-        for i, row in new_orders.iterrows():
-
-            order_lines_dummy = order_lines[order_lines["id"] == row["id"]]
-
-            if not order_lines_dummy.empty:
-                order_lines_dummy["productId"] = order_lines_dummy["productId"].astype("int64")
-                # Checks if the order lines has valid product ids
-                lines = []
-
-                for j, row2 in order_lines_dummy.iterrows():
-                    lines.append(
-                        {
-                            "quantity": row2["quantity"],
-                            "subtotalValue": row2["subtotalValue"],
-                            "productId": row2["productId"],
-                        }
-                    )
-
-                payload = json.dumps(
-                    {
-                        "data": {
-                            "type": "sellOrders",
-                            "attributes": {
-                                "orderLines": lines,
-                                "remoteId": row["id"],
-                                "completed": row["completed"] + "Z",
-                                "placed": row["placed"] + "Z",
-                                "totalValue": row["totalValue"],
-                                "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
-                            },
-                        }
-                    }
-                )
-            else:
-                # There are no lines, so we are not sending the order
-                continue
-
-            headers = {
-                "Content-Type": "application/vnd.api+json",
-                "Authorization": f"Bearer {auth.access_token()}",
-            }
-
-            print(f"POST {url} payload: [{payload}]")
-            response = auth._request("POST", url=url, headers=headers, data=payload)
-
-            if response.status_code in [200, 201]:
-                print(f"POST SUCCESSFUL")
-                print(f"STATUS CODE {response.status_code}")
-                new_orders.loc[i, "optiply_id"] = str(response.json()["data"]["id"])
-            else:
-                print(f"STATUS CODE {response.status_code}")
-                raise Exception(response.text)
-    except:
-        raise Exception(
-            f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
-        )
-    finally:
-        # Filter out orders without 'optiply_id' (Non posted records)
-        new_orders = new_orders[~new_orders["optiply_id"].isna()]
-        # Snapshotting orders
-        orders = snapshot_records(new_orders, "orders", SNAPSHOT_DIR, pk="id")
-
-
-### Define update_orders according to a list of "Cancelled" statuses
-if update_orders is not None:
-    # Set list of possible cancelled statuses
-    cancelled_status = [
-        "cancelled",
-        "refunded",
-        "failed"
-    ]
-
-    # Create cancelled_mask with orders where status is in cancelled_status list
-    cancelled_mask = update_orders["status"].isin(cancelled_status)
-    update_orders["status"][cancelled_mask] = "cancelled"
-
-### Deleting Cancelled Orders
-if update_orders is not None:
-
-    update_orders_ = update_orders[update_orders["status"] == "cancelled"]
-    update_orders_ = update_orders_[~update_orders_["optiply_id"].isna()]
-
-    for i, row in update_orders_.iterrows():
-
-        url = f"https://api.optiply.com/v1/sellOrders/{int(row['optiply_id'])}?accountId={api_creds['account_id']}"
-
-        headers = {
-            "Content-Type": "application/vnd.api+json",
-            "Authorization": f"Bearer {auth.access_token()}",
-        }
-
-        print(f"DELETE {url}")
-        response = auth._request("DELETE", url=url, headers=headers)
-
-        if response.status_code in [200, 201, 204]:
-            print(f"DELETE SUCCESSFUL")
-            print(f"STATUS CODE {response.status_code}")
-            # print(response.text)
-        elif response.status_code in [404]:
-            print(f"RESOURCE NOT FOUND")
-            print(f"STATUS CODE {response.status_code}")
-            print(response.text)
-            print("Skipping Deletion")
-        else:
-            print(f"STATUS CODE {response.status_code}")
-            raise Exception(response.text)
-    update_orders_["optiply_id"] = None
-    orders = delete_from_snapshot(update_orders_, "orders", SNAPSHOT_DIR, pk="id")
-
-### Deleting Deleted Orders
-orders_snapshot = get_snapshot("orders", SNAPSHOT_DIR)
-
-if state_json is not None and orders_snapshot is not None:
-
-    # removing any non numeric string from orders_snapshot['id']
-    orders_snapshot = orders_snapshot[orders_snapshot["id"].astype(str).str.isnumeric()]
-
-    orders_snapshot["id"] = orders_snapshot["id"].astype(int)
-    orders_snapshot = orders_snapshot[~orders_snapshot["optiply_id"].isna()]
-
-    # Gets the deleted order if from the state
-    order_id = state_json.get("id")
-
-    # list the delted orders
-    delete_orders = orders_snapshot[orders_snapshot["id"].isin([order_id])]
-
-    if not delete_orders.empty:
-        for i, row in delete_orders.iterrows():
-            # Preparing the URL
-            url = f"https://api.optiply.com/v1/sellOrders/{int(row['optiply_id'])}?accountId={api_creds['account_id']}"
-
-            # Preparing Auth Headers
-            headers = {
-                "Content-Type": "application/vnd.api+json",
-                "Authorization": f"Bearer {auth.access_token()}",
-            }
-
-            print(f"DELETE {url}")
-            response = auth._request("DELETE", url=url, headers=headers)
-            if response.status_code in [200, 201, 204]:
-                print(f"DELETE SUCCESSFUL")
-                print(f"STATUS CODE {response.status_code}")
-                # print(response.text)
-            else:
-                print(f"STATUS CODE {response.status_code}")
-                raise Exception(response.text)
-        orders = delete_from_snapshot(delete_orders, "orders", SNAPSHOT_DIR, pk="id")
-
-        # If the id was matched in the products table, then the state will be None, so
-        # it does not tries to delete an order with the same id
-        # Not the best way to handle this.
-        # If the Id exists for both we're assuming that the product should always be deleted.
-        state_json = None
-
-# # Raise an error if no product or order is foung
-# if state_json is not None:
-#     raise Exception("DELETION ERROR: No product or order found in the snapshot to delte.")
+{
+ "cells": [
+  {
+   "attachments": {},
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "# Woocommerce transformation script"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "import gluestick as gs\n",
+    "import pandas as pd\n",
+    "import os\n",
+    "import json\n",
+    "from utils.auth import OptiplyAuthenticator\n",
+    "from utils.tools import (snapshot_records,get_snapshot,delete_from_snapshot,)\n",
+    "import datetime\n",
+    "from ast import literal_eval"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "# standard directory for hotglue\n",
+    "ROOT_DIR = os.environ.get(\"ROOT_DIR\", \".\")\n",
+    "INPUT_DIR = f\"{ROOT_DIR}/sync-output/\"\n",
+    "OUTPUT_DIR = f\"{ROOT_DIR}/etl-output/\"\n",
+    "SNAPSHOT_DIR = f\"{ROOT_DIR}/snapshots/\"\n",
+    "PARENTSNAPSHOT_DIR = f\"{ROOT_DIR}/parent-snapshots/\"\n",
+    "\n",
+    "tenant_id = os.environ.get('USER_ID', os.environ.get('TENANT'))"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "# if tenant_id has a _ in it and PARENTSNAPSHOT_DIR exists and set is_subtenant to True\n",
+    "if \"_\" in tenant_id and os.path.exists(PARENTSNAPSHOT_DIR):\n",
+    "    is_subtenant = True\n",
+    "else:\n",
+    "    is_subtenant = False\n",
+    "\n",
+    "print(f\"is_subtenant: {is_subtenant}\")"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "# Read input data\n",
+    "input_data = gs.read_csv_folder(\n",
+    "    INPUT_DIR,\n",
+    "    converters={\n",
+    "        \"products\": {\"sku\": str, \"id\": str},\n",
+    "        \"product_variance\": {\"sku\": str, \"id\": str},\n",
+    "    },\n",
+    ")"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "state_path = \"./state.json\"\n",
+    "if os.path.exists(state_path):\n",
+    "    with open(state_path) as f:\n",
+    "        state_json = json.load(f)  # default as False (only get the)\n",
+    "\n",
+    "    # Checking empty state and Webhooks\n",
+    "    # State empty -> None\n",
+    "    if state_json == {}:\n",
+    "        state_json = None\n",
+    "\n",
+    "    # State with more than one key -> None (This means that the webhook is handling a creation/update/restore)\n",
+    "    # We need to handle this and set the state to None if there's data in sync-output\n",
+    "    if state_json is not None:\n",
+    "        # len(state_json.keys()) > 2 catches any creation/update but we need to filter the restore\n",
+    "        # of a trashed product that gives the same state as a creation but in with no data for update\n",
+    "        # in sync-output\n",
+    "\n",
+    "        if state_json is not None and len(state_json.keys()) > 2:\n",
+    "            state_json = {\"id\": state_json.get(\"id\"), \"restore\": True}\n",
+    "\n",
+    "else:\n",
+    "    state_json = None"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "# Get tenant config\n",
+    "config_path = f\"{SNAPSHOT_DIR}/tenant-config.json\"\n",
+    "if os.path.exists(config_path):\n",
+    "    with open(config_path) as f:\n",
+    "        config = json.load(f)\n",
+    "else:\n",
+    "    raise Exception(\"No 'tenant-config.json' provided.\")\n",
+    "\n",
+    "api_creds = config[\"apiCredentials\"]\n",
+    "auth = OptiplyAuthenticator(api_creds, config_path, OUTPUT_DIR)\n",
+    "\n",
+    "# Get config\n",
+    "config_path = f\"./config.json\"\n",
+    "if os.path.exists(config_path):\n",
+    "    with open(config_path) as f:\n",
+    "        configjs = json.load(f)\n",
+    "else:\n",
+    "    raise Exception(\"No 'config.json' provided.\")\n",
+    "\n",
+    "pullAllOrders = configjs.get(\"pullAllOrders\", False)  # default as False (only get the completed ones)\n",
+    "tap_name = configjs.get(\"tap\") # get tap name just to use on the config backup"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "# Backup config\n",
+    "import shutil\n",
+    "tenant_id = os.environ.get('USER_ID', os.environ.get('TENANT'))\n",
+    "backup_file_name = f\"config_{tap_name}_backup_{tenant_id}.json\"\n",
+    "backup_path = os.path.join(SNAPSHOT_DIR, backup_file_name)\n",
+    "shutil.copy(config_path, backup_path)"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "# check flags used for specific jobs\n",
+    "def read_json_file(filename):\n",
+    "    # read file\n",
+    "    with open(f\"{filename}\", 'r') as filetoread:\n",
+    "        data = filetoread.read()\n",
+    "\n",
+    "    # parse file\n",
+    "    content = json.loads(data)\n",
+    "    return content\n",
+    "\n",
+    "#ROOT_DIR = os.environ.get(\"ROOT_DIR\", \".\")\n",
+    "job_state_path = os.path.join(ROOT_DIR, \"state.json\")\n",
+    "if os.path.exists(job_state_path):\n",
+    "    job_state = read_json_file(job_state_path)\n",
+    "    # sync_product_deletions means that we are running a FULL Sync for Products and we want to delete all products in Optiply that are not in QLS anymore\n",
+    "    sync_product_deletions = job_state.get(\"sync_product_deletions\", False)\n",
+    "    # patch_all_products means that we are running a FULL Sync for Products and we want to update all products in Optiply with the latest data from QLS - NOT IMPLEMENTED YET\n",
+    "    #patch_all_products = job_state.get(\"patch_all_products\", False) - NOT IMPLEMENTED YET\n",
+    "else:\n",
+    "    sync_product_deletions = False\n",
+    "\n",
+    "print(f\"Sync product deletions: {sync_product_deletions}\")"
+   ]
+  },
+  {
+   "attachments": {},
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "## Products"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "products = input_data.get(\"products\")\n",
+    "variants = input_data.get(\"product_variance\")\n",
+    "\n",
+    "if is_subtenant:\n",
+    "    products = None\n",
+    "    variants = None\n",
+    "\n",
+    "if products is not None:\n",
+    "    # Remove duplicates\n",
+    "    products = products.drop_duplicates(\"id\", keep=\"first\")\n",
+    "\n",
+    "if variants is not None:\n",
+    "    # Remove duplicates, keep first\n",
+    "    variants = variants.drop_duplicates(\"id\", keep=\"first\")\n",
+    "\n",
+    "# Mapping caracteristics from WooCommerce to Optiply's\n",
+    "if products is not None and not products.empty:\n",
+    "    # Keeping only relevant columns\n",
+    "    products = products[\n",
+    "        [\n",
+    "            \"name\",\n",
+    "            \"sku\",\n",
+    "            \"id\",\n",
+    "            \"price\",\n",
+    "            \"virtual\",\n",
+    "            \"downloadable\",\n",
+    "            \"manage_stock\",\n",
+    "            \"type\",\n",
+    "            \"variations\",\n",
+    "            \"stock_quantity\",\n",
+    "            \"status\",\n",
+    "            \"date_modified_gmt\",\n",
+    "        ]\n",
+    "    ]\n",
+    "\n",
+    "    # Separating products with variant from those without variants\n",
+    "    mask = products[\"type\"] == \"variable\"\n",
+    "\n",
+    "    products_with_variants = products[mask]\n",
+    "    products = products[~mask].drop(columns=[\"variations\"])\n",
+    "\n",
+    "    if variants is not None and not variants.empty:\n",
+    "        variants = variants[\n",
+    "            [\n",
+    "                \"sku\",\n",
+    "                \"id\",\n",
+    "                \"price\",\n",
+    "                \"virtual\",\n",
+    "                \"downloadable\",\n",
+    "                \"manage_stock\",\n",
+    "                \"stock_quantity\",\n",
+    "                \"status\",\n",
+    "                \"date_modified_gmt\",\n",
+    "                \"attributes\",\n",
+    "            ]\n",
+    "        ]\n",
+    "\n",
+    "        products_with_variants = products_with_variants[[\"name\", \"variations\"]]\n",
+    "\n",
+    "        products_with_variants[\"variations\"] = products_with_variants[\"variations\"].apply(literal_eval)\n",
+    "        products_with_variants = products_with_variants.explode(\"variations\").rename(\n",
+    "            columns={\"variations\": \"id\"}\n",
+    "        )\n",
+    "        products_with_variants[\"id\"] = products_with_variants[\"id\"].astype(str)\n",
+    "\n",
+    "        variants = variants.merge(products_with_variants, how=\"left\", on=\"id\")\n",
+    "        #variants = gs.explode_json_to_rows(variants, \"attributes\")\n",
+    "\n",
+    "        # Setting the correct finalName\n",
+    "        # Get option_values and concatenate label to finalName\n",
+    "        variants['attributes'] = variants['attributes'].apply(parse_option_values)\n",
+    "        variants['concatVarName'] = variants['attributes'].apply(lambda x: ' '.join([i['option'] for i in x]))\n",
+    "\n",
+    "        variants = variants.drop_duplicates(\"id\", keep=\"last\")\n",
+    "\n",
+    "        #if \"attributes.option\" in variants:\n",
+    "        #    variants[\"name\"] = (variants[\"name\"].fillna(\"\") + \" \" + variants[\"attributes.option\"].fillna(\"\")).str.strip()\n",
+    "\n",
+    "        # If concatVarName is not empty, add it to variants['name']\n",
+    "        if variants['concatVarName'].notnull().any():\n",
+    "            variants['name'] = variants['name'] + ' ' + variants['concatVarName']\n",
+    "\n",
+    "        variants[\"sku\"] = variants[\"sku\"].astype(str)\n",
+    "\n",
+    "        variants = variants[\n",
+    "            [\n",
+    "                \"name\",\n",
+    "                \"sku\",\n",
+    "                \"id\",\n",
+    "                \"price\",\n",
+    "                \"virtual\",\n",
+    "                \"downloadable\",\n",
+    "                \"manage_stock\",\n",
+    "                \"stock_quantity\",\n",
+    "                \"status\",\n",
+    "                \"date_modified_gmt\",\n",
+    "            ]\n",
+    "        ]\n",
+    "\n",
+    "    products = products[\n",
+    "        [\n",
+    "            \"name\",\n",
+    "            \"sku\",\n",
+    "            \"id\",\n",
+    "            \"price\",\n",
+    "            \"virtual\",\n",
+    "            \"downloadable\",\n",
+    "            \"manage_stock\",\n",
+    "            \"stock_quantity\",\n",
+    "            \"status\",\n",
+    "            \"date_modified_gmt\",\n",
+    "        ]\n",
+    "    ]\n",
+    "\n",
+    "    if variants is not None:\n",
+    "        products = pd.concat([products, variants])\n",
+    "\n",
+    "    # Renaming the columns\n",
+    "    products = products.rename(\n",
+    "        columns={\n",
+    "            \"name\": \"name\",\n",
+    "            \"sku\": \"skuCode\",\n",
+    "            \"id\": \"articleCode\",\n",
+    "            \"stock_quantity\": \"stockLevel\",\n",
+    "        }\n",
+    "    )\n",
+    "\n",
+    "    # Implementing 'unlimitedStock' logic\n",
+    "    products[\"unlimitedStock\"] = ~(\n",
+    "        (products[\"virtual\"] == False)\n",
+    "        & (products[\"downloadable\"] == False)\n",
+    "        & (products[\"manage_stock\"] == True)\n",
+    "    )\n",
+    "\n",
+    "    # Dropping irrelevant columns\n",
+    "    products = products.drop(columns=[\"virtual\", \"downloadable\", \"manage_stock\"])\n",
+    "\n",
+    "    # Setting 'notBeingBought' to False\n",
+    "    # products[\"notBeingBought\"] = False\n",
+    "\n",
+    "    # Setting 'status' as enable or disable\n",
+    "    products[\"status\"] = (products[\"status\"] == \"publish\").map(\n",
+    "        {True: \"enabled\", False: \"disabled\"}\n",
+    "    )\n",
+    "\n",
+    "    # Filling nan tock level with 0\n",
+    "    products[\"stockLevel\"] = products[\"stockLevel\"].fillna(0)\n",
+    "    products[\"price\"] = products[\"price\"].fillna(0.0)\n",
+    "\n",
+    "    # Changing the datetime from string to pd.datetime type\n",
+    "    products[\"date_modified_gmt\"] = pd.to_datetime(products[\"date_modified_gmt\"], utc=True)\n",
+    "\n",
+    "    # ensuring stockLevel is int\n",
+    "    products[\"stockLevel\"] = products[\"stockLevel\"].astype(\"int64\")\n",
+    "\n",
+    "    # Filling the rest with ''\n",
+    "    products = products.fillna(\"\")"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "products_snapshot = get_snapshot(\"products\", SNAPSHOT_DIR)\n",
+    "if products_snapshot is not None and products is not None:\n",
+    "    # Ensuring type\n",
+    "    products_snapshot[\"articleCode\"] = products_snapshot[\"articleCode\"].astype(str)\n",
+    "    # products['articleCode'] = products['articleCode'].astype(str)\n",
+    "\n",
+    "    # mask to filter in/out the products present on the snapshots\n",
+    "    mask = products[\"articleCode\"].isin(list(products_snapshot[\"articleCode\"].astype(str)))\n",
+    "\n",
+    "    # Applying the Mask\n",
+    "    # new products are not in the snapshot\n",
+    "    new_products = products[~mask].fillna(\"\")\n",
+    "\n",
+    "    # Update candidates are in the snapshot\n",
+    "    update_products = products[mask].fillna(\"\")\n",
+    "\n",
+    "    # If there are updatable products check the date modified\n",
+    "    # and filter it\n",
+    "    if not update_products.empty:\n",
+    "        # the old date is from the snapshots\n",
+    "        products_snapshot[\"date_modified_gmt_old\"] = pd.to_datetime(products_snapshot[\"date_modified_gmt\"], utc=True)\n",
+    "        # the new date\n",
+    "        update_products[\"date_modified_gmt\"] = pd.to_datetime(update_products[\"date_modified_gmt\"], utc=True)\n",
+    "\n",
+    "        # merge products with snapshot (to get the date_old and optiply_id)\n",
+    "        update_products = update_products.merge(\n",
+    "            products_snapshot[[\"articleCode\", \"date_modified_gmt_old\", \"optiply_id\"]],\n",
+    "            how=\"left\",\n",
+    "            on=\"articleCode\",\n",
+    "        )\n",
+    "\n",
+    "        # drop the old column\n",
+    "        update_products = update_products.drop(columns=\"date_modified_gmt_old\")\n",
+    "\n",
+    "    else:\n",
+    "        # If no updateble products are given, then this should be none\n",
+    "        update_products = None\n",
+    "else:\n",
+    "    # if there's no snapshots, all products in the sync output are new.\n",
+    "    new_products = products\n",
+    "    # and the update_products are none\n",
+    "    update_products = None\n",
+    "\n",
+    "# NEW PRODUCTS: We don't want to try to POST disabled Products, remove them from new_products\n",
+    "if new_products is not None:\n",
+    "    new_products = new_products[new_products[\"status\"] != \"disabled\"]"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "if (\n",
+    "    state_json is not None and\n",
+    "    new_products is not None and\n",
+    "    new_products[\"articleCode\"].astype(\"int64\").isin([state_json.get(\"id\")]).sum() > 0\n",
+    "    ):\n",
+    "    state_json = None"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "# Sending new products\n",
+    "if new_products is not None:\n",
+    "    # reseting index\n",
+    "    new_products = new_products.reset_index()\n",
+    "    new_products[\"optiply_id\"] = None\n",
+    "\n",
+    "    # Preparing the URL\n",
+    "    url = f\"https://api.optiply.com/v1/products?accountId={api_creds['account_id']}\"\n",
+    "    # Iterating produtcs\n",
+    "    try:\n",
+    "        for i, row in new_products.iterrows():\n",
+    "            price = str(row['price']).replace('-','0')\n",
+    "            # preparing payload\n",
+    "            payload = json.dumps(\n",
+    "                {\n",
+    "                    \"data\": {\n",
+    "                        \"type\": \"products\",\n",
+    "                        \"attributes\": {\n",
+    "                            \"price\": price,\n",
+    "                            \"name\": row[\"name\"],\n",
+    "                            \"skuCode\": row[\"skuCode\"] if row[\"skuCode\"] else \"\",\n",
+    "                            \"stockLevel\": row[\"stockLevel\"],\n",
+    "                            \"unlimitedStock\": row[\"unlimitedStock\"],\n",
+    "                            \"status\": row[\"status\"],\n",
+    "                            \"articleCode\": row[\"articleCode\"],\n",
+    "                            \"remoteDataSyncedToDate\": datetime.datetime.utcnow().strftime(\"%Y-%m-%dT%H:%M:%SZ\"),\n",
+    "                        },\n",
+    "                    }\n",
+    "                }\n",
+    "            )\n",
+    "\n",
+    "            print(f\"POST {url} payload: [{payload}]\")\n",
+    "            response = auth._request(\"POST\", url=url, data=payload)\n",
+    "            if response.status_code in [200, 201]:\n",
+    "                print(f\"POST SUCCESSFUL\")\n",
+    "                print(f\"STATUS CODE {response.status_code}\")\n",
+    "                # Keeping the optiply_id for the new products to save\n",
+    "                new_products.loc[i, \"optiply_id\"] = str(response.json()[\"data\"][\"id\"])\n",
+    "            else:\n",
+    "                print(f\"STATUS CODE {response.status_code}\")\n",
+    "                raise Exception(response.text)\n",
+    "\n",
+    "    except:\n",
+    "        raise Exception(f\"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS\")\n",
+    "    finally:\n",
+    "        # Filter out products without 'optiply_id' (Non posted records)\n",
+    "        new_products = new_products[~new_products[\"optiply_id\"].isna()]\n",
+    "        products_snapshot = snapshot_records(new_products, \"products\", SNAPSHOT_DIR, pk=\"articleCode\")"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "products_snapshot = get_snapshot(\"products\", SNAPSHOT_DIR)\n",
+    "# PRODUCT DEELETIONS\n",
+    "if sync_product_deletions and products is not None and products_snapshot is not None and not products_snapshot.empty:\n",
+    "    print(\"Syncing product deletions...\")\n",
+    "\n",
+    "    # keep only status=enabled products from products_snapshot\n",
+    "    products_snapshot = products_snapshot[products_snapshot[\"status\"] == \"enabled\"]\n",
+    "\n",
+    "    # create deleted_products dataframe with products that are in the snap_products but not in the products\n",
+    "    products[\"articleCode\"] = products[\"articleCode\"].astype(\"int64\")\n",
+    "    products_snapshot[\"articleCode\"] = products_snapshot[\"articleCode\"].astype(\"int64\")\n",
+    "    deleted_products = products_snapshot[~products_snapshot['articleCode'].isin(products['articleCode'])]\n",
+    "    if len(deleted_products) == 0:\n",
+    "        deleted_products = None\n",
+    "\n",
+    "    if deleted_products is not None:\n",
+    "        deleted_products['status'] = 'disabled'\n",
+    "\n",
+    "        #deleted_products[\"mergedinfo\"] = deleted_products[\"price\"].astype(str) + \"_|_\" + deleted_products[\"name\"].astype(str) + \"_|_\" + deleted_products[\"skuCode\"].astype(str) + \"_|_\" + deleted_products[\"qty\"].astype(str) + \"_|_\" + deleted_products[\"UnlimitedStock\"].astype(str) + \"_|_\" + deleted_products[\"status\"].astype(str)\n",
+    "\n",
+    "        if update_products is not None:\n",
+    "            # Concatenate products and deleted_products\n",
+    "            update_products = pd.concat([update_products,deleted_products],ignore_index=True)\n",
+    "        else:\n",
+    "            update_products = deleted_products\n",
+    "\n",
+    "    del deleted_products"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "### Updating Products\n",
+    "if update_products is not None:\n",
+    "    # check if there're optiply_ids available\n",
+    "    update_products = update_products[~update_products[\"optiply_id\"].isna()]\n",
+    "    # Fill the price with 0.0 if it's NaN\n",
+    "    update_products[\"price\"] = update_products[\"price\"].fillna(0.0)\n",
+    "    update_products[\"skuCode\"] = update_products[\"skuCode\"].fillna(\"\")\n",
+    "\n",
+    "    try:\n",
+    "        # Iterating produtcs\n",
+    "        for i, row in update_products.iterrows():\n",
+    "            # Preparing the URL\n",
+    "            url = f\"https://api.optiply.com/v1/products/{int(row['optiply_id'])}?accountId={api_creds['account_id']}\"\n",
+    "            price = str(row['price']).replace('-','0')\n",
+    "\n",
+    "            # preparing payload\n",
+    "            payload = json.dumps(\n",
+    "                {\n",
+    "                    \"data\": {\n",
+    "                        \"type\": \"products\",\n",
+    "                        \"attributes\": {\n",
+    "                            \"price\": price,\n",
+    "                            \"name\": row[\"name\"],\n",
+    "                            \"skuCode\": row[\"skuCode\"] if row[\"skuCode\"] else \"\",\n",
+    "                            \"stockLevel\": row[\"stockLevel\"],\n",
+    "                            \"unlimitedStock\": row[\"unlimitedStock\"],\n",
+    "                            \"status\": row[\"status\"],\n",
+    "                            \"articleCode\": row[\"articleCode\"],\n",
+    "                            \"remoteDataSyncedToDate\": datetime.datetime.utcnow().strftime(\"%Y-%m-%dT%H:%M:%SZ\"),\n",
+    "                        },\n",
+    "                    }\n",
+    "                }\n",
+    "            )\n",
+    "\n",
+    "            print(f\"PATCH {url} payload: [{payload}]\")\n",
+    "            response = auth._request(\"PATCH\", url=url, data=payload)\n",
+    "            if response.status_code in [200, 201]:\n",
+    "                print(f\"PATCH SUCCESSFUL\")\n",
+    "                print(f\"STATUS CODE {response.status_code}\")\n",
+    "                pass\n",
+    "            else:\n",
+    "                print(f\"STATUS CODE {response.status_code}\")\n",
+    "                raise Exception(response.text)\n",
+    "\n",
+    "    except:\n",
+    "        raise Exception(f\"ETL FAILED WHILE PATCHING RECORDS -- SNAPSHOTTING POSTED RECORDS\")\n",
+    "    finally:\n",
+    "        products_snapshot = snapshot_records(update_products, \"products\", SNAPSHOT_DIR, pk=\"articleCode\")"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "##### Products - Webhooks"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "products_snapshot = get_snapshot(\"products\", SNAPSHOT_DIR)\n",
+    "### Trashing Products\n",
+    "if state_json is not None and products_snapshot is not None:\n",
+    "\n",
+    "    # Gets the disable product if from the state\n",
+    "    product_id = state_json.get(\"id\", None)\n",
+    "    enable = state_json.get(\"restore\", False)\n",
+    "    if product_id is None:\n",
+    "        state_json = None\n",
+    "\n",
+    "    # Ensuring type of articleCode to match the int in state.json\n",
+    "    products_snapshot[\"articleCode\"] = products_snapshot[\"articleCode\"].astype(int)\n",
+    "\n",
+    "    # list the disabled products\n",
+    "    # Since there is one product in optiply for each product variant in woocommerce\n",
+    "    # One delted product in woocommerce could result in multiple products in optiply\n",
+    "    delete_products = products_snapshot[\n",
+    "        products_snapshot[\"articleCode\"].isin([product_id])\n",
+    "    ]\n",
+    "\n",
+    "    # if the sku is NaN -> \"\"\n",
+    "    delete_products['skuCode'] = delete_products['skuCode'].fillna('')\n",
+    "\n",
+    "    # if the list is not empty (there is a match in products)\n",
+    "    # then delete all the optiply products related to the one deleted\n",
+    "    if not delete_products.empty:\n",
+    "\n",
+    "        if enable:\n",
+    "            delete_products[\"status\"] = \"enabled\"\n",
+    "        else:\n",
+    "            delete_products[\"status\"] = \"disabled\"\n",
+    "\n",
+    "        for i, row in delete_products.iterrows():\n",
+    "            # Preparing the URL\n",
+    "            url = f\"https://api.optiply.com/v1/products/{int(row['optiply_id'])}?accountId={api_creds['account_id']}\"\n",
+    "\n",
+    "            # preparing payload\n",
+    "            payload = json.dumps(\n",
+    "                {\n",
+    "                    \"data\": {\n",
+    "                        \"type\": \"products\",\n",
+    "                        \"attributes\": {\n",
+    "                            \"status\": row[\"status\"]\n",
+    "                        },\n",
+    "                    }\n",
+    "                }\n",
+    "            )\n",
+    "\n",
+    "            print(f\"PATCH {url} payload: [{payload}]\")\n",
+    "            response = auth._request(\"PATCH\", url=url, data=payload)\n",
+    "\n",
+    "            if response.status_code in [200, 201, 204]:\n",
+    "                print(f\"PATCH SUCCESSFUL\")\n",
+    "                print(f\"STATUS CODE {response.status_code}\")\n",
+    "            else:\n",
+    "                print(f\"STATUS CODE {response.status_code}\")\n",
+    "                raise Exception(response.text)\n",
+    "\n",
+    "        products_snapshot = snapshot_records(delete_products, \"products\", SNAPSHOT_DIR, pk=\"articleCode\")\n",
+    "        # If the id was matched in the products table, then the state will be None, so\n",
+    "        # it does not tries to delete an order with the same id\n",
+    "        # Not the best way to handle this.\n",
+    "        # If the Id exists for both we're assuming that the product should always be deleted.\n",
+    "        state_json = None"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "## Orders"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "# NEW - subTenant handle\n",
+    "## Mapping Orders\n",
+    "orders = input_data.get(\"orders\")\n",
+    "\n",
+    "# filter out empty line_items\n",
+    "if orders is not None:\n",
+    "    order_lines = orders[orders[\"line_items\"] != \"[]\"]\n",
+    "else:\n",
+    "    order_lines = None\n",
+    "\n",
+    "if is_subtenant:\n",
+    "    products_snapshot = get_snapshot(\"products\", PARENTSNAPSHOT_DIR)\n",
+    "else:\n",
+    "    products_snapshot = get_snapshot(\"products\", SNAPSHOT_DIR)\n",
+    "\n",
+    "if order_lines is not None and not order_lines.empty and products_snapshot is not None and not products_snapshot.empty:\n",
+    "    # keep and use only enabled products\n",
+    "    products_snapshot = products_snapshot[products_snapshot[\"status\"] == \"enabled\"]\n",
+    "\n",
+    "    # Getting the order lines from orders\n",
+    "    order_lines = gs.explode_json_to_rows(\n",
+    "        order_lines[[\"id\", \"status\", \"line_items\"]],\n",
+    "        \"line_items\"\n",
+    "    )\n",
+    "\n",
+    "    if is_subtenant:\n",
+    "        # Selecting relevant columns\n",
+    "        order_lines = order_lines[\n",
+    "            [\n",
+    "                \"id\",\n",
+    "                \"line_items.sku\",\n",
+    "                \"line_items.quantity\",\n",
+    "                \"line_items.subtotal\",\n",
+    "                \"status\",\n",
+    "            ]\n",
+    "        ]   \n",
+    "\n",
+    "        # rename column sku\n",
+    "        order_lines = order_lines.rename(columns={\"line_items.sku\": \"skuCode\"})\n",
+    "\n",
+    "        products_snapshot[\"skuCode\"] = products_snapshot[\"skuCode\"].astype(str)\n",
+    "        order_lines[\"skuCode\"] = order_lines[\"skuCode\"].astype(str)\n",
+    "\n",
+    "        order_lines = order_lines.merge(\n",
+    "            products_snapshot[[\"skuCode\", \"optiply_id\"]],\n",
+    "            how=\"inner\",\n",
+    "            on=\"skuCode\"\n",
+    "        )\n",
+    "\n",
+    "    else:\n",
+    "        # Selecting relevant columns\n",
+    "        order_lines = order_lines[\n",
+    "            [\n",
+    "                \"id\",\n",
+    "                \"line_items.product_id\",\n",
+    "                \"line_items.variation_id\",\n",
+    "                \"line_items.quantity\",\n",
+    "                \"line_items.subtotal\",\n",
+    "                \"status\",\n",
+    "            ]\n",
+    "        ]\n",
+    "\n",
+    "        # Force types to str\n",
+    "        order_lines[\"line_items.product_id\"] = (order_lines[\"line_items.product_id\"].astype(\"Int64\").astype(str))\n",
+    "        order_lines[\"line_items.variation_id\"] = (order_lines[\"line_items.variation_id\"].astype(\"Int64\").astype(str))\n",
+    "\n",
+    "        order_lines[\"article_id\"] = order_lines.apply(lambda x: x['line_items.product_id'] if x['line_items.variation_id'] == '0' else x['line_items.variation_id'],axis=1)\n",
+    "\n",
+    "        products_snapshot[\"articleCode\"] = products_snapshot[\"articleCode\"].astype(str)\n",
+    "\n",
+    "        order_lines = order_lines.merge(\n",
+    "            products_snapshot[[\"articleCode\", \"optiply_id\"]],\n",
+    "            how=\"left\",\n",
+    "            left_on=\"article_id\",\n",
+    "            right_on=\"articleCode\",\n",
+    "        )\n",
+    "\n",
+    "    if order_lines is not None and not order_lines.empty:\n",
+    "        # Renaming the columns\n",
+    "        order_lines = order_lines.rename(\n",
+    "            columns={\n",
+    "                \"optiply_id\": \"productId\",\n",
+    "                \"line_items.quantity\": \"quantity\",\n",
+    "                \"line_items.subtotal\": \"subtotalValue\",\n",
+    "            }\n",
+    "        )\n",
+    "\n",
+    "        # enforce types\n",
+    "        order_lines[\"productId\"] = order_lines[\"productId\"].astype(\"Int64\").astype(str)\n",
+    "        order_lines = order_lines[order_lines[\"productId\"] != \"<NA>\"]\n",
+    "        order_lines[\"quantity\"] = order_lines[\"quantity\"].astype(int)\n",
+    "        order_lines[\"subtotalValue\"] = order_lines[\"subtotalValue\"].astype(float)\n",
+    "\n",
+    "        order_lines = order_lines[[\"id\", \"productId\", \"quantity\", \"subtotalValue\", \"status\"]]\n",
+    "\n",
+    "        # Selecting relevant columns\n",
+    "        orders = orders[[\"id\", \"total\", \"date_created_gmt\", \"date_modified_gmt\", \"status\"]]\n",
+    "\n",
+    "        # Renaming columns\n",
+    "        orders = orders.rename(\n",
+    "            columns={\n",
+    "                \"total\": \"totalValue\",\n",
+    "                \"date_created_gmt\": \"placed\",\n",
+    "                \"date_modified_gmt\": \"completed\",\n",
+    "            }\n",
+    "        )\n",
+    "        #orders[\"date_modified_gmt\"] = pd.to_datetime(orders[\"completed\"], utc=True)\n",
+    "        orders = orders.fillna(\"\")\n",
+    "\n",
+    "del products_snapshot"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "# ## Mapping Orders - OLD - TO DELETE!!!\n",
+    "# orders = input_data.get(\"orders\")\n",
+    "\n",
+    "# # filter out empty line_items\n",
+    "# if orders is not None:\n",
+    "#     order_lines = orders[orders[\"line_items\"] != \"[]\"]\n",
+    "# else:\n",
+    "#     order_lines = None\n",
+    "\n",
+    "# if order_lines is not None and not order_lines.empty:\n",
+    "#     # Getting the order lines from orders\n",
+    "#     order_lines = gs.explode_json_to_rows(\n",
+    "#         order_lines[[\"id\", \"status\", \"line_items\"]],\n",
+    "#         \"line_items\"\n",
+    "#     )\n",
+    "\n",
+    "#     # Selecting relevant columns\n",
+    "#     order_lines = order_lines[\n",
+    "#         [\n",
+    "#             \"id\",\n",
+    "#             \"line_items.product_id\",\n",
+    "#             \"line_items.variation_id\",\n",
+    "#             \"line_items.quantity\",\n",
+    "#             \"line_items.subtotal\",\n",
+    "#             \"status\",\n",
+    "#         ]\n",
+    "#     ]\n",
+    "\n",
+    "#     # Force types to str\n",
+    "#     order_lines[\"line_items.product_id\"] = (order_lines[\"line_items.product_id\"].astype(\"Int64\").astype(str))\n",
+    "#     order_lines[\"line_items.variation_id\"] = (order_lines[\"line_items.variation_id\"].astype(\"Int64\").astype(str))\n",
+    "\n",
+    "#     order_lines[\"article_id\"] = order_lines.apply(lambda x: x['line_items.product_id'] if x['line_items.variation_id'] == '0' else x['line_items.variation_id'],axis=1)\n",
+    "\n",
+    "#     if products_snapshot is None:\n",
+    "#         raise Exception(\"No Products / Snapshot Products Available\")\n",
+    "\n",
+    "#     products_snapshot[\"articleCode\"] = products_snapshot[\"articleCode\"].astype(str)\n",
+    "#     products_snapshot = products_snapshot[products_snapshot[\"status\"] == \"enabled\"]\n",
+    "\n",
+    "#     order_lines = order_lines.merge(\n",
+    "#         products_snapshot[[\"articleCode\", \"optiply_id\"]],\n",
+    "#         how=\"left\",\n",
+    "#         left_on=\"article_id\",\n",
+    "#         right_on=\"articleCode\",\n",
+    "#     )\n",
+    "\n",
+    "#     # Renaming the columns\n",
+    "#     order_lines = order_lines.rename(\n",
+    "#         columns={\n",
+    "#             \"optiply_id\": \"productId\",\n",
+    "#             \"line_items.quantity\": \"quantity\",\n",
+    "#             \"line_items.subtotal\": \"subtotalValue\",\n",
+    "#         }\n",
+    "#     )\n",
+    "\n",
+    "#     # enforce types\n",
+    "#     order_lines[\"productId\"] = order_lines[\"productId\"].astype(\"Int64\").astype(str)\n",
+    "#     order_lines = order_lines[order_lines[\"productId\"] != \"<NA>\"]\n",
+    "#     order_lines[\"quantity\"] = order_lines[\"quantity\"].astype(int)\n",
+    "#     order_lines[\"subtotalValue\"] = order_lines[\"subtotalValue\"].astype(float)\n",
+    "\n",
+    "#     # Selecting relevant columns\n",
+    "#     orders = orders[[\"id\", \"total\", \"date_created_gmt\", \"date_modified_gmt\", \"status\"]]\n",
+    "\n",
+    "#     # Renaming columns\n",
+    "#     orders = orders.rename(\n",
+    "#         columns={\n",
+    "#             \"total\": \"totalValue\",\n",
+    "#             \"date_created_gmt\": \"placed\",\n",
+    "#             \"date_modified_gmt\": \"completed\",\n",
+    "#         }\n",
+    "#     )\n",
+    "#     orders[\"date_modified_gmt\"] = pd.to_datetime(orders[\"completed\"], utc=True)\n",
+    "#     orders = orders.fillna(\"\")"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "update_orders = None\n",
+    "snapshoted_orders = get_snapshot(\"orders\", SNAPSHOT_DIR)\n",
+    "\n",
+    "if snapshoted_orders is not None and orders is not None:\n",
+    "    #snapshoted_orders[\"date_modified_gmt_old\"] = pd.to_datetime(snapshoted_orders[\"date_modified_gmt\"], utc=True)\n",
+    "    # Force both to be string for comparison\n",
+    "    snapshoted_orders[\"id\"] = snapshoted_orders[\"id\"].astype(str)\n",
+    "    orders[\"id\"] = orders[\"id\"].astype(str)\n",
+    "    # mask to filter in/out the orders present on the snapshot\n",
+    "    mask = orders[\"id\"].isin(list(snapshoted_orders[\"id\"]))\n",
+    "\n",
+    "    # Applying the Mask\n",
+    "    new_orders = orders[~mask]\n",
+    "    update_orders = orders[mask]\n",
+    "\n",
+    "    if not update_orders.empty:\n",
+    "        # merging the products with the new information\n",
+    "        update_orders = update_orders.merge(\n",
+    "            snapshoted_orders[[\"id\", \"optiply_id\"]],\n",
+    "            how=\"left\",\n",
+    "            on=\"id\"\n",
+    "        )\n",
+    "\n",
+    "        # force id back to int\n",
+    "        update_orders[\"id\"] = update_orders[\"id\"].astype(int)\n",
+    "    else:\n",
+    "        update_orders = None\n",
+    "\n",
+    "    # force id back to int\n",
+    "    new_orders[\"id\"] = new_orders[\"id\"].astype(int)\n",
+    "else:\n",
+    "    new_orders = orders"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "if new_orders is not None and not new_orders.empty:\n",
+    "    new_orders = new_orders[new_orders[\"status\"] != \"cancelled\"]\n",
+    "    # Get only completed as default (pullAllOrders == True)\n",
+    "    if not pullAllOrders:\n",
+    "        new_orders = new_orders[new_orders[\"status\"] == \"completed\"]\n",
+    "\n",
+    "    if new_orders is not None and len(new_orders) == 0:\n",
+    "        new_orders = None\n",
+    "\n",
+    "### Define update_orders according to a list of \"Cancelled\" statuses\n",
+    "if update_orders is not None and not update_orders.empty:\n",
+    "    # Set list of possible cancelled statuses\n",
+    "    cancelled_status = [\n",
+    "        \"cancelled\",\n",
+    "        \"refunded\",\n",
+    "        \"failed\"\n",
+    "    ]\n",
+    "\n",
+    "    # Create cancelled_mask with orders where status is in cancelled_status list\n",
+    "    cancelled_mask = update_orders[\"status\"].isin(cancelled_status)\n",
+    "    update_orders[\"status\"][cancelled_mask] = \"cancelled\"\n",
+    "\n",
+    "    update_orders_ = update_orders[update_orders[\"status\"] == \"cancelled\"]\n",
+    "\n",
+    "    if update_orders is not None and len(update_orders) == 0:\n",
+    "        update_orders = None"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "### Uploading Sell Orders\n",
+    "if new_orders is not None:\n",
+    "    new_orders = new_orders.reset_index()\n",
+    "    new_orders[\"optiply_id\"] = None\n",
+    "\n",
+    "    url = f\"https://api.optiply.com/v1/sellOrders?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}\"\n",
+    "\n",
+    "    try:\n",
+    "        for i, row in new_orders.iterrows():\n",
+    "            order_lines_dummy = order_lines[order_lines[\"id\"] == row[\"id\"]]\n",
+    "\n",
+    "            if not order_lines_dummy.empty:\n",
+    "                order_lines_dummy[\"productId\"] = order_lines_dummy[\"productId\"].astype(\"int64\")\n",
+    "                # Checks if the order lines has valid product ids\n",
+    "                lines = []\n",
+    "\n",
+    "                for j, row2 in order_lines_dummy.iterrows():\n",
+    "                    lines.append(\n",
+    "                        {\n",
+    "                            \"quantity\": row2[\"quantity\"],\n",
+    "                            \"subtotalValue\": row2[\"subtotalValue\"],\n",
+    "                            \"productId\": row2[\"productId\"],\n",
+    "                        }\n",
+    "                    )\n",
+    "\n",
+    "                payload = json.dumps(\n",
+    "                    {\n",
+    "                        \"data\": {\n",
+    "                            \"type\": \"sellOrders\",\n",
+    "                            \"attributes\": {\n",
+    "                                \"orderLines\": lines,\n",
+    "                                \"remoteId\": row[\"id\"],\n",
+    "                                \"completed\": row[\"completed\"] + \"Z\",\n",
+    "                                \"placed\": row[\"placed\"] + \"Z\",\n",
+    "                                \"totalValue\": row[\"totalValue\"],\n",
+    "                                \"remoteDataSyncedToDate\": datetime.datetime.utcnow().strftime(\"%Y-%m-%dT%H:%M:%SZ\"),\n",
+    "                            },\n",
+    "                        }\n",
+    "                    }\n",
+    "                )\n",
+    "            else:\n",
+    "                # There are no lines, so we are not sending the order\n",
+    "                continue\n",
+    "\n",
+    "            print(f\"POST {url} payload: [{payload}]\")\n",
+    "            response = auth._request(\"POST\", url=url, data=payload)\n",
+    "\n",
+    "            if response.status_code in [200, 201]:\n",
+    "                print(f\"POST SUCCESSFUL\")\n",
+    "                print(f\"STATUS CODE {response.status_code}\")\n",
+    "                new_orders.loc[i, \"optiply_id\"] = str(response.json()[\"data\"][\"id\"])\n",
+    "            else:\n",
+    "                print(f\"STATUS CODE {response.status_code}\")\n",
+    "                raise Exception(response.text)\n",
+    "    except:\n",
+    "        raise Exception(f\"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS\")\n",
+    "    finally:\n",
+    "        # Filter out orders without 'optiply_id' (Non posted records)\n",
+    "        new_orders = new_orders[~new_orders[\"optiply_id\"].isna()]\n",
+    "        orders = snapshot_records(new_orders, \"orders\", SNAPSHOT_DIR, pk=\"id\")"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "### Deleting Cancelled Orders\n",
+    "if update_orders is not None:\n",
+    "    update_orders_ = update_orders[update_orders[\"status\"] == \"cancelled\"]\n",
+    "    update_orders_ = update_orders_[~update_orders_[\"optiply_id\"].isna()]\n",
+    "\n",
+    "    for i, row in update_orders_.iterrows():\n",
+    "        url = f\"https://api.optiply.com/v1/sellOrders/{int(row['optiply_id'])}?accountId={api_creds['account_id']}\"\n",
+    "        print(f\"DELETE {url}\")\n",
+    "        response = auth._request(\"DELETE\", url=url)\n",
+    "\n",
+    "        if response.status_code in [200, 201, 204]:\n",
+    "            print(f\"DELETE SUCCESSFUL\")\n",
+    "            print(f\"STATUS CODE {response.status_code}\")\n",
+    "            # print(response.text)\n",
+    "        elif response.status_code in [404]:\n",
+    "            print(f\"RESOURCE NOT FOUND\")\n",
+    "            print(f\"STATUS CODE {response.status_code}\")\n",
+    "            print(response.text)\n",
+    "            print(\"Skipping Deletion\")\n",
+    "        else:\n",
+    "            print(f\"STATUS CODE {response.status_code}\")\n",
+    "            raise Exception(response.text)\n",
+    "    update_orders_[\"optiply_id\"] = None\n",
+    "    orders = delete_from_snapshot(update_orders_, \"orders\", SNAPSHOT_DIR, pk=\"id\")"
+   ]
+  },
+  {
+   "cell_type": "markdown",
+   "metadata": {},
+   "source": [
+    "##### Orders - Webhooks"
+   ]
+  },
+  {
+   "cell_type": "code",
+   "execution_count": null,
+   "metadata": {},
+   "outputs": [],
+   "source": [
+    "### Deleting Deleted Orders\n",
+    "orders_snapshot = get_snapshot(\"orders\", SNAPSHOT_DIR)\n",
+    "if state_json is not None and orders_snapshot is not None:\n",
+    "\n",
+    "    # removing any non numeric string from orders_snapshot['id']\n",
+    "    orders_snapshot = orders_snapshot[orders_snapshot[\"id\"].astype(str).str.isnumeric()]\n",
+    "\n",
+    "    orders_snapshot[\"id\"] = orders_snapshot[\"id\"].astype(int)\n",
+    "    orders_snapshot = orders_snapshot[~orders_snapshot[\"optiply_id\"].isna()]\n",
+    "\n",
+    "    # Gets the deleted order if from the state\n",
+    "    order_id = state_json.get(\"id\")\n",
+    "\n",
+    "    # list the delted orders\n",
+    "    delete_orders = orders_snapshot[orders_snapshot[\"id\"].isin([order_id])]\n",
+    "\n",
+    "    if not delete_orders.empty:\n",
+    "        for i, row in delete_orders.iterrows():\n",
+    "            # Preparing the URL\n",
+    "            url = f\"https://api.optiply.com/v1/sellOrders/{int(row['optiply_id'])}?accountId={api_creds['account_id']}\"\n",
+    "\n",
+    "            # Preparing Auth Headers\n",
+    "            headers = {\n",
+    "                \"Content-Type\": \"application/vnd.api+json\",\n",
+    "                \"Authorization\": f\"Bearer {auth.access_token()}\",\n",
+    "            }\n",
+    "\n",
+    "            print(f\"DELETE {url}\")\n",
+    "            response = auth._request(\"DELETE\", url=url, headers=headers)\n",
+    "            if response.status_code in [200, 201, 204]:\n",
+    "                print(f\"DELETE SUCCESSFUL\")\n",
+    "                print(f\"STATUS CODE {response.status_code}\")\n",
+    "                # print(response.text)\n",
+    "            else:\n",
+    "                print(f\"STATUS CODE {response.status_code}\")\n",
+    "                raise Exception(response.text)\n",
+    "        orders = delete_from_snapshot(delete_orders, \"orders\", SNAPSHOT_DIR, pk=\"id\")\n",
+    "\n",
+    "        # If the id was matched in the products table, then the state will be None, so\n",
+    "        # it does not tries to delete an order with the same id\n",
+    "        # Not the best way to handle this.\n",
+    "        # If the Id exists for both we're assuming that the product should always be deleted.\n",
+    "        state_json = None"
+   ]
+  }
+ ],
+ "metadata": {
+  "kernelspec": {
+   "display_name": "Python 3.9.6 64-bit",
+   "language": "python",
+   "name": "python3"
+  },
+  "language_info": {
+   "codemirror_mode": {
+    "name": "ipython",
+    "version": 3
+   },
+   "file_extension": ".py",
+   "mimetype": "text/x-python",
+   "name": "python",
+   "nbconvert_exporter": "python",
+   "pygments_lexer": "ipython3",
+   "version": "3.9.6"
+  },
+  "orig_nbformat": 4,
+  "vscode": {
+   "interpreter": {
+    "hash": "aee8b7b246df8f9039afb4144a1f6fd8d2ca17a180786b69acc140d282b71a49"
+   }
+  }
+ },
+ "nbformat": 4,
+ "nbformat_minor": 2
+}
