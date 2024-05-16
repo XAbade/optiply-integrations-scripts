@@ -14,6 +14,8 @@ def get_product_payload(row):
         "status": row.get('status', None),
         "eanCode": row.get('eanCode', None),
         "assembled": row.get('assembled', None),
+        "notBeingBought": bool(row.get('notBeingBought', None)),
+        "minimumStock": row.get('minimumStock', None),
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
 
@@ -72,6 +74,8 @@ def get_supplier_product_payload(row):
         "supplierId": row.get('supplierId', None),
         "lotSize": row.get('lotSize', None),
         "minimumPurchaseQuantity": row.get('minimumPurchaseQuantity', None),
+        "weight": row.get('weight', None),
+        "volume": row.get('volume', None),
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
     #validating and cleaning the product payload
