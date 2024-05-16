@@ -187,13 +187,40 @@ if products is not None:
     if len(products) == 0:
         products = None
 
+#--------------------------------------------------------------
+# PRODUCT DELETIONS
+deleted_products = None
+if sync_product_deletions and products is not None:
+    print("Syncing product deletions...")
+
+    deleted_products = get_snapshot("products", SNAPSHOT_DIR)
+
+    if deleted_products is not None:
+        deleted_products["articleCode"] = deleted_products["articleCode"].astype(str)
+        products["id"] = products["id"].astype("str")
+        deleted_products = deleted_products[~deleted_products['articleCode'].isin(products['id'])]
+
+        # stock_prods = None
+        # stock_prods=input.get("products_stock", dtype="object")
+        # if stock_prods is not None:
+        #     stock_prods["id"] = stock_prods["id"].astype("str")
+        #     deleted_products = deleted_products[~deleted_products['articleCode'].isin(stock_prods['id'])]
+        #     del stock_prods
+
+    if len(deleted_products) == 0:
+        deleted_products = None
+
+    if deleted_products is not None:
+        deleted_products['status'] = 'disabled'
+        #replace concat_attributes column with deleted to mark the ones disabled by this process
+        deleted_products["concat_attributes"] = "deleted"
+# PRODUCT DELETIONS
+#--------------------------------------------------------------
+
 products_stock = input.get("products_stock", dtype="object")
 #drop duplicates on products_stock by id
 if products_stock is not None:
     products_stock = products_stock.drop_duplicates(subset=['id'], keep='last')
-
-
-if products_stock is not None:
     products_stock["amount_available"] = products_stock["amount_available"].apply(round_to_2)
     products_stock["amount_backorder"] = products_stock["amount_backorder"].apply(round_to_2)
     products_stock["amount_internally_moving"] = products_stock["amount_internally_moving"].apply(round_to_2)
@@ -235,10 +262,45 @@ if products is not None and products_stock is not None:
 
     products = products.merge(
         products_stock,
-        how="inner",
+        how="left",
         left_on="articleCode",
         right_on="articleCode",
     )
+
+    #separate products with stockLevel nan to another dataframe
+    #exists in prods, not in stock
+    products_no_stock = None
+    products_no_stock = products[products["stockLevel"].isna()]
+    #drop lines with stockLevel nan
+    products = products[products["stockLevel"].notna()]
+
+    if products_no_stock is not None:
+        #drop strockLevel column from products_no_stock
+        products_no_stock = products_no_stock.drop(columns=["stockLevel"])
+        get_stock_from_snaphot = get_snapshot("products", SNAPSHOT_DIR)
+        #Copy stocklevel from get_stock_from_snaphot to products_no_stock
+        if get_stock_from_snaphot is not None:
+            #set stockLevel to int
+            get_stock_from_snaphot["stockLevel"] = get_stock_from_snaphot["stockLevel"].astype(float).astype(int)
+            get_stock_from_snaphot = get_stock_from_snaphot[["articleCode", "stockLevel"]]
+            products_no_stock = products_no_stock.merge(
+                get_stock_from_snaphot,
+                how="left",
+                left_on="articleCode",
+                right_on="articleCode",
+            )
+
+            products_no_stock["stockLevel"] = products_no_stock["stockLevel"].fillna(0)
+        else:
+
+            #exists in prod, missing in stock and snapshot
+            products_no_stock["stockLevel"] = products_no_stock["stockLevel"].fillna(0)
+            
+
+        products = pd.concat([products, products_no_stock], ignore_index=True)
+        del products_no_stock
+        
+
 
     #drop lines with no name
     products = products[products["name"].notna()]
@@ -378,7 +440,7 @@ if update_products is not None:
     )
 
     #delete line where concat_new_attributes is equal to concat_attributes
-    update_products = update_products[update_products["concat_new_attributes"] != update_products["concat_attributes"]]
+    #update_products = update_products[update_products["concat_new_attributes"] != update_products["concat_attributes"]]
 
     #delete columns concat_attributes and rename concat_new_attributes to concat_attributes
     update_products = update_products.drop(columns=["concat_attributes"])
@@ -465,43 +527,11 @@ if new_products is not None:
 
         snapshot_records(new_products_, "products", SNAPSHOT_DIR, pk="articleCode")
         del new_products_
-        #products = get_snapshot("products", SNAPSHOT_DIR)
-
-
-#--------------------------------------------------------------
-# PRODUCT DELETIONS
-if sync_product_deletions and products is not None and products_snapshot is not None and not products_snapshot.empty:
-    print("Syncing product deletions...")
-
-    # keep only status=enabled products from products_snapshot
-    #products_snapshot_ = products_snapshot[products_snapshot["status"] == "enabled"]
-    products_snapshot_ = products_snapshot
-
-    # create deleted_products dataframe with products that are in the snap_products but not in the products
-    products["articleCode"] = products["articleCode"].astype("str")
-    products_snapshot_["articleCode"] = products_snapshot_["articleCode"].astype("str")
-    update_products["articleCode"] = update_products["articleCode"].astype("str")
-
-    deleted_products = products_snapshot_[~products_snapshot_['articleCode'].isin(products['articleCode'])]
-
-    if len(deleted_products) == 0:
-        deleted_products = None
-
-    if deleted_products is not None:
-        deleted_products['status'] = 'disabled'
-
-        #replace concat_attributes column with deleted to mark the ones disabled by this process
-        deleted_products["concat_attributes"] = "deleted"
-
-        if update_products is not None:
-            # Concatenate products and deleted_products
-            update_products = pd.concat([update_products,deleted_products],ignore_index=True)
-        else:
-            update_products = deleted_products
-
+        
+if update_products is not None or deleted_products is not None:
+    # Concatenate products and deleted_products
+    update_products = pd.concat([update_products,deleted_products],ignore_index=True)
     del deleted_products
-    del products_snapshot_
-    
 
 #--------------------------------------------------------------
 #if update_products not none replace NaN values with empty string
@@ -989,19 +1019,16 @@ if supplier_products is not None:
 
         # EFiltering rows without supplier
         supplier_products = supplier_products[supplier_products['suppliers'] != "[]"]
-        if not len(supplier_products):
-            supplier_products["supplierName"] = ""
-            supplier_products["supplierId"] = ""
-        else:
+        if len(supplier_products):
             supplier_products = gs.explode_json_to_rows(supplier_products, "suppliers")
             supplier_products = supplier_products.rename(
             columns={
                 "suppliers.name": "supplierName",
-                "suppliers.id": "supplierId"
+                "suppliers.id": "supplierId",
+                "suppliers._joinData.supplier_code": "supplier_code"
             })
-
     
-        supplier_products = supplier_products[
+            supplier_products = supplier_products[
             [
                 "name",
                 "id",
@@ -1010,7 +1037,8 @@ if supplier_products is not None:
                 "supplierName",
                 "supplierId",
                 "product_master_cartons",
-                "price_cost"
+                "price_cost",
+                "supplier_code"
             ]
         ]
 
@@ -1029,6 +1057,7 @@ if supplier_products is not None:
         supplier_products["eanCode"] = supplier_products["eanCode"].apply(integer_converter)
         supplier_products["skuCode"] = supplier_products["skuCode"].fillna("")
         supplier_products["eanCode"] = supplier_products["eanCode"].fillna("")
+        supplier_products["supplier_code"] = supplier_products["supplier_code"].fillna("")
         supplier_products["price"] = supplier_products["price"].fillna(0)
 
 
@@ -1122,7 +1151,8 @@ if update_supplier_products is not None:
             "price",
             "eanCode",
             "supplierName",
-            "lotSize"
+            "lotSize",
+            "supplier_code"
         ]
     )
 
@@ -1166,6 +1196,10 @@ if new_supplier_products is not None:
 
 #############Update Supplier_Products###########
 if update_supplier_products is not None:
+    #drop articleCode column
+    update_supplier_products = update_supplier_products.drop(columns=["articleCode"])
+    #rename supplier_code column to articleCode
+    update_supplier_products = update_supplier_products.rename(columns={"supplier_code": "articleCode"})
     #add collumn response to update_supplier_products
     update_supplier_products["response"] = None
     update_supplier_products = update_supplier_products[~update_supplier_products["supplierproduct_OP_id"].isna()]
@@ -1234,6 +1268,10 @@ if update_supplier_products is not None:
 
 supplierProducts409 = []
 if new_supplier_products is not None and not new_supplier_products.empty:
+    #drop articleCode column
+    new_supplier_products = new_supplier_products.drop(columns=["articleCode"])
+    #rename supplier_code column to articleCode
+    new_supplier_products = new_supplier_products.rename(columns={"supplier_code": "articleCode"})
     # Preparing the URL
     new_supplier_products_ = new_supplier_products.copy()
     del new_supplier_products
@@ -1312,7 +1350,8 @@ if new_supplier_products is not None and not new_supplier_products.empty:
                 "price",
                 "eanCode",
                 "supplierName",
-                "lotSize"
+                "lotSize",
+                "articleCode"
             ]
         )
         snapshot_records(new_supplier_products_, "supplier_products", SNAPSHOT_DIR, pk="supprod_id")
@@ -1348,7 +1387,8 @@ if new_supplier_products is not None and not new_supplier_products.empty:
                             "price",
                             "eanCode",
                             "supplierName",
-                            "lotSize"
+                            "lotSize",
+                            "articleCode"
                         ]
                     )
                     snapshot_records(supplierProducts409, "supplier_products", SNAPSHOT_DIR, pk="supprod_id")
