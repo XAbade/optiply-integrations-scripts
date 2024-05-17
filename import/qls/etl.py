@@ -236,7 +236,7 @@ if products_stock is not None:
     products_stock["stockLevel"] = products_stock["stockLevel"].apply(try_convert_to_int)
     products_stock = products_stock.rename(columns={"id": "articleCode"})
 
-if products is not None and products_stock is not None:
+if products is not None:
     # Keeping only relevant columns
     products = products[
         [
@@ -259,14 +259,19 @@ if products is not None and products_stock is not None:
         }
     )
 
-
+if products is not None and products_stock is not None:
     products = products.merge(
         products_stock,
         how="left",
         left_on="articleCode",
         right_on="articleCode",
     )
+    products_stock = products_stock[~products_stock["articleCode"].isin(products["articleCode"])]
 
+
+elif products is not None:
+    #add stockLevel column to products as nan
+    products["stockLevel"] = np.nan
     #separate products with stockLevel nan to another dataframe
     #exists in prods, not in stock
     products_no_stock = None
@@ -301,6 +306,7 @@ if products is not None and products_stock is not None:
         del products_no_stock
         
 
+if products is not None:
 
     #drop lines with no name
     products = products[products["name"].notna()]
@@ -328,7 +334,7 @@ if products is not None and products_stock is not None:
         )
         #rename bundle_products to assembled
         products = products.rename(columns={"bundle_products": "assembled"})
-    products_stock = products_stock[~products_stock["articleCode"].isin(products["articleCode"])]
+    
 
 stock_variation = get_snapshot("products", SNAPSHOT_DIR)
 if stock_variation is not None:
