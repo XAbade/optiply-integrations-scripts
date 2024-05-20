@@ -311,7 +311,7 @@ if products is not None:
     #drop lines with no name
     products = products[products["name"].notna()]
     #if name starts with \n or \t , replace that wit nothing
-    products["name"] = products["name"].str.replace(r"^\s+", "")
+    products["name"] = products["name"].str.replace(r"^\s+", "", regex=True)
 
     supplier_products_bundle = input.get("supplier_products", dtype="object")
     #drop duplicates on supplier_products by id
@@ -446,7 +446,7 @@ if update_products is not None:
     )
 
     #delete line where concat_new_attributes is equal to concat_attributes
-    #update_products = update_products[update_products["concat_new_attributes"] != update_products["concat_attributes"]]
+    update_products = update_products[update_products["concat_new_attributes"] != update_products["concat_attributes"]]
 
     #delete columns concat_attributes and rename concat_new_attributes to concat_attributes
     update_products = update_products.drop(columns=["concat_attributes"])
@@ -635,7 +635,7 @@ if orders is not None:
         order_lines_copy = orders.copy()
 
         #FITA COLA PRETA - Início
-        order_lines_copy["products"] = order_lines_copy["products"].str.replace(r"\\\\", r"\\")
+        order_lines_copy["products"] = order_lines_copy["products"].str.replace(r"\\\\", r"\\", regex=True)
         #FITA COLA PRETA - Fim
         order_lines_copy = gs.explode_json_to_rows(order_lines_copy, "products")
         order_lines_copy = order_lines_copy[
@@ -1025,6 +1025,7 @@ if supplier_products is not None:
 
         # EFiltering rows without supplier
         supplier_products = supplier_products[supplier_products['suppliers'] != "[]"]
+
         if len(supplier_products):
             supplier_products = gs.explode_json_to_rows(supplier_products, "suppliers")
             supplier_products = supplier_products.rename(
@@ -1035,7 +1036,7 @@ if supplier_products is not None:
             })
     
             supplier_products = supplier_products[
-            [
+                [
                 "name",
                 "id",
                 "sku",
@@ -1045,26 +1046,25 @@ if supplier_products is not None:
                 "product_master_cartons",
                 "price_cost",
                 "supplier_code"
+                ]
             ]
-        ]
 
-        supplier_products = supplier_products.rename(
-            columns={
-                "id": "articleCode",
-                "sku": "skuCode",
-                "ean": "eanCode",
-                "price_cost": "price"
-            }
-        )
+            supplier_products = supplier_products.rename(
+                columns={
+                    "id": "articleCode",
+                    "sku": "skuCode",
+                    "ean": "eanCode",
+                    "price_cost": "price"
+                }
+            )
 
-        #reset index
-        supplier_products = supplier_products.reset_index(drop=True)
-
-        supplier_products["eanCode"] = supplier_products["eanCode"].apply(integer_converter)
-        supplier_products["skuCode"] = supplier_products["skuCode"].fillna("")
-        supplier_products["eanCode"] = supplier_products["eanCode"].fillna("")
-        supplier_products["supplier_code"] = supplier_products["supplier_code"].fillna("")
-        supplier_products["price"] = supplier_products["price"].fillna(0)
+            #reset index
+            supplier_products = supplier_products.reset_index(drop=True)
+            supplier_products["eanCode"] = supplier_products["eanCode"].apply(integer_converter)
+            supplier_products["skuCode"] = supplier_products["skuCode"].fillna("")
+            supplier_products["eanCode"] = supplier_products["eanCode"].fillna("")
+            supplier_products["supplier_code"] = supplier_products["supplier_code"].fillna("")
+            supplier_products["price"] = supplier_products["price"].fillna(0)
 
 
     if supplier_products is not None and not supplier_products.empty:
