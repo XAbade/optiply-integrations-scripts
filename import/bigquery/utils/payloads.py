@@ -1,6 +1,7 @@
 import datetime
 from utils.models import Product, ProductCompositions, Supplier, SupplierProduct, SellOrderWithLines, SellOrder, SellOrderLine, BuyOrder, BuyOrderLine, ReceiptLine
 from utils.utils import clean_payload#, get_row_value, get_status, str_to_datetime
+from utils.tools import nan_to_none
 
 def get_product_payload(row):
     product = {
@@ -105,7 +106,7 @@ def get_sell_order_payload(row):
         "totalValue": row.get('totalValue', None),
         "remoteId": row.get('remoteId', None),
         "placed": row.get('placed', None),
-        "completed": row.get('completed', None),
+        "completed": nan_to_none(row.get('completed', None)),
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
 
@@ -136,7 +137,7 @@ def get_buy_order_payload(row):
         "supplierId": row.get('supplierId', None),
         "placed": row.get('placed', None),
         "totalValue": row.get('totalValue', None),
-        "completed": row.get('completed', None),
+        "completed": nan_to_none(row.get('completed', None)),
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
 
