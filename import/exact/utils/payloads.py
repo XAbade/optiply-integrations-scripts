@@ -1,22 +1,9 @@
 import datetime
 from utils.models import Product, ProductCompositions, Supplier, SupplierProduct, SellOrder, SellOrderLine, BuyOrder, BuyOrderLine, ReceiptLine
-from utils.utils import get_row_value, get_status, clean_payload, str_to_datetime
+from utils.utils import get_row_value, get_status, clean_payload, str_to_datetime, clean_nan
 import math
 
-def get_product_payload(row, map, unit_factors, unit_filter, use_BOM_to_prodAssembled):
-    purchase_unit = get_row_value(row, map, "Unit")
-    if unit_filter and purchase_unit:
-        unit_factor = unit_factors[row[purchase_unit]]
-    else:
-        unit_factor = 1
-    
-    stock = (float(row["CurrentStock"]) - float(row["PlanningOut"])) * unit_factor
-    if not math.isnan(stock):
-        stock = round(stock, 2)
-        stock = math.floor(stock)
-    else:
-        stock = 0
-
+def get_product_payload(row, map, use_BOM_to_prodAssembled):
     # map assembled based on BillOfMaterials or IsMakeItem
     prod_assembled = None
     if not use_BOM_to_prodAssembled:
@@ -25,13 +12,13 @@ def get_product_payload(row, map, unit_factors, unit_filter, use_BOM_to_prodAsse
     product = {
         "remoteId": get_row_value(row, map, "remoteId"),
         "name": get_row_value(row, map, "name"),
-        "skuCode": get_row_value(row, map, "skuCode"),
-        "articleCode": get_row_value(row, map, "articleCode"),
+        "skuCode": clean_nan(get_row_value(row, map, "skuCode")),
+        "articleCode": clean_nan(get_row_value(row, map, "articleCode")),
         "price": get_row_value(row, map, "price"),
         "unlimitedStock": get_row_value(row, map, "unlimitedStock"),
-        "stockLevel": stock,
+        "stockLevel": get_row_value(row, map, "stockLevel"),
         "status": get_row_value(row, map, "status"),
-        "eanCode": get_row_value(row, map, "eanCode"),
+        "eanCode": clean_nan(get_row_value(row, map, "eanCode")),
         "assembled": prod_assembled,
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
             "%Y-%m-%dT%H:%M:%SZ"
@@ -83,19 +70,12 @@ def get_supplier_payload(row, map, map_supplier_mail, use_lead_time):
     supplier_payload = clean_payload(supplier.dict())
     return supplier_payload
 
-def get_supplier_product_payload(row, map, useMOQ, useLOT, unit_factors, use_lead_time, unit_filter):
-
-    purchase_unit = get_row_value(row, map, "PurchaseUnit")
-    if unit_filter and purchase_unit:
-        unit_factor = unit_factors[row[purchase_unit]]
-    else:
-        unit_factor = 1
-
+def get_supplier_product_payload(row, map, useMOQ, useLOT, use_lead_time):
     minimumPurchaseQuantity = None
     if useMOQ:
         minimumPurchaseQuantity = get_row_value(row, map, "MinimumQuantity")
         if minimumPurchaseQuantity is not None:
-            minimumPurchaseQuantity = float(minimumPurchaseQuantity) * unit_factor
+            minimumPurchaseQuantity = float(minimumPurchaseQuantity)
             # minimum MOQ=1, so if MOQ<0 we need to set it to 1
             minimumPurchaseQuantity = max(1, round(minimumPurchaseQuantity))
         else:
@@ -105,9 +85,8 @@ def get_supplier_product_payload(row, map, useMOQ, useLOT, unit_factors, use_lea
     price = round(price, 2)
     lotSize = None
     if useLOT:
-        purchase_unit_factor = get_row_value(row, map, "PurchaseUnitFactor")
-        purchase_unit_factor = int(float(purchase_unit_factor))
-        lotSize = purchase_unit_factor * unit_factor        
+        lotSize = get_row_value(row, map, "lotSize")
+        lotSize = int(float(lotSize))
         if lotSize > 0:
             lotSize = lotSize
             price = float(row["PurchasePrice"]) / lotSize
@@ -129,9 +108,9 @@ def get_supplier_product_payload(row, map, useMOQ, useLOT, unit_factors, use_lea
     supplier_product= {
         "name": get_row_value(row, map, "name"),
         "remoteId": get_row_value(row, map, "remoteId"),
-        "skuCode": get_row_value(row, map, "skuCode"),
+        "skuCode": clean_nan(get_row_value(row, map, "skuCode")),
         "status": get_row_value(row, map, "status"),
-        "eanCode": get_row_value(row, map, "eanCode"),
+        "eanCode": clean_nan(get_row_value(row, map, "eanCode")),
         "preferred": get_row_value(row, map, "preferred"),
         "price": price,
         "deliveryTime": deliveryTime,
@@ -150,7 +129,6 @@ def get_supplier_product_payload(row, map, useMOQ, useLOT, unit_factors, use_lea
     return supplier_product_payload
 
 def get_sell_order_payload(row, map):
-
     placed = get_row_value(row, map, "placed")
     completed = get_row_value(row, map, "completed")
     if not get_row_value(row, map, "totalValue"):
@@ -210,8 +188,8 @@ def get_buy_order_payload(row, map):
     buy_order_payload = clean_payload(buy_order.dict())
     return buy_order_payload
 
-def get_buy_order_line_payload(row, map, useLOT):
-    quantity = math.ceil(float(get_row_value(row, map, "quantity")))
+def get_buy_order_line_payload(row, map):
+    quantity = math.floor(float(get_row_value(row, map, "quantity")))
 
     buy_order_line = {
         "optiplyWebshopProductArticleCode": get_row_value(row, map, "optiplyWebshopProductArticleCode"),
@@ -223,6 +201,7 @@ def get_buy_order_line_payload(row, map, useLOT):
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
             "%Y-%m-%dT%H:%M:%SZ"
         ),
+        "expectedDeliveryDate": get_row_value(row, map, "ReceiptDate")
     }
 
     #validating and cleaning the product payload
@@ -230,14 +209,9 @@ def get_buy_order_line_payload(row, map, useLOT):
     buy_order_line_payload = clean_payload(buy_order_line.dict())
     return buy_order_line_payload
 
-def get_receipt_line_payload(row, map, useLOT):
+def get_receipt_line_payload(row, map):
     occurred = get_row_value(row, map, "occurred")
-    quantity = get_row_value(row, map, "quantity")
-    
-    if quantity == None:
-        quantity = 0
-    
-    quantity = int(float(quantity))
+    quantity = math.floor(float(get_row_value(row, map, "quantity")))
 
     receipt_line = {
         "occurred": datetime.datetime.utcnow().strftime(occurred),
