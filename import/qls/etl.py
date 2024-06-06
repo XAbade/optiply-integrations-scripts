@@ -1122,9 +1122,9 @@ if supplier_products_snapshot is not None and supplier_products is not None:
     )
 
     #create a copy of supplier_products_snapshot
-    supprod_for_delete = supplier_products_snapshot.copy()
+    supprod_for_delete = get_snapshot("supplier_products", SNAPSHOT_DIR)
     #keep only lines where product_id is in supplier_products
-    supprod_for_delete = supprod_for_delete[supprod_for_delete["articleCode"].isin(supplier_products["articleCode"])]
+    supprod_for_delete = supprod_for_delete[supprod_for_delete["eanCode"].isin(supplier_products["eanCode"])]
     #delete lines where supprod_id is in supplier_products
     supprod_for_delete = supprod_for_delete[~supprod_for_delete["supprod_id"].isin(supplier_products["supprod_id"])]
     #keep only supplierproduct_OP_id, articleCode and supplier_OP_id columns from supprod_for_delete
