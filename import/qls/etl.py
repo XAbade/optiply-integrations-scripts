@@ -1109,9 +1109,10 @@ if supplier_products is not None:
     else:
         supplier_products = None
     #drop order_unit column
-    supplier_products = supplier_products.drop(columns=["order_unit"])
-    #fillna lotSize with 1
-    supplier_products["lotSize"] = supplier_products["lotSize"].fillna(1)
+    if supplier_products is not None:
+        supplier_products = supplier_products.drop(columns=["order_unit"])
+        #fillna lotSize with 1
+        supplier_products["lotSize"] = supplier_products["lotSize"].fillna(1)
 
 
 if supplier_products_snapshot is not None and supplier_products is not None:
