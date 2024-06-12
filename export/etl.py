@@ -138,15 +138,28 @@ def fill_products(df: pd.DataFrame):
 
     return pd.concat([df_ok, df_nok])
 
-# Handle delivery_date
+### Handle delivery_date ###
+# Handle delivery_date - Function to set the next working day if the date is a weekend
+def get_next_working_day(date):
+    while date.weekday() >= 5:  # 5 and 6 correspond to Saturday and Sunday
+        date += timedelta(days=1)
+    return date
+
+# Handle delivery_date - Define a function to set the delivery date
 def set_delivery_date(date):
-    #if delivery_date is empty, null or less than 8 characters >>> set it to now + 1 day
     if date is None or len(str(date)) < 8:
-        return pd.to_datetime(datetime.now() + timedelta(days=1))
-    converted_date = pd.to_datetime(date, errors='coerce')
-    # if delivery_date is today, set it to now + 1 day
-    if converted_date is not pd.NaT and converted_date.date() == datetime.now().date():
-        return pd.to_datetime(datetime.now() + timedelta(days=1))
+        #if delivery_date is empty, null or less than 8 characters >>> set it to now + 1 day
+        converted_date = datetime.now() + timedelta(days=1)
+        # if today+1 is a weekend, set it to the next working day
+        converted_date = get_next_working_day(converted_date)
+    else:
+        converted_date = pd.to_datetime(date, errors='coerce')
+        # if delivery_date is today, set it to now + 1 day
+        if converted_date is not pd.NaT and converted_date.date() == datetime.now().date():
+            converted_date = datetime.now() + timedelta(days=1)
+            # if today+1 is a weekend, set it to the next working day
+            converted_date = get_next_working_day(converted_date)
+
     return converted_date
 
 # -------------------------------------------------------------------------------
