@@ -5,6 +5,7 @@ import os
 import backoff
 import requests
 import json
+from datetime import datetime, timedelta
 from utils.auth import OptiplyAuthenticator
 from utils.tools import snapshot_records, get_snaphot
 
@@ -136,6 +137,17 @@ def fill_products(df: pd.DataFrame):
         df_nok.loc[i, "sku"] = product_sku
 
     return pd.concat([df_ok, df_nok])
+
+# Handle delivery_date
+def set_delivery_date(date):
+    #if delivery_date is empty, null or less than 8 characters >>> set it to now + 1 day
+    if date is None or len(str(date)) < 8:
+        return pd.to_datetime(datetime.now() + timedelta(days=1))
+    converted_date = pd.to_datetime(date, errors='coerce')
+    # if delivery_date is today, set it to now + 1 day
+    if converted_date is not pd.NaT and converted_date.date() == datetime.now().date():
+        return pd.to_datetime(datetime.now() + timedelta(days=1))
+    return converted_date
 
 # -------------------------------------------------------------------------------
 
@@ -464,7 +476,9 @@ if export_buy_orders:
                 )
 
         buyOrders["placed"] = pd.to_datetime(buyOrders["placed"])
-        buyOrders["delivery_date"] = pd.to_datetime(buyOrders["delivery_date"])
+        #buyOrders["delivery_date"] = pd.to_datetime(buyOrders["delivery_date"])
+        # check if delivery_date is empty, null or less than 8 characters. If so, set it to now + 1 day
+        buyOrders["delivery_date"] = buyOrders["delivery_date"].apply(set_delivery_date)
 
         if import_buyOrders_snap is not None and not import_buyOrders_snap.empty and "Warehouse" in import_buyOrders_snap.columns:
             buyOrders = buyOrders.merge(
