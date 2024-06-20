@@ -149,12 +149,12 @@ def get_buy_order_payload(row):
 
 def get_buy_order_line_payload(row):
     buy_order_line = {
-        #"productId": row.get('productId', None),
-        "productsId": int(float(row['productId'])),
+        "productId": row.get('productId', None),
+        #"productsId": int(float(row['productId'])),
         "quantity": row.get('quantity', None),
         "subtotalValue": row.get('subtotalValue', None),
-        #"buyOrderId": row.get('buyOrderId', None),
-        "buyOrderId": int(float(row['buyOrderId'])),
+        "buyOrderId": row.get('buyOrderId', None),
+        #"buyOrderId": int(float(row['buyOrderId'])),
         "remoteId": row.get('remoteId', None),
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
