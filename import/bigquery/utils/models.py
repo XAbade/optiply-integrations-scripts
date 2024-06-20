@@ -81,8 +81,8 @@ class BuyOrder(BaseModel):
 class BuyOrderLine(BaseModel):
     quantity: int
     subtotalValue: float # Round to 2 decimal places
-    buyOrderId: str
-    productId: str
+    buyOrderId: int
+    productId: int
     remoteId: Optional[str]
     remoteDataSyncedToDate: Optional[datetime]
 
