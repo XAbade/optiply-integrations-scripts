@@ -97,7 +97,7 @@ class OptiplyAuthenticator:
         # Log the request
         print(f"{method} URL=[{kwargs.get('url')}] Payload=[{kwargs.get('data')}]")
 
-        if self.test:
+        if self.test and method != "GET":
             # Create the mock response
             response = FakeResponse()
             response.status_code = 200
@@ -157,15 +157,23 @@ class OptiplyAuthenticator:
                 self.get_access()
         if (
             response.status_code > 400 or response.status_code < 200
-        ) and response.status_code not in [404]:
+        ) and response.status_code not in [404, 409]:
             response.raise_for_status()
 
         # If the status of the response is not a success code, we raise an Exception
         # TODO: Will this cause an issue because of the backoff?
-        if response.status_code not in [200, 201, 204,404]:
+        if (
+            response.status_code not in [200, 201, 204, 409]
+            # this error is specific for Suppliers and we will retry the POST without the email
+            and not (response.status_code == 400 and "is not a valid address" in response.text)
+            # this error is specific for SuppliersProducts that might already been deleted form the customer in our FE OR if is a sellOrder
+            and not (response.status_code == 404 and method == 'DELETE')
+            and not (response.status_code == 404 and method == 'POST' and ('receiptLines' in kwargs.get("url")))
+            and not (response.status_code == 404 and method == 'PATCH' and ('supplierProducts' in kwargs.get("url")))
+        ):
             raise Exception(response.text)
-
         return response
+
 
     def update_tenant_config(self, access_token):
         # Read data from tenant_config.json
@@ -193,19 +201,13 @@ class OptiplyAuthenticator:
         return False
 
 
-
-    def get_data(self,url,pagination = True,params = None):
-
+    def get_data(self,url):
         # Preparing Parameters
-        parameters = {}
-        if pagination:
-            parameters.update({
-                "page[limit]" : 100,
-                "page[offset]": 0
-            })
-
-        if params:
-            parameters.update(params)
+        parameters = {
+            "page[limit]" : 100,
+            "page[offset]": 0,
+            "sort": "id"
+        }
 
         # Array to save the data
         data = []
@@ -225,18 +227,17 @@ class OptiplyAuthenticator:
                 resp = response.json()
                 data += resp['data']
 
-                if pagination:
-                    # Stop paginating if the endpoint returns empty array
-                    if len(response.json()['data']) < 1:
-                        paginate = None
-                    else:
-                        parameters.update({"page[offset]": (paginate)*parameters['page[limit]']})
-                else:
+                # Stop paginating if the endpoint returns empty array
+                if len(response.json()['data']) == 0:
                     paginate = None
-            else:   
+                else:
+                    parameters.update({"page[offset]": (paginate)*parameters['page[limit]']})
+                
+            else:
                 raise Exception(response.text)
 
         return data
+
 
 class FakeResponse(requests.Response):
     def json(self, **kwargs):
