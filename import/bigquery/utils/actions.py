@@ -43,3 +43,10 @@ def delete_optiply(api_creds, auth, optiply_id, entity):
     # Send the updated product
     response = auth._request("DELETE", url=url)
     return response
+
+
+# GET RECORDS TO OPTIPLY
+def get_optiply(api_creds, auth, url):
+    # Send the updated product
+    response = auth._request("GET", url=url)
+    return response
