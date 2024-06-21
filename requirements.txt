@@ -4,4 +4,3 @@ requests==2.26.0
 backoff>=1.6
 xmltodict==0.13.0
 pydantic==1.10.7
-numpy==1.26.4
