@@ -96,3 +96,7 @@ def round_to_0(value):
     else:
         value = round(float(value), 2)
         return int(value)
+
+# set NaN values to None on final payloads
+def nan_to_none(value):
+    return None if pd.isna(value) else value

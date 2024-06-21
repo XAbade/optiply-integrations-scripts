@@ -63,3 +63,41 @@ def get_row_value(row, map, name):
 def str_to_datetime(str):
     new_date = datetime.strptime(str, '%Y-%m-%dT%H:%M:%S')
     return new_date
+
+def clean_nan(value):
+    if pd.isna(value) or value == "nan":
+        return "null"
+    return value
+
+### Optiply Functions ###
+def handle_invalid_dates(date_str, date_format='%Y-%m-%dT%H:%M:%S'):
+    try:
+        dt = pd.to_datetime(date_str, format=date_format)
+        return dt
+    except ValueError:
+        return pd.NaT
+
+# Used to deal with eanCodes that sometimes came formated as 12345.0
+def int_converter(value):
+    try:
+        return str(value.split(".")[0])
+    except:
+        return ""
+    
+# check Price and Stock values
+def round_to_2(value):
+    if pd.isna(value) or not value or not str(value).replace(".", "").replace("-", "").isnumeric():
+        return 0
+    elif float(value) > 9999999.99: # maximum our API accepts for a Price or Stock
+        return 0
+    else:
+        return round(float(value), 2)
+    
+# Concatenate columns - Used to compare product changes
+def concat_columns(df, columns, sep='|'):
+    # Select the specified columns and convert them to strings
+    selected = df[columns].astype(str)
+    
+    # Concatenate the selected columns for each row
+    concatenated = selected.apply(lambda x: sep.join(x), axis=1)
+    return concatenated

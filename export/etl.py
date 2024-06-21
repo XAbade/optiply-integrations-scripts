@@ -5,6 +5,7 @@ import os
 import backoff
 import requests
 import json
+from datetime import datetime, timedelta
 from utils.auth import OptiplyAuthenticator
 from utils.tools import snapshot_records, get_snaphot
 
@@ -48,6 +49,7 @@ print(f"DEBUG: Target config info is {data}")
 target = data[0]['target']
 print(f"DEBUG: Target is {target}")
 
+
 # define Export defaults according to Tap
 # Taps to where we export buyOrders:
 default_export_buy_orders = (
@@ -56,7 +58,8 @@ default_export_buy_orders = (
     or target.startswith("qls")
     or target.startswith("zohobooks")
     or target.startswith("zoho-inventory")
-    or target.startswith("odoo")          
+    or target.startswith("odoo")
+    or target.startswith("bigquery")
     )
 
 # Taps to where we export stock updates: (checks if StartsWith because sometimes there are new versions like shopify-v2 or woocommerce-v2)
@@ -65,11 +68,17 @@ default_export_stock = (
     or target.startswith("woocommerce")
     )
 
-# # Taps to where we export receipts:
-# default_export_receipts = target in [
-#     ]
+# Taps to where we export receipts:
+default_export_deliveries = (
+    target.startswith("bigquery")
+    )
 
-print(f"{target} default_export_buy_orders: {default_export_buy_orders} | {target} default_export_stock: {default_export_stock}")
+# Taps to where we sent a query to a table: (checks if StartsWith because sometimes there are new versions like bigquery)
+default_query_based = (
+    target.startswith("bigquery")
+    )
+
+print(f"{target} default_export_buy_orders: {default_export_buy_orders} | {target} default_export_stock: {default_export_stock} | {target} default_query_based: {default_query_based} | {target} default_export_deliveries: {default_export_deliveries}")
 
 
 # Check if a tenant has a custom config for any of those flags
@@ -77,9 +86,11 @@ response_data = data[0]
 config = response_data.get("config", {})
 export_buy_orders = config.get("export_buy_orders", default_export_buy_orders)
 export_stock = config.get("export_stock", default_export_stock)
-#export_receipts = config.get("export_buy_orders", default_export_receipts)
+export_deliveries = config.get("export_deliveries", default_export_deliveries)
+query_based = config.get("query_based", default_query_based)
 
-print(f"{TENANT_ID} export_buy_orders: {export_buy_orders} | {TENANT_ID} export_stock: {export_stock}")
+print(f"{TENANT_ID} export_buy_orders: {export_buy_orders} | {TENANT_ID} export_stock: {export_stock} | {TENANT_ID} query_based: {query_based} | {TENANT_ID} export_deliveries: {export_deliveries}")
+
 
 # MONTAPACKING - Check for second_flavor flag for Montapacking
 second_flavor = False
@@ -95,6 +106,7 @@ use_lot = True
 if target == "exact":
     use_lot = config.get("useLOT", True)
 print(f"DEBUG: useLOT flag is set to {use_lot}")
+
 
 # FUNCTIONS---------------------------------------------------------------------
 def extract_remoteId(remoteId):
@@ -136,6 +148,30 @@ def fill_products(df: pd.DataFrame):
         df_nok.loc[i, "sku"] = product_sku
 
     return pd.concat([df_ok, df_nok])
+
+### Handle delivery_date ###
+# Handle delivery_date - Function to set the next working day if the date is a weekend
+def get_next_working_day(date):
+    while date.weekday() >= 5:  # 5 and 6 correspond to Saturday and Sunday
+        date += timedelta(days=1)
+    return date
+
+# Handle delivery_date - Define a function to set the delivery date
+def set_delivery_date(date):
+    if date is None or len(str(date)) < 8:
+        #if delivery_date is empty, null or less than 8 characters >>> set it to now + 1 day
+        converted_date = datetime.now() + timedelta(days=1)
+        # if today+1 is a weekend, set it to the next working day
+        converted_date = get_next_working_day(converted_date)
+    else:
+        converted_date = pd.to_datetime(date, errors='coerce')
+        # if delivery_date is today, set it to now + 1 day
+        if converted_date is not pd.NaT and converted_date.date() == datetime.now().date():
+            converted_date = datetime.now() + timedelta(days=1)
+            # if today+1 is a weekend, set it to the next working day
+            converted_date = get_next_working_day(converted_date)
+
+    return converted_date
 
 # -------------------------------------------------------------------------------
 
@@ -198,8 +234,22 @@ if export_stock:
         # Selecting only relevant fields
         if not receiptLines.empty:
             receiptLines = receiptLines[
-                ["id", "attributes.resourceId", "attributes.quantity"]
+                [
+                    "id",
+                    "attributes.occurred",
+                    "attributes.resourceId",
+                    "attributes.quantity"
+                ]
             ]
+
+            receiptLines = receiptLines.rename(
+                columns={
+                    "id": "receipt_id",
+                    "attributes.occurred": "occurred",
+                    "attributes.buyOrderLineId": "buyOrderLineId",
+                    "attributes.quantity": "quantity"
+                }
+            )
 
     # Getting the Product_Id associated with the receitpLine
     if receiptLines is not None:
@@ -214,21 +264,15 @@ if export_stock:
         print("DEBUG: Getting product_id associated with receiptLines")
         for i, row in receiptLines.iterrows():
 
-            url = f"https://api.optiply.com/v1/receiptLines/{row['id']}/buyOrderLine"
+            url = f"https://api.optiply.com/v1/receiptLines/{row['receipt_id']}/buyOrderLine"
 
             # Getting the repsonse from the endpoint
-            print(f"DEBUG: GET [receiptLines/{row['id']}/buyOrderLine]")
+            print(f"DEBUG: GET [receiptLines/{row['receipt_id']}/buyOrderLine]")
             response = auth._request("GET", url=url)
 
             if response.status_code == 200:
-
                 # parsing the repsonse
                 resp = response.json()
-                # data += [resp['data'].update({
-                #     'receipt_id':row['id'],
-                #     'quantity':row['attributes.quantity']
-                #     })]
-                # data += [resp['data']]
                 receiptLines.loc[i, "productId"] = int(
                     resp["data"]["attributes"]["productId"]
                 )
@@ -252,7 +296,7 @@ if export_stock:
         products = gs.explode_json_to_cols(products, "attributes")
 
         # selecting only relevant columns
-        product_columns = [c for c in products.columns if c in ["id", "attributes.skuCode", "attributes.name", "attributes.remoteIdMap"]]
+        product_columns = [c for c in products.columns if c in ["id", "attributes.name", "attributes.skuCode", "attributes.updatedAt", "attributes.remoteIdMap"]]
         products = products[product_columns]
         if 'attributes.remoteIdMap' in products.columns:
             products["attributes.remoteIdMap"] = (
@@ -263,30 +307,70 @@ if export_stock:
 
         # Merginng receipt lines with product information to build the payload
         if not receiptLines.empty:
-            receiptLines = receiptLines.merge(
-                products, left_on="productId", right_on="id", how="left"
+            products = products.rename(
+                columns={
+                    "id": "productId"
+                }
             )
+            # Merginng receipt lines with product information to build the payload
+            if not receiptLines.empty:
+                receiptLines = receiptLines.merge(
+                    products,
+                    on="productId",
+                    how="left"
+                )
 
     if receiptLines is not None:
         # Building the payload
         data = []
-        for i, row in receiptLines.iterrows():
+        if export_stock and not export_deliveries:
+            for i, row in receiptLines.iterrows():
+                data += [
+                    {
+                        "product_name": row["attributes.name"],
+                        "variant_id": row["attributes.remoteIdMap"],
+                        "sku": row["attributes.skuCode"],
+                        "quantity": row["attributes.quantity"],
+                        "operation": "add",
+                    }
+                ]
 
-            data += [
-                {
-                    "product_name": row["attributes.name"],
-                    "variant_id": row["attributes.remoteIdMap"],
-                    "sku": row["attributes.skuCode"],
-                    "quantity": row["attributes.quantity"],
-                    "operation": "add",
-                }
+            # Saving the payload as singer format
+            payload = pd.DataFrame(data)
+
+            # payload.to_csv(f"{OUTPUT_DIR}/UpdateInventory.csv",index=False)
+            gs.to_singer(payload, "UpdateInventory", OUTPUT_DIR)
+
+        elif export_deliveries and not export_stock:
+            for i, row in receiptLines.iterrows():
+                data += [
+                    {
+                        "id": row["receipt_id"],
+                        "occurred": row["occurred"],
+                        "buyOrderLineId": row["buyOrderLineId"],
+                        "product_remoteId": row["attributes.remoteIdMap"],
+                        "product_sku": row["attributes.sku"],
+                        "quantity": row["attributes.quantity"]
+                    }
+                ]
+
+            # Saving the payload as singer format
+            receiptLines = pd.DataFrame(data)
+
+        # Keeping only necessary columns
+            receiptLines = receiptLines[
+                [
+                    "id",
+                    "occurred",
+                    "buyOrderLineId",
+                    "product_remoteId",
+                    "product_sku",
+                    "quantity"
+                ]
             ]
 
-        # Saving the payload as singer format
-        payload = pd.DataFrame(data)
-
-        # payload.to_csv(f"{OUTPUT_DIR}/UpdateInventory.csv",index=False)
-        gs.to_singer(payload, "UpdateInventory", OUTPUT_DIR)
+            print("QUERY - sending data to table...")
+            gs.to_singer(receiptLines, "ReceiptLines", OUTPUT_DIR)
 
 else:
     print("Skipping itemDeliveries, not needed for this Tenant!")
@@ -397,7 +481,12 @@ if export_buy_orders:
     if not suppliers.empty:
         # Explode the attributes to get the updatedAt and the deliveryTime
         suppliers = gs.explode_json_to_cols(suppliers, "attributes")
-        filter_cols =  ["id", "attributes.updatedAt", "attributes.name", "attributes.remoteIdMap"]
+        filter_cols =  [
+            "id",
+            "attributes.updatedAt",
+            "attributes.name",
+            "attributes.remoteIdMap"
+        ]
         suppliers_cols = [col for col in filter_cols if col in suppliers.columns]
         suppliers = suppliers[suppliers_cols]
 
@@ -464,7 +553,9 @@ if export_buy_orders:
                 )
 
         buyOrders["placed"] = pd.to_datetime(buyOrders["placed"])
-        buyOrders["delivery_date"] = pd.to_datetime(buyOrders["delivery_date"])
+        #buyOrders["delivery_date"] = pd.to_datetime(buyOrders["delivery_date"])
+        # check if delivery_date is empty, null or less than 8 characters. If so, set it to now + 1 day
+        buyOrders["delivery_date"] = buyOrders["delivery_date"].apply(set_delivery_date)
 
         if import_buyOrders_snap is not None and not import_buyOrders_snap.empty and "Warehouse" in import_buyOrders_snap.columns:
             buyOrders = buyOrders.merge(
@@ -483,9 +574,7 @@ if export_buy_orders:
     products_snap = get_snaphot("export_optiply_products", SNAPSHOT_DIR)
 
     if products_snap is not None and not products_snap.empty:
-        last_check = (
-            pd.to_datetime(products_snap["updated_at"]).max().strftime("%Y-%m-%dT%H:%M:%SZ")
-        )
+        last_check = (pd.to_datetime(products_snap["updated_at"]).max().strftime("%Y-%m-%dT%H:%M:%SZ"))
         url = f"https://api.optiply.com/v1/products?page[limit]=100&filter[updatedAt][gt]={last_check}"
     else:
         url = "https://api.optiply.com/v1/products"
@@ -520,9 +609,7 @@ if export_buy_orders:
     # Delete products variable
     del products, data, products_snap
 
-
     # Placing product information in the buyOrderLines DataFrame
-
     # Get products snapshot
     products_snap = get_snaphot("export_optiply_products", SNAPSHOT_DIR)
     supplier_products_snap = get_snaphot("supplier_products", SNAPSHOT_DIR)
@@ -535,8 +622,7 @@ if export_buy_orders:
             # Generates a dataframe with products from the order supplier
             if supplier_products_snap is not None and "lot_size" in supplier_products_snap.columns:
                 order_supplier_products = supplier_products_snap[
-                    supplier_products_snap["supplier_optiply_id"] == bo_row["supplierId"]
-                ][["lot_size", "ID_product"]]
+                    supplier_products_snap["supplier_optiply_id"] == bo_row["supplierId"]][["lot_size", "ID_product"]]
             # Getting data for suppliers
             data = auth.get_data(bo_row["relationships.buyOrderLines.links.related"])
             bo_lines = pd.DataFrame(data)
@@ -546,6 +632,7 @@ if export_buy_orders:
 
                 # Selecting only relevant columns
                 filter_cols = [
+                    "id",
                     "attributes.quantity",
                     "attributes.productId",
                     "attributes.remoteIdMap",
@@ -555,6 +642,7 @@ if export_buy_orders:
                 bo_lines = bo_lines[filter_cols]
                 bo_lines = bo_lines.rename(
                     columns={
+                        "id": "line_id",
                         "attributes.quantity": "quantity",
                         "attributes.remoteIdMap": "remoteId",
                     }
@@ -566,7 +654,10 @@ if export_buy_orders:
 
                 # Merge with products table
                 bo_lines = bo_lines.merge(
-                    products_snap, how="left", left_on="attributes.productId", right_on="id"
+                    products_snap,
+                    how="left",
+                    left_on="attributes.productId",
+                    right_on="id"
                 )
                 if order_supplier_products is not None:
                     if "ID_product" in order_supplier_products.columns:
@@ -588,52 +679,94 @@ if export_buy_orders:
                 if use_lot is False:
                     bo_lines["lot_size"] = 1
 
+                # sort rows by sku ASCENDING
+                bo_lines = bo_lines.sort_values(by="sku")
+
                 # just keep the quantity and sku
-                filter_cols = ["quantity", "sku", "remoteId", "product_remoteId", "lot_size"]
+                if query_based:
+                    # rename product_remoteId to product_id
+                    bo_lines = bo_lines.rename(columns={"sku": "product_sku"})
+                    filter_cols = ["line_id", "product_remoteId", "product_sku", "quantity"]
+
+                else:
+                    filter_cols = ["sku", "line_id", "remoteId", "product_remoteId", "quantity", "lot_size"]
+
                 filter_cols = [col for col in filter_cols if col in bo_lines.columns]
                 bo_lines = bo_lines[filter_cols]
                 # bo_lines = bo_lines.dropna('sku')
 
-                # sort rows by sku
-                bo_lines = bo_lines.sort_values(by="sku")
                 buyOrders.loc[_, "lines"] = bo_lines.to_json(orient="records")
 
         buyOrders = buyOrders.drop(columns="relationships.buyOrderLines.links.related")
 
     if buyOrders is not None and not buyOrders.empty and second_flavor is False:
-        # Keeping only necessary columns
+        if query_based is False:
+            # Keeping only necessary columns
+            filter_cols = [
+                    "id",
+                    "placed",
+                    "delivery_date",
+                    "lines",
+                    "supplierId",
+                    "remoteId",
+                    "supplier_name",
+                    "Warehouse",
+                    "supplier_remoteId",
+                    "syncedDate"
+                ]
+            filter_cols = [col for col in filter_cols if col in buyOrders.columns]
+            buyOrders = buyOrders[filter_cols]
 
-        filter_cols = [
-                "id",
-                "placed",
-                "delivery_date",
-                "lines",
-                "supplierId",
-                "remoteId",
-                "supplier_name",
-                "Warehouse",
-                "supplier_remoteId",
-                "syncedDate"
-            ]
-        filter_cols = [col for col in filter_cols if col in buyOrders.columns]
-        buyOrders = buyOrders[filter_cols]
+            if "id" in filter_cols:
+                buyOrders["externalid"] = buyOrders["id"]
 
-        if "id" in filter_cols:
+            # Transforming the information into unified schema. 
+            buyOrders = buyOrders.rename(
+                columns={
+                    "id": "id",
+                    "supplierId": "customer_id",
+                    "placed": "transaction_date",
+                    "delivery_date": "created_at",
+                    "lines": "line_items",
+                }
+            )
+            #add column externalId with optiply_ids
             buyOrders["externalid"] = buyOrders["id"]
 
-        # Transforming the information into unified schema. 
-        buyOrders = buyOrders.rename(
-            columns={
-                "id": "id",
-                "supplierId": "customer_id",
-                "placed": "transaction_date",
-                "delivery_date": "created_at",
-                "lines": "line_items",
-            }
-        )
-        #add column externalId with optiply_ids
-        buyOrders["externalid"] = buyOrders["id"]
+        # -----------------BEGIN - QUERY BASED TARGETS-----------------
+        else:
+            # Keeping only necessary columns
+            filter_cols = [
+                    "id",
+                    "placed",
+                    "delivery_date",
+                    "lines",
+                    "supplier_remoteId",
+                    "supplier_name",
+                    #"Warehouse",
+                    "syncedDate"
+                ]
+            filter_cols = [col for col in filter_cols if col in buyOrders.columns]
+            buyOrders = buyOrders[filter_cols]
+
+            buyOrders = buyOrders.rename(
+                columns={
+                    "lines": "line_items",
+                }
+            )
+
+        """ COMMENTED because for now we prefer to have them failed in the target if this happens
+        # keep only the buyOrders that have have supplier_remoteId and supplier_remoteId is not empty nor nan nor None nor null
+        buyOrders = buyOrders[~buyOrders["supplier_remoteId"].isna()]
+        buyOrders = buyOrders[~buyOrders["supplier_remoteId"].isnull()]
+        buyOrders = buyOrders[~buyOrders["supplier_remoteId"].eq("None")]
+        buyOrders = buyOrders[~buyOrders["supplier_remoteId"].eq("null")]
+        buyOrders = buyOrders[~buyOrders["supplier_remoteId"].eq("")]
+        buyOrders = buyOrders[~buyOrders["supplier_remoteId"].eq("nan")]
+        """
+
         # Creating the singer file
+        print("QUERY - Creating singer file...")
         gs.to_singer(buyOrders, "BuyOrders", OUTPUT_DIR)
 
     if buyOrders is not None and not buyOrders.empty and second_flavor is True:
@@ -651,6 +784,7 @@ if export_buy_orders:
             }
         )
         # Creating the singer file
+        print("QUERY - Creating singer file...")
         gs.to_singer(buyOrders, "BuyOrders", OUTPUT_DIR)
 
 else:

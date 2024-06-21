@@ -177,6 +177,7 @@ if products_snapshot is not None:
 
 if products is not None:
     products = products.sort_values("updated_at", ascending=False)
+    products = products[products["name"].notna()] # Keep only products where name is not NaN, null or empty
     products = products.drop_duplicates(subset=["id"], keep="first")
     products = products.reset_index(drop=True)
 

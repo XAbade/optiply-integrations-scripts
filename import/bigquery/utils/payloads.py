@@ -1,6 +1,7 @@
 import datetime
 from utils.models import Product, ProductCompositions, Supplier, SupplierProduct, SellOrderWithLines, SellOrder, SellOrderLine, BuyOrder, BuyOrderLine, ReceiptLine
 from utils.utils import clean_payload#, get_row_value, get_status, str_to_datetime
+from utils.tools import nan_to_none
 
 def get_product_payload(row):
     product = {
@@ -14,6 +15,8 @@ def get_product_payload(row):
         "status": row.get('status', None),
         "eanCode": row.get('eanCode', None),
         "assembled": row.get('assembled', None),
+        "notBeingBought": bool(row.get('notBeingBought', None)),
+        "minimumStock": row.get('minimumStock', None),
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
 
@@ -72,6 +75,8 @@ def get_supplier_product_payload(row):
         "supplierId": row.get('supplierId', None),
         "lotSize": row.get('lotSize', None),
         "minimumPurchaseQuantity": row.get('minimumPurchaseQuantity', None),
+        "weight": row.get('weight', None),
+        "volume": row.get('volume', None),
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
     #validating and cleaning the product payload
@@ -101,7 +106,7 @@ def get_sell_order_payload(row):
         "totalValue": row.get('totalValue', None),
         "remoteId": row.get('remoteId', None),
         "placed": row.get('placed', None),
-        "completed": row.get('completed', None),
+        "completed": nan_to_none(row.get('completed', None)),
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
 
@@ -132,7 +137,7 @@ def get_buy_order_payload(row):
         "supplierId": row.get('supplierId', None),
         "placed": row.get('placed', None),
         "totalValue": row.get('totalValue', None),
-        "completed": row.get('completed', None),
+        "completed": nan_to_none(row.get('completed', None)),
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
 
@@ -145,9 +150,11 @@ def get_buy_order_payload(row):
 def get_buy_order_line_payload(row):
     buy_order_line = {
         "productId": row.get('productId', None),
+        #"productsId": int(float(row['productId'])),
         "quantity": row.get('quantity', None),
         "subtotalValue": row.get('subtotalValue', None),
         "buyOrderId": row.get('buyOrderId', None),
+        #"buyOrderId": int(float(row['buyOrderId'])),
         "remoteId": row.get('remoteId', None),
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
