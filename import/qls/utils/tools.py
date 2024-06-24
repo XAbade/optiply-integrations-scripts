@@ -5,7 +5,7 @@ import numpy as np
 
 def get_snapshot(stream, snapshot_dir, converters={}):
     if os.path.isfile(f"{snapshot_dir}/{stream}.snapshot.csv"):
-        snapshot = pd.read_csv(f"{snapshot_dir}/{stream}.snapshot.csv", converters=converters)
+        snapshot = pd.read_csv(f"{snapshot_dir}/{stream}.snapshot.csv", converters=converters, dtype="object")
     else:
         snapshot = None
 
@@ -33,13 +33,19 @@ def snapshot_records(stream_data, stream, snapshot_dir, pk="id", return_full=Fal
 
     if os.path.isfile(f"{snapshot_dir}/{stream}.snapshot.csv"):
         snapshot = pd.read_csv(f"{snapshot_dir}/{stream}.snapshot.csv")
-        snapshot[pk] = snapshot[pk].astype(str)
+        if snapshot[pk].dtype == 'float':
+            snapshot[pk] = snapshot[pk].apply(lambda x: str(int(x)) if pd.notnull(x) else x)
+        else:
+            snapshot[pk] = snapshot[pk].astype(str)
     else:
         snapshot = None
 
     if snapshot is not None:
-        # If snapshot is present, drop any duplicats from the return data
-        stream_data[pk] = stream_data[pk].astype(str)
+        # If snapshot is present, drop any duplicates from the return data
+        if stream_data[pk].dtype == 'float':
+            stream_data[pk] = stream_data[pk].apply(lambda x: str(int(x)) if pd.notnull(x) else x)
+        else:
+            stream_data[pk] = stream_data[pk].astype(str)
         stream_data = pd.concat([snapshot, stream_data])
         return_data = stream_data.drop_duplicates(pk, keep=False)
         # Save the updated snapshot
