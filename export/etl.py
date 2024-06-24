@@ -394,6 +394,9 @@ if export_buy_orders:
 
     # getting the data
     data = auth.get_data(url)
+    # print data
+    print(f"RESPONSE buyOrders: {data}")
+
     # creating the DataFrame
     buyOrders = pd.DataFrame(data)
 
@@ -449,6 +452,7 @@ if export_buy_orders:
             buyOrders = buyOrders[buyOrders["remoteId"].str.len() == 0]
 
         # Save snapshot
+        print(f"SNAPSHOTING buyOrders: {buyOrders}")
         snapshot_records(
             buyOrders[["id", "supplierId","updated_at"]],
             "export_optiply_buy_orders",
