@@ -1423,7 +1423,8 @@ if new_supplier_products is not None and not new_supplier_products.empty:
 supplier_products_snapshot = get_snapshot("supplier_products", SNAPSHOT_DIR)
 
 #drop lines where supplierproduct_OP_id is nan
-delete_supplier_products = delete_supplier_products[~delete_supplier_products["supplierproduct_OP_id"].isna()]
+if delete_supplier_products is not None:
+    delete_supplier_products = delete_supplier_products[~delete_supplier_products["supplierproduct_OP_id"].isna()]
 
 if delete_supplier_products is not None:
     delete_supplier_products = delete_supplier_products.drop(columns=["id"])
