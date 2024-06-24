@@ -360,7 +360,7 @@ if stock_variation is not None and not stock_variation.empty and products_stock 
             #drop lines where stockLevel is null
             stock_variation = stock_variation[stock_variation["stockLevel"].notna()]
             stock_variation = stock_variation[stock_variation["stockLevel_new"].notna()]
-            stock_variation["stockLevel"] = stock_variation["stockLevel"].astype(int)
+            stock_variation["stockLevel"] = stock_variation["stockLevel"].astype(float).astype(int)
             stock_variation["stockLevel_new"] = stock_variation["stockLevel_new"].astype(int)
             #delete lines where stockLevel is equal to stockLevel_new
             stock_variation = stock_variation[stock_variation["stockLevel"] != stock_variation["stockLevel_new"]]
@@ -557,7 +557,7 @@ if update_products is not None:
     try:
         # Iterating produtcs
         for i, row in update_products.iterrows():
-            product_optiplyId = int(row['optiply_id'])
+            product_optiplyId = int(float(row['optiply_id']))
             # Preparing the URL
             url = f"https://api.optiply.com/v1/products/{product_optiplyId}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
             #replace Nan in eanCode with null
@@ -771,7 +771,7 @@ if new_orders is not None:
                 lines.append(
                     {
                         "subtotalValue": round(float(row2["price_store"]), 2),
-                        "productId": int(product_id),
+                        "productId": int(float(product_id)), 
                         "quantity": int(row2["quantity"]),
                         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
                             "%Y-%m-%dT%H:%M:%SZ"
@@ -1227,7 +1227,7 @@ if update_supplier_products is not None:
     update_supplier_products = update_supplier_products[~update_supplier_products["supplierproduct_OP_id"].isna()]
     update_supplier_products["price"] = update_supplier_products["price"].apply(check_price)
     #force supplierproduct_OP_id to be int
-    update_supplier_products["supplierproduct_OP_id"] = update_supplier_products["supplierproduct_OP_id"].astype(int)
+    update_supplier_products["supplierproduct_OP_id"] = update_supplier_products["supplierproduct_OP_id"].astype(float).astype(int)
     # Iterating update supplier produtcs
     try:
             
@@ -1384,48 +1384,53 @@ if new_supplier_products is not None and not new_supplier_products.empty:
     if supplierProducts409 is not None and len(supplierProducts409) > 0:
         supplierProducts409 = pd.DataFrame(supplierProducts409)
         # iterating supplierProducts409
-        for i, row in supplierProducts409.iterrows():
-            try:
+
+        try:
+            for i, row in supplierProducts409.iterrows():
                 # Add 'productId' to the request parameters
                 params = {"filter[supplierId]": row['supplier_OP_id'], "filter[productId]": row['product_OP_id']}
                 url = f"https://api.optiply.com/v1/supplierProducts?filter[supplierId]={row['supplier_OP_id']}&filter[productId]={row['product_OP_id']}"
 
-                fetchedSupplierProduct = OptiplyAuthenticator.get_data(auth, url)
-                
-                #if found, populate row with optiply_id from fetchedSupplierProduct
-                if supplierProducts409 is not None and not supplierProducts409.empty:
-                    # Inside the loop
-                    supplierProducts409.loc[i, 'supplierproduct_OP_id'] = fetchedSupplierProduct[0]['id']
-            except Exception as e:
-                print(f"An error occurred while processing row {i}: {str(e)}")
-            finally:
-                 if 'supplierProducts409' in locals() and supplierProducts409 is not None and not supplierProducts409.empty:
-        #concat concat_attributes in new_supplier_products_
-                    supplierProducts409["concat_attributes"] = concat_columns(
-                        supplierProducts409,
-                        [
-                            "name",
-                            "skuCode",
-                            "price",
-                            "eanCode",
-                            "supplierName",
-                            "lotSize",
-                            "articleCode"
-                        ]
-                    )
-                    snapshot_records(supplierProducts409, "supplier_products", SNAPSHOT_DIR, pk="supprod_id")
-                    del supplierProducts409
+                try:
+                    fetchedSupplierProduct = OptiplyAuthenticator.get_data(auth, url)
+                    
+                    # If found, populate row with optiply_id from fetchedSupplierProduct
+                    if fetchedSupplierProduct is not None and not fetchedSupplierProduct.empty:
+                        supplierProducts409.loc[i, 'supplierproduct_OP_id'] = fetchedSupplierProduct[0]['id']
+                except Exception as e:
+                    print(f"An error occurred while processing row {i}: {str(e)}")
+        finally:
+            # Concatenate attributes in new_supplier_products_
+            supplierProducts409["concat_attributes"] = concat_columns(
+                supplierProducts409,
+                [
+                    "name",
+                    "skuCode",
+                    "price",
+                    "eanCode",
+                    "supplierName",
+                    "lotSize",
+                    "articleCode"
+                ]
+            )
+            supplierProducts409 = supplierProducts409[~supplierProducts409["supprod_id"].isna()]
+            snapshot_records(supplierProducts409, "supplier_products", SNAPSHOT_DIR, pk="supprod_id")
+            del supplierProducts409
 
 
 #############Delete Supplier_Products###########
 #condition to avoid not defined error of delete_supplier_products
 supplier_products_snapshot = get_snapshot("supplier_products", SNAPSHOT_DIR)
+
+#drop lines where supplierproduct_OP_id is nan
+delete_supplier_products = delete_supplier_products[~delete_supplier_products["supplierproduct_OP_id"].isna()]
+
 if delete_supplier_products is not None:
     delete_supplier_products = delete_supplier_products.drop(columns=["id"])
 
     try:
         for i, row in delete_supplier_products.iterrows():
-            SPOptiplyId = int(row["supplierproduct_OP_id"])
+            SPOptiplyId = int(float(row["supplierproduct_OP_id"]))
             #Preparing the URL
             url = f"https://api.optiply.com/v1/supplierProducts/{SPOptiplyId}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
             response = auth._request("DELETE", url=url)
@@ -1552,8 +1557,16 @@ if buy_orders is not None and export_buy_orders_snap is not None and not export_
         op_buy_orders["customer_reference"] = op_buy_orders["customer_reference"].astype(str)
         buy_orders_snapshot["optiply_id"] = buy_orders_snapshot["optiply_id"].astype(str)
         # keep in op_buy_orders only the rows that are not in buy_orders_snapshot
-        op_buy_orders = op_buy_orders[~op_buy_orders["customer_reference"].isin(list(buy_orders_snapshot["optiply_id"]))]
+        #op_buy_orders = op_buy_orders[~op_buy_orders["customer_reference"].isin(list(buy_orders_snapshot["optiply_id"]))]
 
+    #get order_lines snapshot
+    buy_order_lines_snapshot = get_snapshot("orders_lines", SNAPSHOT_DIR)
+    if op_buy_orders is not None and buy_order_lines_snapshot is not None and not buy_order_lines_snapshot.empty:
+        op_buy_orders["id"] = op_buy_orders["id"].astype(str)
+        buy_orders_snapshot["buyOrderId"] = buy_orders_snapshot["buyOrderId"].astype(str)
+        # keep in op_buy_orders only the rows that are not in buy_orders_snapshot
+        op_buy_orders = op_buy_orders[~op_buy_orders["id"].isin(list(buy_order_lines_snapshot["buyOrderId"]))]
+        del buy_order_lines_snapshot
 
     # keep in op_buy_orders only the rows that are not in deleted_buy_orders_snapshot
     if op_buy_orders is not None and not op_buy_orders.empty and deleted_buy_orders_snap is not None and not deleted_buy_orders_snap.empty:
@@ -1785,7 +1798,8 @@ if deleted_buy_orders is not None:
 
     #delete buy order lines from snapshot where buyOrderId is in deleted_buy_orders
     buy_order_lines_snapshot = get_snapshot("orders_lines", SNAPSHOT_DIR)
-    if buy_order_lines_snapshot is not None:
+
+    if buy_order_lines_snapshot is not None and not buy_order_lines_snapshot.empty and deleted_buy_orders is not None and not deleted_buy_orders.empty:
         mask = buy_order_lines_snapshot["buyOrderId"].isin(list(deleted_buy_orders["buyOrderId"]))
         buy_order_lines_snapshot = buy_order_lines_snapshot[mask]
         del mask
@@ -1962,7 +1976,7 @@ if orders_lines_v2 is not None:
         orders_lines_v2["product_optiply_id"] = orders_lines_v2["product_optiply_id"].fillna("")
         #set product_optiply_id as int
         orders_lines_v2 = orders_lines_v2[orders_lines_v2['product_optiply_id'] != ""]
-        orders_lines_v2["product_optiply_id"] = orders_lines_v2["product_optiply_id"].astype(int)
+        orders_lines_v2["product_optiply_id"] = orders_lines_v2["product_optiply_id"].astype(float).astype(int)
         orders_lines_v2["price_cost"] = orders_lines_v2["price_cost"].fillna(0)
         orders_lines_v2["quantity"] = orders_lines_v2["quantity"].fillna(0)
         orders_lines_v2["articleCode"] = orders_lines_v2["articleCode"].fillna("")
@@ -2039,6 +2053,7 @@ if orders_lines_snapshot is not None and orders_lines is not None:
 
     # mask to filter in/out the orders_lines present on the snapshot
     orders_lines["id"] = orders_lines["id"].astype(str)
+    orders_lines_snapshot["id"] = orders_lines_snapshot["id"].astype(str)
     mask = orders_lines["id"].isin(list(orders_lines_snapshot["id"]))
 
     # Applying the Mask
