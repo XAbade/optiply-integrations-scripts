@@ -292,7 +292,7 @@ if products_no_stock is not None:
     #Copy stocklevel from get_stock_from_snaphot to products_no_stock
     if get_stock_from_snaphot is not None:
         #set stockLevel to int
-        get_stock_from_snaphot["stockLevel"] = get_stock_from_snaphot["stockLevel"].astype(float).astype(int)
+        get_stock_from_snaphot["stockLevel"] = get_stock_from_snaphot["stockLevel"].apply(try_convert_to_int)
         get_stock_from_snaphot = get_stock_from_snaphot[["articleCode", "stockLevel"]]
         products_no_stock = products_no_stock.merge(
             get_stock_from_snaphot,
@@ -360,7 +360,7 @@ if stock_variation is not None and not stock_variation.empty and products_stock 
             #drop lines where stockLevel is null
             stock_variation = stock_variation[stock_variation["stockLevel"].notna()]
             stock_variation = stock_variation[stock_variation["stockLevel_new"].notna()]
-            stock_variation["stockLevel"] = stock_variation["stockLevel"].astype(float).astype(int)
+            stock_variation["stockLevel"] = stock_variation["stockLevel"].apply(try_convert_to_int)
             stock_variation["stockLevel_new"] = stock_variation["stockLevel_new"].astype(int)
             #delete lines where stockLevel is equal to stockLevel_new
             stock_variation = stock_variation[stock_variation["stockLevel"] != stock_variation["stockLevel_new"]]
@@ -553,11 +553,13 @@ update_products_404=[]
 if update_products is not None:
     update_products_404 = pd.DataFrame(columns=update_products.columns)
     update_products["price"] = update_products["price"].apply(check_price)
+    #set optiply_id to int
+    update_products["optiply_id"] = update_products["optiply_id"].apply(try_convert_to_int)
 
     try:
         # Iterating produtcs
         for i, row in update_products.iterrows():
-            product_optiplyId = int(float(row['optiply_id']))
+            product_optiplyId = row['optiply_id']
             # Preparing the URL
             url = f"https://api.optiply.com/v1/products/{product_optiplyId}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
             #replace Nan in eanCode with null
@@ -761,6 +763,9 @@ if new_orders is not None:
     try:
         for i, row in new_orders_.iterrows():
             order_lines_dummy = order_lines_copy[order_lines_copy["id"] == row["id"]]
+            #set product_optiply_id to int
+            order_lines_dummy["product_optiply_id"] = order_lines_dummy["product_optiply_id"].apply(try_convert_to_int)
+
             lines = []
             for j, row2 in order_lines_dummy.iterrows():
                 if not row2["product_optiply_id"]:
@@ -771,7 +776,7 @@ if new_orders is not None:
                 lines.append(
                     {
                         "subtotalValue": round(float(row2["price_store"]), 2),
-                        "productId": int(float(product_id)), 
+                        "productId": product_id, 
                         "quantity": int(row2["quantity"]),
                         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
                             "%Y-%m-%dT%H:%M:%SZ"
@@ -830,11 +835,13 @@ if deleted_sell_orders is not None:
         # Applying the Mask
         deleted_sell_orders = deleted_sell_orders[~mask]
         del mask
+        #set optiply_id to int
+        deleted_sell_orders["optiply_id"] = deleted_sell_orders["optiply_id"].apply(try_convert_to_int)
 
     # Iterating produtcs
     for i, row in deleted_sell_orders.iterrows():
         try:
-            sell_order_id = int(row['optiply_id'])
+            sell_order_id =row['optiply_id']
             # Preparing the URL
             url = f"https://api.optiply.com/v1/sellOrders/{sell_order_id}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
@@ -952,10 +959,12 @@ if new_suppliers is not None:
         suppliers = get_snapshot("suppliers", SNAPSHOT_DIR)
 
 if update_suppliers is not None:
+    #set optiply_id to int
+    update_suppliers["optiply_id"] = update_suppliers["optiply_id"].apply(try_convert_to_int)
 
     # Iterating suppliers
     for i, row in update_suppliers.iterrows():
-        optiply_id = int(row["optiply_id"])
+        optiply_id = row["optiply_id"]
 
         # Preparing the URL
         url = f"https://api.optiply.com/v1/suppliers/{optiply_id}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
@@ -1227,7 +1236,7 @@ if update_supplier_products is not None:
     update_supplier_products = update_supplier_products[~update_supplier_products["supplierproduct_OP_id"].isna()]
     update_supplier_products["price"] = update_supplier_products["price"].apply(check_price)
     #force supplierproduct_OP_id to be int
-    update_supplier_products["supplierproduct_OP_id"] = update_supplier_products["supplierproduct_OP_id"].astype(float).astype(int)
+    update_supplier_products["supplierproduct_OP_id"] = update_supplier_products["supplierproduct_OP_id"].apply(try_convert_to_int)
     # Iterating update supplier produtcs
     try:
             
@@ -1299,6 +1308,9 @@ if new_supplier_products is not None and not new_supplier_products.empty:
     del new_supplier_products
     new_supplier_products_ = new_supplier_products_.reset_index(drop=True)
     new_supplier_products_["supplierproduct_OP_id"] = None
+    #set product_OP_id and supplier_OP_id to int
+    new_supplier_products_["product_OP_id"] = new_supplier_products_["product_OP_id"].apply(try_convert_to_int)
+    new_supplier_products_["supplier_OP_id"] = new_supplier_products_["supplier_OP_id"].apply(try_convert_to_int)
     # Iterating supplier_products
     try:
         for i, row in new_supplier_products_.iterrows():
@@ -1428,10 +1440,12 @@ if delete_supplier_products is not None:
 
 if delete_supplier_products is not None:
     delete_supplier_products = delete_supplier_products.drop(columns=["id"])
+    #set supplierproduct_OP_id to int
+    delete_supplier_products["supplierproduct_OP_id"] = delete_supplier_products["supplierproduct_OP_id"].apply(try_convert_to_int)
 
     try:
         for i, row in delete_supplier_products.iterrows():
-            SPOptiplyId = int(float(row["supplierproduct_OP_id"]))
+            SPOptiplyId = row["supplierproduct_OP_id"]
             #Preparing the URL
             url = f"https://api.optiply.com/v1/supplierProducts/{SPOptiplyId}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
             response = auth._request("DELETE", url=url)
@@ -1679,6 +1693,8 @@ if new_buy_orders is not None and not new_buy_orders.empty:
     url = f"https://api.optiply.com/v1/buyOrders?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
     new_buy_orders_["optiply_id"] = None
+    #set supplier_OP_id to int
+    new_buy_orders_["supplier_OP_id"] = new_buy_orders_["supplier_OP_id"].apply(try_convert_to_int)
 
     # Iterating buy_orders
     try:
@@ -1693,7 +1709,7 @@ if new_buy_orders is not None and not new_buy_orders.empty:
                         "attributes": {
                             "placed": row["placed"].split("+")[0] + "Z",
                             "totalValue": row["totalValue"],
-                            "supplierId": int(row["supplier_OP_id"]),
+                            "supplierId": row["supplier_OP_id"],
                             "remoteId": row["id"],
                             "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
                                 "%Y-%m-%dT%H:%M:%SZ"
@@ -1735,10 +1751,13 @@ if update_buy_orders is not None:
     del buy_orders_snapshot
 
 if update_buy_orders is not None:
+    #set buyOrderId to int
+
+    update_buy_orders["buyOrderId"] = update_buy_orders["buyOrderId"].apply(try_convert_to_int)
     #Iterating buy_orders
     for i, row in update_buy_orders.iterrows():
 
-        buyOrderId = int(row['optiply_id'])
+        buyOrderId = row['optiply_id']
         #Preparing the URL
         url = f"https://api.optiply.com/v1/buyOrders/{buyOrderId}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
@@ -1784,10 +1803,12 @@ if deleted_buy_orders is not None:
         # Applying the Mask
         deleted_buy_orders = deleted_buy_orders[~mask]
         del mask
+    #set optiply_id to int
+    deleted_buy_orders["optiply_id"] = deleted_buy_orders["optiply_id"]
     # Iterating 
     for i, row in deleted_buy_orders.iterrows():
 
-        buy_order_id = int(row['optiply_id'])
+        buy_order_id = row['optiply_id']
         # Preparing the URL
         url = f"https://api.optiply.com/v1/buyOrders/{buy_order_id}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
@@ -1977,7 +1998,7 @@ if orders_lines_v2 is not None:
         orders_lines_v2["product_optiply_id"] = orders_lines_v2["product_optiply_id"].fillna("")
         #set product_optiply_id as int
         orders_lines_v2 = orders_lines_v2[orders_lines_v2['product_optiply_id'] != ""]
-        orders_lines_v2["product_optiply_id"] = orders_lines_v2["product_optiply_id"].astype(float).astype(int)
+        orders_lines_v2["product_optiply_id"] = orders_lines_v2["product_optiply_id"].apply(try_convert_to_int)
         orders_lines_v2["price_cost"] = orders_lines_v2["price_cost"].fillna(0)
         orders_lines_v2["quantity"] = orders_lines_v2["quantity"].fillna(0)
         orders_lines_v2["articleCode"] = orders_lines_v2["articleCode"].fillna("")
@@ -2003,12 +2024,14 @@ if delete_bol is not None and not delete_bol.empty and orders_lines is not None 
     orders_lines["id"] = orders_lines["id"].astype(str)
     #keep only lines where id is not in orders_lines.id
     delete_bol = delete_bol[~delete_bol["id"].isin(list(orders_lines["id"]))]
+    #set delete_bol.optiply_id to int
+    delete_bol["optiply_id"] = delete_bol["optiply_id"].apply(try_convert_to_int)
 
 
     if delete_bol is not None and not delete_bol.empty:
         try:
             for i, row in delete_bol.iterrows():
-                bol_id = int(row['optiply_id'])
+                bol_id =row['optiply_id']
                 # Preparing the URL
                 url = f"https://api.optiply.com/v1/buyOrderLines/{bol_id}?accountId={api_creds['account_id']}"
                         
@@ -2197,6 +2220,9 @@ if new_orders_lines is not None and buy_orders_ids is not None:
     url = f"https://api.optiply.com/v1/buyOrderLines?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
     new_orders_lines_["optiply_id"] = None
+    #set product_id and buyOrderId to int
+    new_orders_lines_["product_optiply_id"] = new_orders_lines_["product_optiply_id"].apply(try_convert_to_int)
+    new_orders_lines_["buyOrderId"] = new_orders_lines_["buyOrderId"].apply(try_convert_to_int)
 
 
     # Iterating orders_lines
@@ -2227,8 +2253,8 @@ if new_orders_lines is not None and buy_orders_ids is not None:
                             "type": "buyOrderLines",
                             "attributes": {
                                 "subtotalValue": subtotalValue,
-                                "productId": int(product_id),
-                                "buyOrderId": int(buyOrderId),
+                                "productId": product_id,
+                                "buyOrderId": buyOrderId,
                                 "quantity": int(row["quantity"]),
                                 "remoteId": row["id"],
                                 "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
@@ -2324,7 +2350,7 @@ if update_orders_lines is not None:
                 continue
             else:
                 # Preparing the URL
-                buyOrderLineId = int(buyOrderLineId)
+                buyOrderLineId = int(float(buyOrderLineId))
                 url = f"https://api.optiply.com/v1/buyOrderLines/{buyOrderLineId}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
                 subtotalValue = int(row["quantity"]) * float(row["price_cost"])
                 #round subtotalValue to 2 decimals
@@ -2496,7 +2522,7 @@ if new_receipt_lines is not None and buy_orders_lines_ids is not None and not bu
                             "type": "receiptLines",
                             "attributes": {
                                 "quantity": int(row["quantity"]),
-                                "buyOrderLineId": int(buyOrderLineId),
+                                "buyOrderLineId": int(float(buyOrderLineId)),
                                 "occurred": row["occurred"].split("+")[0] + "Z",
                                 "remoteId": row["id"],
                                 "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
@@ -2555,7 +2581,7 @@ if update_receipt_lines is not None:
             ReceiptLineId = receiptLine_line_json["optiply_id"][0]
 
         # Preparing the URL
-        ReceiptLineId = int(ReceiptLineId)
+        ReceiptLineId = int(float(ReceiptLineId))
         url = f"https://api.optiply.com/v1/receiptLines/{ReceiptLineId}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
         # preparing payload
@@ -2678,7 +2704,7 @@ if receipt_lines_v2 is not None:
                         "type": "receiptLines",
                         "attributes": {
                             "quantity": int(row["quantity"]),
-                            "buyOrderLineId": int(row["buyOrderLineId"]),
+                            "buyOrderLineId": int(float(row["buyOrderLineId"])),
                             "occurred": row["occurred"].split("+")[0] + "Z",
                             "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
                                 "%Y-%m-%dT%H:%M:%SZ"
