@@ -1227,6 +1227,10 @@ if new_supplier_products is not None:
 
 #############Update Supplier_Products###########
 if update_supplier_products is not None:
+
+    #fill supplier_code with articleCode if empty
+    update_supplier_products["supplier_code"] = update_supplier_products["supplier_code"].apply(lambda x: x if x != "" else None)
+
     #drop articleCode column
     update_supplier_products = update_supplier_products.drop(columns=["articleCode"])
     #rename supplier_code column to articleCode
@@ -1299,6 +1303,10 @@ if update_supplier_products is not None:
 
 supplierProducts409 = []
 if new_supplier_products is not None and not new_supplier_products.empty:
+
+    #fill supplier_code with articleCode if empty
+    new_supplier_products["supplier_code"] = new_supplier_products["supplier_code"].apply(lambda x: x if x != "" else None)
+
     #drop articleCode column
     new_supplier_products = new_supplier_products.drop(columns=["articleCode"])
     #rename supplier_code column to articleCode
@@ -1425,7 +1433,7 @@ if new_supplier_products is not None and not new_supplier_products.empty:
                     "articleCode"
                 ]
             )
-            supplierProducts409 = supplierProducts409[~supplierProducts409["supprod_id"].isna()]
+            supplierProducts409 = supplierProducts409[~supplierProducts409["supplierproduct_OP_id"].isna()]
             snapshot_records(supplierProducts409, "supplier_products", SNAPSHOT_DIR, pk="supprod_id")
             del supplierProducts409
 
