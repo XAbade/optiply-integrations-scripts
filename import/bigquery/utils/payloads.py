@@ -15,7 +15,7 @@ def get_product_payload(row):
         "status": row.get('status', None),
         "eanCode": row.get('eanCode', None),
         "assembled": row.get('assembled', None),
-        "notBeingBought": bool(row.get('notBeingBought', None)),
+        #"notBeingBought": bool(row.get('notBeingBought', None)),
         "minimumStock": row.get('minimumStock', None),
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
