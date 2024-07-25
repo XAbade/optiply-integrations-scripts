@@ -15,7 +15,7 @@ class Product(BaseModel):
     remoteDataSyncedToDate: Optional[datetime]
     status: Optional[str] # enabled or disabled
     assembled: Optional[bool]
-    notBeingBought: Optional[bool]
+    #notBeingBought: Optional[bool]
     minimumStock: Optional[int]
 
 class ProductCompositions(BaseModel):
