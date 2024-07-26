@@ -60,6 +60,7 @@ default_export_buy_orders = (
     or target.startswith("zoho-inventory")
     or target.startswith("odoo")
     or target.startswith("bigquery")
+    or target.startswith("logic4")
     )
 
 # Taps to where we export stock updates: (checks if StartsWith because sometimes there are new versions like shopify-v2 or woocommerce-v2)
@@ -736,6 +737,10 @@ if export_buy_orders:
             )
             #add column externalId with optiply_ids
             buyOrders["externalid"] = buyOrders["id"]
+
+            #if target is logic4 then add remarks column that is equal to "OP-" + id
+            if target == "logic4":
+                buyOrders["remarks"] = "OP-" + buyOrders["id"].astype(str)
 
         # -----------------BEGIN - QUERY BASED TARGETS-----------------
         else:
