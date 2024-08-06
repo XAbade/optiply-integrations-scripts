@@ -67,7 +67,6 @@ class BuyOrder(BaseModel):
     expectedDeliveryDate: Optional[datetime]
 
 class BuyOrderLine(BaseModel):
-    optiplyWebshopProductArticleCode: Optional[str]
     quantity: int
     subtotalValue: float
     buyOrderId: str
