@@ -123,3 +123,13 @@ def extract_email(line):
         if re.match(pattern, email):
             return email
     return ""  # Return None if no valid email found
+
+def convert_to_bool(val):
+    if isinstance(val, bool):
+        return val
+    elif isinstance(val, str):
+        if val.lower() == 'true':
+            return True
+        elif val.lower() == 'false':
+            return False
+    return val
