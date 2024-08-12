@@ -169,7 +169,14 @@ def get_sell_order_line_payload(row, map):
     return sell_order_line_payload
 
 def get_buy_order_payload(row, map):
-    completed = datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ") if (get_row_value(row, map, "OrderStatus") in [30, 40] or get_row_value(row, map, "ReceiptStatus") in [30, 40] )else None
+    #completed = datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ") if (get_row_value(row, map, "OrderStatus") in [30, 40] or get_row_value(row, map, "ReceiptStatus") in [30, 40] )else None
+    # AssemblyOrders don't have a ReceiptStatus, so i force it to 9999 and i know from there that it is an AssemblyOrder
+    receipt_status = get_row_value(row, map, "ReceiptStatus")
+    if receipt_status == 9999:
+        completed = get_row_value(row, map, "completed") if (get_row_value(row, map, "OrderStatus") == "50")else None
+
+    else:
+        completed = datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ") if (get_row_value(row, map, "OrderStatus") in [30, 40] or get_row_value(row, map, "ReceiptStatus") in [30, 40] )else None
 
     buy_order = {
         "remoteId": get_row_value(row, map, "remoteId"),
@@ -192,7 +199,6 @@ def get_buy_order_line_payload(row, map):
     quantity = math.floor(float(get_row_value(row, map, "quantity")))
 
     buy_order_line = {
-        "optiplyWebshopProductArticleCode": get_row_value(row, map, "optiplyWebshopProductArticleCode"),
         "quantity": quantity,
         "subtotalValue": get_row_value(row, map, "subtotalValue"),
         "buyOrderId":get_row_value(row, map, "buyOrderId"),
