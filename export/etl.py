@@ -331,7 +331,7 @@ if export_stock:
                         "product_name": row["attributes.name"],
                         "variant_id": row["attributes.remoteIdMap"],
                         "sku": row["attributes.skuCode"],
-                        "quantity": row["attributes.quantity"],
+                        "quantity": row["quantity"],
                         "operation": "add",
                     }
                 ]
@@ -351,7 +351,7 @@ if export_stock:
                         "buyOrderLineId": row["buyOrderLineId"],
                         "product_remoteId": row["attributes.remoteIdMap"],
                         "product_sku": row["attributes.sku"],
-                        "quantity": row["attributes.quantity"]
+                        "quantity": row["quantity"]
                     }
                 ]
 
