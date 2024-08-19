@@ -113,12 +113,27 @@ else:
     pull_suppliers = True
     half_stock = True
 
+
+###TEMPORARY FIX ON SNAPSHOTS TO ADD CREATEDATREMOTE
+products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
+# If the snapshot is not empty, then we need to add the createdAtRemote column
+if products_snapshot is not None:
+    #if column is not present in snapshot then add it empty
+    if "createdAtRemote" not in products_snapshot.columns:
+        products_snapshot["createdAtRemote"] = ""
+        #save the snapshot
+        snapshot_records(products_snapshot, "products", SNAPSHOT_DIR, pk="remoteID")
+        products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
+
+
+
+
 # Importing products information
 products = input_data.get("products")
 vendors = None
 if products is not None:
     # Keeping only relevant columns
-    products = products[["status", "variants", "title", "id", "vendor"]]
+    products = products[["status", "variants", "title", "id", "vendor", "created_at"]]
 
     # Getting only existing vendors
     vendors = products[~products["vendor"].isna()][["vendor"]]
@@ -133,6 +148,7 @@ if products is not None:
             "title",
             "id",
             "vendor",
+            "created_at",
             "variants.title",
             "variants.sku",
             "variants.price",
@@ -149,6 +165,7 @@ if products is not None:
             "variants.sku": "skuCode",
             "variants.price": "price",
             "id": "articleCode",
+            "created_at": "createdAtRemote",
             "variants.inventory_management": "UnlimitedStock",
             "variants.inventory_quantity": "stockLevel",
             "variants.inventory_item_id": "inventory_item_id",
@@ -178,6 +195,16 @@ if products is not None:
         .map({True: "enabled", False: "disabled"})
     )
 
+    # Convert createdAtRemote to the desired format
+    for index, row in products.iterrows():
+        try:
+            converted_date = pd.to_datetime(row['createdAtRemote']).strftime("%Y-%m-%dT%H:%M:%SZ")
+            products.at[index, 'createdAtRemote'] = converted_date
+        except pd.errors.OutOfBoundsDatetime:
+            # Handle out-of-bounds datetime values by setting the date to an empty string
+            products.at[index, 'createdAtRemote'] = ""
+
+
     products = products[
         [
             "eanCode",
@@ -186,6 +213,7 @@ if products is not None:
             "skuCode",
             "price",
             "articleCode",
+            "createdAtRemote",
             "UnlimitedStock",
             "stockLevel",
             "remoteID",
@@ -195,14 +223,14 @@ if products is not None:
     ]
 
     products = products[~products["inventory_item_id"].duplicated()]
-    products["newinfo"] = products["price"].astype(str) + "_|_" + products["name"].astype(str) + "_|_" + products["skuCode"].astype(str) + "_|_" + products["stockLevel"].astype(str) + "_|_" + products["UnlimitedStock"].astype(str) + "_|_" + products["status"].astype(str)
+    products["newinfo"] = products["price"].astype(str) + "_|_" + products["name"].astype(str) + "_|_" + products["skuCode"].astype(str) + "_|_" + products["stockLevel"].astype(str) + "_|_" + products["UnlimitedStock"].astype(str) + "_|_" + products["status"].astype(str) + "_|_" + products["createdAtRemote"].astype(str)
 
 products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
 
 if products_snapshot is not None:
     #if merdgedinfo column is not present in snapshot then add it
     if "mergedinfo" not in products_snapshot.columns:
-        products_snapshot["mergedinfo"] = products_snapshot["price"].astype(str) + "_|_" + products_snapshot["name"].astype(str) + "_|_" + products_snapshot["skuCode"].astype(str) + "_|_" + products_snapshot["stockLevel"].astype(str) + "_|_" + products_snapshot["UnlimitedStock"].astype(str) + "_|_" + products_snapshot["status"].astype(str)
+        products_snapshot["mergedinfo"] = products_snapshot["price"].astype(str) + "_|_" + products_snapshot["name"].astype(str) + "_|_" + products_snapshot["skuCode"].astype(str) + "_|_" + products_snapshot["stockLevel"].astype(str) + "_|_" + products_snapshot["UnlimitedStock"].astype(str) + "_|_" + products_snapshot["status"].astype(str) + "_|_" + products["createdAtRemote"].astype(str)
         #save the snapshot
         snapshot_records(products_snapshot, "products", SNAPSHOT_DIR, pk="remoteID")
         products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
@@ -293,6 +321,7 @@ if new_products is not None and not new_products.empty:
                             "status": row["status"],
                             "articleCode": row["articleCode"],
                             "eanCode": row["eanCode"],
+                            "createdAtRemote": row["createdAtRemote"],
                             "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
                         },
                     }
@@ -385,6 +414,7 @@ if update_products is not None:
                             #"remoteId": row["remoteID"],
                             "articleCode": row["articleCode"],
                             "eanCode": row["eanCode"],
+                            "createdAtRemote": row["createdAtRemote"],
                             "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
                         },
                     }
