@@ -96,7 +96,24 @@ def round_to_0(value):
     else:
         value = round(float(value), 2)
         return int(value)
-
+    
 # set NaN values to None on final payloads
 def nan_to_none(value):
     return None if pd.isna(value) else value
+
+# Function to validate EAN codes
+def validate_attribute(value):
+    if not pd.isna(value) and not pd.isnull(value) and len(str(value)) > 0:
+        return str(value)
+    else:
+        return None
+
+def convert_to_bool(val):
+    if isinstance(val, bool):
+        return val
+    elif isinstance(val, str):
+        if val.lower() == 'true':
+            return True
+        elif val.lower() == 'false':
+            return False
+    return val
