@@ -251,7 +251,8 @@ if products is not None:
             "sku",
             "price_store",
             "price_cost",
-            "ean",  
+            "ean",
+            "created"  
         ]
     ]
 
@@ -261,8 +262,17 @@ if products is not None:
             "id": "articleCode",
             "ean": "eanCode",
             "sku": "skuCode",
+            "created": "createdAtRemote"
         }
     )
+
+    for index, row in products.iterrows():
+        try:
+            converted_date = pd.to_datetime(row['createdAtRemote']).strftime("%Y-%m-%dT%H:%M:%SZ")
+            products.at[index, 'createdAtRemote'] = converted_date
+        except pd.errors.OutOfBoundsDatetime:
+            # Handle out-of-bounds datetime values by setting the date to an empty string
+            products.at[index, 'createdAtRemote'] = ""
 
 products_no_stock = None
 if products is not None and products_stock is not None:
@@ -400,6 +410,7 @@ else:
             "unlimitedStock",
             "status",
             "assembled"
+            "createdAtRemote"
         ]
     )
 
@@ -446,7 +457,8 @@ if update_products is not None:
             "articleCode",
             "eanCode",
             "assembled",
-            "status"
+            "status",
+            "createdAtRemote"
         ]
     )
 
@@ -499,6 +511,7 @@ if new_products is not None:
                             "unlimitedStock": row["unlimitedStock"],
                             "remoteId": row["articleCode"],
                             "assembled": row["assembled"],
+                            "createdAtRemote": row["createdAtRemote"],
                             "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
                                 "%Y-%m-%dT%H:%M:%SZ"
                             ),
@@ -532,7 +545,8 @@ if new_products is not None:
             "articleCode",
             "eanCode",
             "assembled",
-            "status"
+            "status",
+            "createdAtRemote"
             ]
         )
 
@@ -578,6 +592,7 @@ if update_products is not None:
                                     "eanCode": row["eanCode"],
                                     "status": row["status"],
                                     "assembled": row["assembled"],
+                                    "createdAtRemote": row["createdAtRemote"],
                                     "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
                                         "%Y-%m-%dT%H:%M:%SZ"
                                     ),
