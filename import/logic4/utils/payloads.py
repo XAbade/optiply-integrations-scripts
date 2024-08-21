@@ -158,6 +158,7 @@ def get_buy_order_line_payload(row):
         "subtotalValue": row.get('subtotalValue', None),
         "buyOrderId": row.get('buyOrderId', None),
         #"buyOrderId": int(float(row['buyOrderId'])),
+        "expectedDeliveryDate": row.get('expectedDeliveryDate', None),
         "remoteId": row.get('remoteId', None),
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
     }

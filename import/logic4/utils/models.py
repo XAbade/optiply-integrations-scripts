@@ -85,6 +85,7 @@ class BuyOrderLine(BaseModel):
     buyOrderId: int
     productId: int
     remoteId: Optional[str]
+    expectedDeliveryDate: Optional[datetime]
     remoteDataSyncedToDate: Optional[datetime]
 
 class ReceiptLine(BaseModel):
