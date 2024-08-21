@@ -184,7 +184,7 @@ if products is not None:
 
 if products is not None:
     # Keeping only relevant columns
-    products = products[["name", "sku", "id", "price", "status", "updated_at", "type_id"]]
+    products = products[["name", "sku", "id", "price", "status", "updated_at", "type_id", "created_at"]]
     #rename product columns
     products = products.rename(
         columns={
@@ -192,7 +192,8 @@ if products is not None:
             "sku": "skuCode",
             "price": "price",
             "id": "articleCode",
-            "type_id": "type_id"
+            "type_id": "type_id",
+            "created_at": "createdAtRemote"
         }
     )
     #aply round_to_2 function to price column
@@ -202,6 +203,14 @@ if products is not None:
         .str.contains("1")
         .map({True: "enabled", False: "disabled"})
     )
+    
+    for index, row in products.iterrows():
+        try:
+            converted_date = pd.to_datetime(row['createdAtRemote']).strftime("%Y-%m-%dT%H:%M:%SZ")
+            products.at[index, 'createdAtRemote'] = converted_date
+        except pd.errors.OutOfBoundsDatetime:
+            # Handle out-of-bounds datetime values by setting the date to an empty string
+            products.at[index, 'createdAtRemote'] = ""
 
 
 # Stock for Magento Non-Warehouse shops
@@ -337,7 +346,7 @@ if new_products is not None:
 
     new_products = new_products[new_products["status"] == "enabled"]
     new_products["price2"] = new_products["price"].round(2).apply(lambda x: '{:.2f}'.format(x)) #transform price_x to 2 decimal places
-    new_products["mergedinfo"] = new_products["price2"].astype(str) + "_|_" + new_products["name"].astype(str) + "_|_" + new_products["skuCode"].astype(str) + "_|_" + new_products["qty"].astype(str) + "_|_" + new_products["UnlimitedStock"].astype(str) + "_|_" + new_products["status"].astype(str)
+    new_products["mergedinfo"] = new_products["price2"].astype(str) + "_|_" + new_products["name"].astype(str) + "_|_" + new_products["skuCode"].astype(str) + "_|_" + new_products["qty"].astype(str) + "_|_" + new_products["UnlimitedStock"].astype(str) + "_|_" + new_products["status"].astype(str) + "_|_" + new_products["createdAtRemote"].astype(str)
     new_products = new_products.drop('price2', axis=1)
 
 new_products_ = None
@@ -364,6 +373,7 @@ if new_products is not None and not new_products.empty:
                             "unlimitedStock": row["UnlimitedStock"],
                             "status": row["status"],
                             "articleCode": row["articleCode"],
+                            "createdAtRemote": row["createdAtRemote"],
                             #"remoteDataSyncedToDate": remotettt,
                             "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ")
                         },
@@ -415,7 +425,7 @@ if update_products is not None:
     update_products["UnlimitedStock"] = update_products["UnlimitedStock"].apply(lambda x: x.lower())
     update_products["price_x2"] = update_products["price"].round(2).apply(lambda x: '{:.2f}'.format(x)) #transform price to 2 decimal places
 
-    update_products["newinfo"] = update_products["price_x2"].astype(str) + "_|_" + update_products["name"].astype(str) + "_|_" + update_products["skuCode"].astype(str) + "_|_" + update_products["qty"].astype(str) + "_|_" + update_products["UnlimitedStock"].astype(str) + "_|_" + update_products["status"].astype(str)
+    update_products["newinfo"] = update_products["price_x2"].astype(str) + "_|_" + update_products["name"].astype(str) + "_|_" + update_products["skuCode"].astype(str) + "_|_" + update_products["qty"].astype(str) + "_|_" + update_products["UnlimitedStock"].astype(str) + "_|_" + update_products["status"].astype(str) + "_|_" + update_products["createdAtRemote"].astype(str)
 
     #compare oldinfo and newinfo columns and if they are the same, drop the row
     update_products = update_products[update_products["mergedinfo"] != update_products["newinfo"]]
@@ -479,6 +489,7 @@ if update_products is not None:
                         "unlimitedStock": row["UnlimitedStock"],
                         "status": row["status"],
                         "articleCode": row["articleCode"],
+                        "createdAtRemote": row["createdAtRemote"],
                         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
                     },
                 }
