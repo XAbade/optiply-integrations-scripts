@@ -409,7 +409,7 @@ else:
             "skuCode",
             "unlimitedStock",
             "status",
-            "assembled"
+            "assembled",
             "createdAtRemote"
         ]
     )
@@ -479,7 +479,7 @@ if (
     state_json = None
 
 
-if new_products is not None:
+if new_products is not None and not new_products.empty:
     new_products["price"] = new_products["price"].apply(check_price)
     
     # Preparing the URL
