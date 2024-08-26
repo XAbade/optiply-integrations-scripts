@@ -1246,7 +1246,9 @@ if update_supplier_products is not None:
     #fill supplier_code with articleCode if empty
         #set supplier_code to be equal to articleCode if empty
     new_supplier_products["supplier_code"] = new_supplier_products["supplier_code"].apply(lambda x: x if x != "" else None)
-    new_supplier_products["supplier_code"] = new_supplier_products["supplier_code"].fillna(new_supplier_products["articleCode"])
+    #new_supplier_products["supplier_code"] = new_supplier_products["supplier_code"].fillna(new_supplier_products["articleCode"])
+    new_supplier_products["supplier_code"] = new_supplier_products["supplier_code"].fillna("")
+
 
     #drop articleCode column
     update_supplier_products = update_supplier_products.drop(columns=["articleCode"])
@@ -1323,7 +1325,8 @@ if new_supplier_products is not None and not new_supplier_products.empty:
 
     #set supplier_code to be equal to articleCode if empty
     new_supplier_products["supplier_code"] = new_supplier_products["supplier_code"].apply(lambda x: x if x != "" else None)
-    new_supplier_products["supplier_code"] = new_supplier_products["supplier_code"].fillna(new_supplier_products["articleCode"])
+    #new_supplier_products["supplier_code"] = new_supplier_products["supplier_code"].fillna(new_supplier_products["articleCode"])
+    new_supplier_products["supplier_code"] = new_supplier_products["supplier_code"].fillna("")
 
 
     #drop articleCode column
