@@ -1437,7 +1437,7 @@ if new_supplier_products is not None and not new_supplier_products.empty:
                     fetchedSupplierProduct = OptiplyAuthenticator.get_data(auth, url)
                     
                     # If found, populate row with optiply_id from fetchedSupplierProduct
-                    if fetchedSupplierProduct is not None and not fetchedSupplierProduct.empty:
+                    if fetchedSupplierProduct is not None:
                         supplierProducts409.loc[i, 'supplierproduct_OP_id'] = fetchedSupplierProduct[0]['id']
                 except Exception as e:
                     print(f"An error occurred while processing row {i}: {str(e)}")
