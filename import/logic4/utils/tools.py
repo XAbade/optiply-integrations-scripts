@@ -13,7 +13,7 @@ def get_snapshot(stream, snapshot_dir, converters={}):
 
 def delete_from_snapshot(delete_items, stream, snapshot_dir, pk="id"):
     if os.path.isfile(f"{snapshot_dir}/{stream}.snapshot.csv"):
-        snapshot = pd.read_csv(f"{snapshot_dir}/{stream}.snapshot.csv")
+        snapshot = pd.read_csv(f"{snapshot_dir}/{stream}.snapshot.csv", dtype="object")
         snapshot[pk] = snapshot[pk].astype(str)
     else:
         return None
@@ -32,7 +32,7 @@ def snapshot_records(stream_data, stream, snapshot_dir, pk="id", return_full=Fal
     return_data = None
 
     if os.path.isfile(f"{snapshot_dir}/{stream}.snapshot.csv"):
-        snapshot = pd.read_csv(f"{snapshot_dir}/{stream}.snapshot.csv")
+        snapshot = pd.read_csv(f"{snapshot_dir}/{stream}.snapshot.csv", dtype="object")
         snapshot[pk] = snapshot[pk].astype(str)
     else:
         snapshot = None
