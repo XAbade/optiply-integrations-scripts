@@ -7,7 +7,7 @@ import hashlib
 def get_snaphot(stream,snapshot_dir, converters={}):
     if os.path.isfile(f"{snapshot_dir}/{stream}.snapshot.csv"):
         #snapshot = pd.read_csv(f"{snapshot_dir}/{stream}.snapshot.csv")
-        snapshot = pd.read_csv(f"{snapshot_dir}/{stream}.snapshot.csv", converters=converters, dtype="object")
+        snapshot = pd.read_csv(f"{snapshot_dir}/{stream}.snapshot.csv", converters=converters)#, dtype="object")
     else:
         snapshot = None
 
@@ -16,7 +16,7 @@ def get_snaphot(stream,snapshot_dir, converters={}):
 def delete_from_snapshot(delete_items,stream,snapshot_dir,pk='id'):
 
     if os.path.isfile(f"{snapshot_dir}/{stream}.snapshot.csv"):
-        snapshot = pd.read_csv(f"{snapshot_dir}/{stream}.snapshot.csv", dtype="object")
+        snapshot = pd.read_csv(f"{snapshot_dir}/{stream}.snapshot.csv")#, dtype="object")
         snapshot[pk] = snapshot[pk].astype(str)
     else:
         return None
