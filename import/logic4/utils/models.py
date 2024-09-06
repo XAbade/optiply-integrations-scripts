@@ -40,6 +40,7 @@ class SupplierProduct(BaseModel):
     skuCode: Optional[str]
     status: Optional[str] # enabled or disabled
     eanCode: Optional[str]
+    articleCode: Optional[str]
     lotSize: Optional[int]
     minimumPurchaseQuantity: Optional[int]
     deliveryTime: Optional[int]
