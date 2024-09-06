@@ -15,6 +15,7 @@ class Product(BaseModel):
     remoteDataSyncedToDate: datetime
     status: Optional[str]
     assembled: Optional[bool]
+    createdAtRemote: Optional[datetime]
 
 class ProductCompositions(BaseModel):
     composedProductId: str
