@@ -310,7 +310,7 @@ if use_inventory_source_items and source_items is not None:
         #delete lines where skuCode not in products_snapshot
         missing_source_items = missing_source_items[missing_source_items["skuCode"].isin(products_snapshot["skuCode"])]
         #get name, articleCode, price, status, optiply_id from products_snapshot to missing_source_items using skuCode as key
-        missing_source_items = missing_source_items.merge(products_snapshot[["skuCode", "name", "articleCode", "price", "status","UnlimitedStock", "updated_at"]], how = 'left', on = 'skuCode')
+        missing_source_items = missing_source_items.merge(products_snapshot[["skuCode", "name", "articleCode", "price", "status","UnlimitedStock", "updated_at", "createdAtRemote"]], how = 'left', on = 'skuCode')
 
 if not use_stock_statuses and not use_inventory_source_items:
     products = None
@@ -351,6 +351,7 @@ if new_products is not None:
 
 new_products_ = None
 if new_products is not None and not new_products.empty:
+    new_products["createdAtRemote"] = new_products["createdAtRemote"].fillna("")
     # Preparing the URL
     new_products_ = new_products.copy()
     new_products_ = new_products_.reset_index()
@@ -380,6 +381,11 @@ if new_products is not None and not new_products.empty:
                     }
                 }
             )
+            #if row["createdAtRemote"] empty pop it from payload
+            if row["createdAtRemote"] == "":
+                payload = json.loads(payload)
+                payload["data"]["attributes"].pop("createdAtRemote")
+                payload = json.dumps(payload) 
             # Request to create the product
             response = auth._request("POST", url=url, data=payload)
             # Keeping the data for the new products
@@ -411,6 +417,10 @@ if missing_source_items is not None:
         
 
 if update_products is not None:
+    #if createdAtRemote not in update_products, set it to empty string
+    update_products["createdAtRemote"] = update_products["createdAtRemote"].fillna("")
+
+
     products_snapshot["articleCode"] = products_snapshot["articleCode"].astype(str)
     update_products["articleCode"] = update_products["articleCode"].astype(str)
     update_products = update_products.merge(
@@ -471,6 +481,7 @@ if sync_product_deletions and products is not None and products_snapshot is not 
 #--------------------------------------------------------------
 
 if update_products is not None:
+    update_products["createdAtRemote"] = update_products["createdAtRemote"].fillna("")
     update_products = update_products[~update_products["optiply_id"].isna()]
     # Iterating produtcs
     for i, row in update_products.iterrows():
@@ -495,6 +506,12 @@ if update_products is not None:
                 }
             }
         )
+
+        #if row["createdAtRemote"] empty pop it from payload
+        if row["createdAtRemote"] == "":
+            payload = json.loads(payload)
+            payload["data"]["attributes"].pop("createdAtRemote")
+            payload = json.dumps(payload)
         # Send the updated product
         response = auth._request("PATCH", url=url, data=payload)
         #drop row from products_snapshot that have the item_id of the row in update_products if answer is 200
