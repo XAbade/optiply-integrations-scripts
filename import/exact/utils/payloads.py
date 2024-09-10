@@ -23,6 +23,7 @@ def get_product_payload(row, map, use_BOM_to_prodAssembled):
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
             "%Y-%m-%dT%H:%M:%SZ"
         ),
+        "createdAtRemote": get_row_value(row, map, "createdAtRemote"),
     }
 
     #validating and cleaning the product payload
