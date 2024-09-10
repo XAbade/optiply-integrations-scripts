@@ -8,7 +8,7 @@ def get_product_payload(row):
         "remoteId": row.get('remoteId', None),
         "name": row.get('name', None),
         "skuCode": row.get('skuCode', None),
-        "articleCode": row.get('article_code', None),
+        "articleCode": row.get('articleCode', None),
         "price": row.get('price', None),
         "unlimitedStock": None if 'unlimitedStock' not in row else bool(row['unlimitedStock']),
         "stockLevel": row.get('stockLevel', None),
