@@ -51,7 +51,7 @@ def get_product_compositions_payload(row, map):
     product_compositions_payload = clean_payload(product_compositions.dict())
     return product_compositions_payload
 
-def get_supplier_payload(row, map, map_supplier_mail, use_lead_time):
+def get_supplier_payload(row, map, map_supplier_mail, sync_leadTime_suppliers):
     emails = []
     if map_supplier_mail and get_row_value(row, map, "emails"):
         emails.append(get_row_value(row, map, "emails"))
@@ -60,7 +60,7 @@ def get_supplier_payload(row, map, map_supplier_mail, use_lead_time):
         "name": get_row_value(row, map, "name"),
         "remoteId": get_row_value(row, map, "remoteId"),
         "emails": emails if len(emails) else None,
-        "deliveryTime": get_row_value(row, map, "deliveryTime")if use_lead_time else None,
+        "deliveryTime": get_row_value(row, map, "deliveryTime")if sync_leadTime_suppliers else None,
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
             "%Y-%m-%dT%H:%M:%SZ"
         ),
@@ -71,7 +71,7 @@ def get_supplier_payload(row, map, map_supplier_mail, use_lead_time):
     supplier_payload = clean_payload(supplier.dict())
     return supplier_payload
 
-def get_supplier_product_payload(row, map, useMOQ, useLOT, use_lead_time):
+def get_supplier_product_payload(row, map, useMOQ, useLOT, sync_leadTime_supProducts):
     minimumPurchaseQuantity = None
     if useMOQ:
         minimumPurchaseQuantity = get_row_value(row, map, "MinimumQuantity")
@@ -97,7 +97,7 @@ def get_supplier_product_payload(row, map, useMOQ, useLOT, use_lead_time):
             lotSize = 1
  
     deliveryTime = None
-    if use_lead_time and get_row_value(row, map, "deliveryTime"):
+    if sync_leadTime_supProducts and get_row_value(row, map, "deliveryTime"):
         deliveryTime = get_row_value(row, map, "deliveryTime")
         deliveryTime = int(float(deliveryTime))
         if deliveryTime != None:
