@@ -3,6 +3,9 @@ from utils.models import Product, ProductCompositions, Supplier, SupplierProduct
 from utils.utils import clean_payload#, get_row_value, get_status, str_to_datetime
 from utils.tools import nan_to_none
 
+import pandas as pd
+import datetime
+
 def get_product_payload(row):
     product = {
         "remoteId": row.get('remoteId', None),
@@ -15,6 +18,7 @@ def get_product_payload(row):
         "status": row.get('status', None),
         "eanCode": row.get('eanCode', None),
         "assembled": row.get('assembled', None),
+        "createdAtRemote": None if pd.isna(row.get('created_at')) else row.get('created_at'),
         #"notBeingBought": None if 'notBeingBought' not in row else bool(row['notBeingBought']),
         "minimumStock": row.get('minimumStock', None),
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
