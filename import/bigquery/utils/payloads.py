@@ -19,7 +19,7 @@ def get_product_payload(row):
         "eanCode": row.get('eanCode', None),
         "assembled": row.get('assembled', None),
         "createdAtRemote": None if pd.isna(row.get('created_at')) else row.get('created_at'),
-        #"notBeingBought": None if 'notBeingBought' not in row else bool(row['notBeingBought']),
+        "notBeingBought": None if 'notBeingBought' not in row else bool(row['notBeingBought']),
         "minimumStock": row.get('minimumStock', None),
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
     }

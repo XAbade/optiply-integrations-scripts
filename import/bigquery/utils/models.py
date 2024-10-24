@@ -16,7 +16,7 @@ class Product(BaseModel):
     status: Optional[str] # enabled or disabled
     assembled: Optional[bool]
     createdAtRemote: Optional[datetime]
-    #notBeingBought: Optional[bool]
+    notBeingBought: Optional[bool]
     minimumStock: Optional[int]
 
 class ProductCompositions(BaseModel):
