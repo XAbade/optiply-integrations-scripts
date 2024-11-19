@@ -377,7 +377,7 @@ if stock_variation is not None and not stock_variation.empty and products_stock 
             #drop columns stockLevel and rename stockLevel_new to stockLevel
             stock_variation = stock_variation.drop(columns=["stockLevel"])
             stock_variation = stock_variation.rename(columns={"stockLevel_new": "stockLevel"})
-            stock_variation = stock_variation[["name", "articleCode", "suppliers", "skuCode", "price_store", "price_cost", "eanCode", "assembled", "stockLevel"]]
+            stock_variation = stock_variation[["name", "articleCode", "suppliers", "skuCode", "price_store", "price_cost", "eanCode", "assembled", "stockLevel", "createdAtRemote"]]
             #copy articleCode to id
             stock_variation["id"] = stock_variation["articleCode"]
 else:
