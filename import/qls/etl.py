@@ -295,7 +295,7 @@ elif products is not None:
     #drop lines with stockLevel nan
     products = products[products["stockLevel"].notna()]
 
-if products_no_stock is not None:
+if products_no_stock is not None and not products_no_stock.empty:
     #drop strockLevel column from products_no_stock
     products_no_stock = products_no_stock.drop(columns=["stockLevel"])
     get_stock_from_snaphot = get_snapshot("products", SNAPSHOT_DIR)
