@@ -101,3 +101,12 @@ def concat_columns(df, columns, sep='|'):
     # Concatenate the selected columns for each row
     concatenated = selected.apply(lambda x: sep.join(x), axis=1)
     return concatenated
+
+
+def check_is_reopened(row):
+    return (
+        ((int(row["OrderStatus_old"]) in [30, 40]) or
+         (int(row["ReceiptStatus_old"]) in [30, 40])) and
+        (int(row["OrderStatus"]) not in [30, 40]) and
+         (int(row["ReceiptStatus"]) not in [30, 40])
+    )
