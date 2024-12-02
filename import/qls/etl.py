@@ -1657,7 +1657,7 @@ if buy_orders_snapshot is not None and buy_orders is not None:
     # and filter it by it
     if not update_buy_orders.empty:
         update_buy_orders = update_buy_orders.merge(
-            buy_orders_snapshot[["buyOrderId", "optiply_id"]],
+            buy_orders_snapshot[["buyOrderId", "optiply_id", "status"]].rename(columns={"status": "status_snapshot"}),
             how="left",
             on="buyOrderId",
         )
@@ -1809,13 +1809,18 @@ if update_buy_orders is not None:
         if row["status"] != "completed" and row["status"] != "archived":
             pre_payload["data"]["attributes"].pop("completed", None)
 
+        if row["status_snapshot"]=="archived" and row["status"]!="archived":
+            #add "resetCompleted": true to pre_payload
+            pre_payload["data"]["attributes"]["resetCompleted"] = True
+           
         # set final payload as JSON
         payload = json.dumps(pre_payload)
         
         #Send the updated buy_order
         response = auth._request("PATCH", url=url, data=payload)
 
-
+    #drop status_snapshot column
+    update_buy_orders = update_buy_orders.drop(columns=["status_snapshot"])
     #Appending product information on optiply_buy_orders table
     snapshot_records(update_buy_orders, "buy_orders", SNAPSHOT_DIR, pk="buyOrderId")
     del update_buy_orders
