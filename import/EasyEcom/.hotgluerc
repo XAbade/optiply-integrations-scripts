@@ -1,0 +1,4 @@
+env: production.hotglue.optiply.nl
+flow: p6BFCREDz
+tap: easyecom
+tenant: default
