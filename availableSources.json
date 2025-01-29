@@ -318,6 +318,27 @@
             "value": "JP"
           }
         ]
+      },
+      "second_flavor": {
+        "label": "Sync Products and Sell Orders",
+        "description": "If this is false we will only sync Sell Orders",
+        "type": "boolean",
+        "required": false
+      },
+      "optiply_key": {
+        "label": "Products identifier to sync SellOrders",
+        "description": "Choose the identifier for the products to sync Sell Orders",
+        "type": "select",
+        "options": [
+          {
+            "name": "SKU",
+            "value": "skuCode"
+          },
+          {
+            "name": "EAN",
+            "value": "eanCode"
+          }
+        ]
       }
     },
     "config": {
@@ -458,28 +479,28 @@
         "description": "Zoho Region",
         "type": "select",
         "options": [
-            {
-                "name": "US",
-                "value": "https://accounts.zoho.com"
-            },
-            {
-                "name": "EU",
-                "value": "https://accounts.zoho.eu"
-            },
-            {
-                "name": "IN",
-                "value": "https://accounts.zoho.in"
-            },
-            {
-                "name": "AU",
-                "value": "https://accounts.zoho.com.au"
-            },
-            {
-                "name": "JP",
-                "value": "https://accounts.zoho.jp"
-            }
-            ]
-        },
+          {
+            "name": "US",
+            "value": "https://accounts.zoho.com"
+          },
+          {
+            "name": "EU",
+            "value": "https://accounts.zoho.eu"
+          },
+          {
+            "name": "IN",
+            "value": "https://accounts.zoho.in"
+          },
+          {
+            "name": "AU",
+            "value": "https://accounts.zoho.com.au"
+          },
+          {
+            "name": "JP",
+            "value": "https://accounts.zoho.jp"
+          }
+        ]
+      },
       "organization_id": {
         "label": "Organization Id",
         "description": "Zoho Organization Id",
@@ -521,28 +542,28 @@
         "description": "Zoho Region",
         "type": "select",
         "options": [
-            {
-                "name": "US",
-                "value": "https://accounts.zoho.com"
-            },
-            {
-                "name": "EU",
-                "value": "https://accounts.zoho.eu"
-            },
-            {
-                "name": "IN",
-                "value": "https://accounts.zoho.in"
-            },
-            {
-                "name": "AU",
-                "value": "https://accounts.zoho.com.au"
-            },
-            {
-                "name": "JP",
-                "value": "https://accounts.zoho.jp"
-            }
-            ]
-        },
+          {
+            "name": "US",
+            "value": "https://accounts.zoho.com"
+          },
+          {
+            "name": "EU",
+            "value": "https://accounts.zoho.eu"
+          },
+          {
+            "name": "IN",
+            "value": "https://accounts.zoho.in"
+          },
+          {
+            "name": "AU",
+            "value": "https://accounts.zoho.com.au"
+          },
+          {
+            "name": "JP",
+            "value": "https://accounts.zoho.jp"
+          }
+        ]
+      },
       "organization_id": {
         "label": "Organization Id",
         "description": "Zoho Organization Id",
