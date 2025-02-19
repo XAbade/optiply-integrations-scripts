@@ -169,6 +169,7 @@ class OptiplyAuthenticator:
         if (
             response.status_code not in [200, 201, 204, 409]
             and not (response.status_code == 404 and method == 'DELETE' and ('supplierProducts' in kwargs.get("url")))
+            and not (response.status_code == 404 and method == 'DELETE' and ('buyOrders' in kwargs.get("url")))
             and not (response.status_code == 404 and method == 'PATCH' and ('supplierProducts' in kwargs.get("url")))
             and not (response.status_code == 404 and method == 'PATCH' and ('products' in kwargs.get("url")))
 

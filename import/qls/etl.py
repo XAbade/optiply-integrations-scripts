@@ -1850,6 +1850,9 @@ if deleted_buy_orders is not None:
          # Send the updated product
         response = auth._request("DELETE", url=url)
 
+        if response.status_code == 404:
+                continue
+
     # Creating a snapshot of the deleted sell_orders table 
     snapshot_records(deleted_buy_orders, "deleted_buy_orders", SNAPSHOT_DIR, pk="id")
 
@@ -1859,7 +1862,7 @@ if deleted_buy_orders is not None:
     if buy_order_lines_snapshot is not None and not buy_order_lines_snapshot.empty and deleted_buy_orders is not None and not deleted_buy_orders.empty:
         mask = buy_order_lines_snapshot["buyOrderId"].isin(list(deleted_buy_orders["buyOrderId"]))
         buy_order_lines_snapshot = buy_order_lines_snapshot[mask]
-        del mask
+        del mask 
         delete_from_snapshot(buy_order_lines_snapshot, "orders_lines", SNAPSHOT_DIR, pk="id")
         del buy_order_lines_snapshot
 
