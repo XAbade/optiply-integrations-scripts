@@ -3,6 +3,7 @@ import datetime
 import backoff
 import json
 import time
+import os
 
 class OptiplyAuthenticator:
     def __init__(self, credentials, dir_path) -> None:
@@ -24,9 +25,10 @@ class OptiplyAuthenticator:
         return False
 
     def get_access(self):
-
         print(self.config)
-        url = "https://dashboard.optiply.nl/api/auth/oauth/token?grant_type=password"
+
+        optiply_dashboard_url = os.environ.get('optiply_dashboard_url', 'https://dashboard.optiply.nl/api')
+        url = f"{optiply_dashboard_url}/auth/oauth/token?grant_type=password"
 
         data = {
             "username": self.config.get("username"),
@@ -174,7 +176,8 @@ class OptiplyAuthenticator:
     def check_access(self):
         """Returns True if the token is valid, false if it's not"""
         # Dummy endpoit to check access
-        url = "https://api.optiply.com/v1/products?page[limit]=1&page[offset]=0"
+        optiply_base_url = os.environ.get('optiply_base_url', 'https://api.optiply.com/v1')
+        url = f"{optiply_base_url}/products?page[limit]=1&page[offset]=0"
         response = self._request("GET", url=url)
 
         if response.status_code == 200:
