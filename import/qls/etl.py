@@ -862,6 +862,11 @@ if deleted_sell_orders is not None:
 
             # Send the updated product
             response = auth._request("DELETE", url=url)
+
+            if response.status_code == 404:
+                print(f"Record is already deleted in Optiply, skipping this record.")
+                continue
+            
         except:
             raise Exception(
             f"ETL FAILED WHILE DELETING RECORDS -- SNAPSHOTTING DELETED RECORDS"
