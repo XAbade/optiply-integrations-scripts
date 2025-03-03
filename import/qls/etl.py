@@ -1846,20 +1846,25 @@ if deleted_buy_orders is not None:
     #set optiply_id to int
     deleted_buy_orders["optiply_id"] = deleted_buy_orders["optiply_id"]
     # Iterating 
-    for i, row in deleted_buy_orders.iterrows():
+    try:    
+        for i, row in deleted_buy_orders.iterrows():
 
-        buy_order_id = row['optiply_id']
-        # Preparing the URL
-        url = f"https://api.optiply.com/v1/buyOrders/{buy_order_id}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+            buy_order_id = row['optiply_id']
+            # Preparing the URL
+            url = f"https://api.optiply.com/v1/buyOrders/{buy_order_id}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
-         # Send the updated product
-        response = auth._request("DELETE", url=url)
+            # Send the updated product
+            response = auth._request("DELETE", url=url)
 
-        if response.status_code == 404:
-                continue
-
-    # Creating a snapshot of the deleted sell_orders table 
-    snapshot_records(deleted_buy_orders, "deleted_buy_orders", SNAPSHOT_DIR, pk="id")
+            if response.status_code == 404:
+                    continue
+    except:
+        raise Exception(
+            f"ETL FAILED WHILE DELETING RECORDS -- SNAPSHOTTING DELETED RECORDS"
+        )
+    finally:
+        # Creating a snapshot of the deleted sell_orders table 
+        snapshot_records(deleted_buy_orders, "deleted_buy_orders", SNAPSHOT_DIR, pk="id")
 
     #delete buy order lines from snapshot where buyOrderId is in deleted_buy_orders
     buy_order_lines_snapshot = get_snapshot("orders_lines", SNAPSHOT_DIR)
