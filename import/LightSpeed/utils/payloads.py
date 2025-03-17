@@ -62,7 +62,8 @@ def get_supplier_payload(row):
     return supplier_payload
 
 
-def get_supplier_product_payload(row):
+def get_supplier_product_payload(row, sync_lot_size):
+    
     supplier_product= {
         "name": row.get('name', None),
         "remoteId": row.get('remoteId', None),
@@ -74,12 +75,16 @@ def get_supplier_product_payload(row):
         "deliveryTime": row.get('deliveryTime', None),
         "productId": row.get('productId', None),
         "supplierId": row.get('supplierId', None),
-        "lotSize": row.get('lotSize', None),
         "minimumPurchaseQuantity": row.get('minimumPurchaseQuantity', None),
         "weight": row.get('weight', None),
         "volume": row.get('volume', None),
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
+    
+    # Conditionally add "lotSize" if sync_lot_size is True
+    if sync_lot_size:
+        supplier_product["lotSize"] = row.get('lotSize', None)
+    
     #if row.get == "" or empty or none, then remove the key from the payload
     #supplier_product = {k: v for k, v in supplier_product.items() if v is not None and v != ""}
     #validating and cleaning the product payload
