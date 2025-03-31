@@ -82,7 +82,7 @@ class OptiplyAuthenticator:
 
         # Updating the tenant-config
         print("DEBUG: UPDATING TENANT CONFIG")
-        time.sleep(3)
+        #time.sleep(3)
         self.update_tenant_config(self.config["access_token"])
 
     def access_token(self):
