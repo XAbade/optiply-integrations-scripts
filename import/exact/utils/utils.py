@@ -101,3 +101,13 @@ def concat_columns(df, columns, sep='|'):
     # Concatenate the selected columns for each row
     concatenated = selected.apply(lambda x: sep.join(x), axis=1)
     return concatenated
+
+# check Stock values - round to integer
+def round_to_0(value):
+    if pd.isna(value) or not value or not str(value).replace(".", "").replace("-", "").isnumeric():
+        return 0
+    elif float(value) > 9999999.99: # maximum our API accepts for a Price or Stock
+        return 0
+    else:
+        value = float(value)
+        return round(value+0.01)
