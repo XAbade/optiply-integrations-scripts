@@ -44,9 +44,12 @@ class OptiplyAuthenticator:
         return False
 
     def get_access(self):
-
         print(self.config)
-        url = "https://dashboard.optiply.nl/api/auth/oauth/token?grant_type=password"
+
+        optiply_dashboard_url = os.environ.get('optiply_dashboard_url', 'https://dashboard.optiply.nl/api')
+        # for local testing only
+        #optiply_dashboard_url = "https://dashboard.acceptance.optiply.com/api"
+        url = f"{optiply_dashboard_url}/auth/oauth/token?grant_type=password"
 
         data = {
             "username": self.config.get("username"),
@@ -176,6 +179,7 @@ class OptiplyAuthenticator:
             and not (response.status_code == 404 and method == 'DELETE' and ('supplierProducts' in kwargs.get("url")))
             and not (response.status_code == 404 and method == 'DELETE' and ('sellOrders' in kwargs.get("url")))
             and not (response.status_code == 404 and method == 'POST' and ('receiptLines' in kwargs.get("url")))
+            and not (response.status_code == 404 and method == 'PATCH' and ('supplierProducts' in kwargs.get("url")))
             #and not (response.status_code == 500 and method == 'POST' and ('supplierProducts' in kwargs.get("url")))
         ):
             raise Exception(response.text)
@@ -236,7 +240,8 @@ class OptiplyAuthenticator:
     def check_access(self):
         """Returns True if the token is valid, false if it's not"""
         # Dummy endpoit to check access
-        url = "https://api.optiply.com/v1/products?page[limit]=1&page[offset]=0"
+        optiply_base_url = os.environ.get('optiply_base_url', 'https://api.optiply.com/v1')
+        url = f"{optiply_base_url}/products?page[limit]=1&page[offset]=0"
         response = self._request("GET", url=url)
 
         if response.status_code == 200:
