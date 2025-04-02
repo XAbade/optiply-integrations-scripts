@@ -20,6 +20,7 @@ def get_product_payload(row, map, use_BOM_to_prodAssembled):
         "status": get_row_value(row, map, "status"),
         "eanCode": clean_nan(get_row_value(row, map, "eanCode")),
         "assembled": prod_assembled,
+        "stockMeasurementUnit": clean_nan(get_row_value(row, map, "unit")),
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
             "%Y-%m-%dT%H:%M:%SZ"
         ),
@@ -82,7 +83,7 @@ def get_supplier_product_payload(row, map, useMOQ, useLOT, sync_leadTime_supProd
         else:
             minimumPurchaseQuantity = 1
 
-    price = float(row["PurchasePrice"])
+    price = float(row["FinalPrice"])
     price = round(price, 2)
     lotSize = None
     if useLOT:
@@ -90,9 +91,9 @@ def get_supplier_product_payload(row, map, useMOQ, useLOT, sync_leadTime_supProd
         lotSize = int(float(lotSize))
         if lotSize > 0:
             lotSize = lotSize
-            price = float(row["PurchasePrice"]) / lotSize
+            #price = float(row["FinalPrice"]) / lotSize
             #rounding the price to 2 decimals
-            price = round(price, 2)
+            #price = round(price, 2)
         else:
             lotSize = 1
  
@@ -170,14 +171,25 @@ def get_sell_order_line_payload(row, map):
     return sell_order_line_payload
 
 def get_buy_order_payload(row, map):
-    #completed = datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ") if (get_row_value(row, map, "OrderStatus") in [30, 40] or get_row_value(row, map, "ReceiptStatus") in [30, 40] )else None
     # AssemblyOrders don't have a ReceiptStatus, so i force it to 9999 and i know from there that it is an AssemblyOrder
     receipt_status = get_row_value(row, map, "ReceiptStatus")
     if receipt_status == 9999:
-        completed = get_row_value(row, map, "completed") if (get_row_value(row, map, "OrderStatus") == "50")else None
+        completed = get_row_value(row, map, "completed") if (
+                        get_row_value(row, map, "BO_status_optiply") == "completed"
+                    ) else None
 
+    # ShopOrders don't have a ReceiptStatus, so i force it to 8888 and i know from there that it is a ShopOrder
+    elif receipt_status == 8888:
+        completed = datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ") if (
+                        get_row_value(row, map, "BO_status_optiply") == "completed"
+                    ) else None
+
+    # normal buy orders
     else:
-        completed = datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ") if (get_row_value(row, map, "OrderStatus") in [30, 40] or get_row_value(row, map, "ReceiptStatus") in [30, 40] )else None
+        completed = datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ") if (
+                        str(get_row_value(row, map, "OrderStatus")) in ["30", "40"] or 
+                        str(get_row_value(row, map, "ReceiptStatus")) in ["30", "40"]
+                    ) else None
 
     buy_order = {
         "remoteId": get_row_value(row, map, "remoteId"),
