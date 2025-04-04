@@ -26,11 +26,18 @@
     "operation": "patch",
     "mappings": {
         "products_mapping": {
-            "name": "description",
-            "skuCode": "sku",
-            "articleCode": "article",
-            "remoteId": "item_id",
-            "stockLevel": "available_stock"
+        "name": "description",
+        "skuCode": "sku",
+        "articleCode": "article",
+        "remoteId": "item_id",
+        "stockLevel": "available_stock"
         }
+    },
+    "field_types": {
+        "name": "str",
+        "skuCode": "str",
+        "remoteId": "int",
+        "articleCode": "str",
+        "stockLevel": "int"
     }
 }
