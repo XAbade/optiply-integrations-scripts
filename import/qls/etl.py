@@ -1958,13 +1958,16 @@ if orders_lines is not None and products is not None and orders_lines.empty == F
 
     if not products.empty:
         products = products[["articleCode", "optiply_id"]].rename(columns={"optiply_id": "product_optiply_id"})
-        orders_lines = orders_lines.merge(
-            products[["articleCode", "product_optiply_id"]],
-            how="left",
-            on="articleCode",
-        )
-    
-    orders_lines["product_optiply_id"] = orders_lines["product_optiply_id"].fillna("")
+        if not orders_lines.empty:
+            #get optiply_id from products snapshot to orders_lines by articleCode
+            orders_lines = orders_lines.merge(
+                products[["articleCode", "product_optiply_id"]],
+                how="left",
+                on="articleCode",
+            )
+            orders_lines["product_optiply_id"] = orders_lines["product_optiply_id"].fillna("")
+        else:
+            orders_lines = None
 
 
 if orders_lines_v2 is not None and products is not None:
@@ -2096,13 +2099,15 @@ if delete_bol is not None and not delete_bol.empty and orders_lines is not None 
 
 #import buy_orders snapshot
 buy_orders_snapshot = get_snapshot("buy_orders", SNAPSHOT_DIR)
-#keep only buy_orders_snapshot lines where cancelled is not NaN
-buy_orders_snapshot = buy_orders_snapshot[~buy_orders_snapshot["cancelled"].notna()]
-#keep only the lines where buyOrderId is in buy_orders_snapshot['id']
-if orders_lines is not None and not orders_lines.empty and buy_orders_snapshot is not None and not buy_orders_snapshot.empty:
-    orders_lines["buyOrderId"] = orders_lines["buyOrderId"].astype(str)
-    buy_orders_snapshot["id"] = buy_orders_snapshot["id"].astype(str)
-    orders_lines = orders_lines[orders_lines["buyOrderId"].isin(list(buy_orders_snapshot["id"]))]
+
+if buy_orders_snapshot is not None and not buy_orders_snapshot.empty:
+    #keep only buy_orders_snapshot lines where cancelled is not NaN
+    buy_orders_snapshot = buy_orders_snapshot[~buy_orders_snapshot["cancelled"].notna()]
+    #keep only the lines where buyOrderId is in buy_orders_snapshot['id']
+    if orders_lines is not None and not orders_lines.empty and buy_orders_snapshot is not None and not buy_orders_snapshot.empty:
+        orders_lines["buyOrderId"] = orders_lines["buyOrderId"].astype(str)
+        buy_orders_snapshot["id"] = buy_orders_snapshot["id"].astype(str)
+        orders_lines = orders_lines[orders_lines["buyOrderId"].isin(list(buy_orders_snapshot["id"]))]
 
 deleted_buy_orders_snapshot = get_snapshot("deleted_buy_orders", SNAPSHOT_DIR)
 if orders_lines is not None and not orders_lines.empty and deleted_buy_orders_snapshot is not None and not deleted_buy_orders_snapshot.empty:
