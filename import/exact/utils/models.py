@@ -16,6 +16,7 @@ class Product(BaseModel):
     status: Optional[str]
     assembled: Optional[bool]
     createdAtRemote: Optional[datetime]
+    stockMeasurementUnit: Optional[str]
 
 class ProductCompositions(BaseModel):
     composedProductId: str
