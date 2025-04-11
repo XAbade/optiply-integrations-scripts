@@ -6,7 +6,9 @@ import json
 import pandas as pd
 import random
 import logging
-logging.getLogger('backoff').setLevel(logging.CRITICAL)
+
+logging.getLogger("backoff").setLevel(logging.CRITICAL)
+
 
 class OptiplyAuthenticator:
     def __init__(self, credentials, dir_path, output_dir) -> None:
@@ -44,9 +46,14 @@ class OptiplyAuthenticator:
         return False
 
     def get_access(self):
-
         print(self.config)
-        url = "https://dashboard.optiply.nl/api/auth/oauth/token?grant_type=password"
+
+        optiply_dashboard_url = os.environ.get(
+            "optiply_dashboard_url", "https://dashboard.optiply.nl/api"
+        )
+        # for local testing only
+        # optiply_dashboard_url = "https://dashboard.acceptance.optiply.com/api"
+        url = f"{optiply_dashboard_url}/auth/oauth/token?grant_type=password"
 
         data = {
             "username": self.config.get("username"),
@@ -93,7 +100,7 @@ class OptiplyAuthenticator:
         self.get_access()
         return self.config["access_token"]
 
-    @backoff.on_exception(backoff.constant, Exception, max_tries=10,interval = 20)
+    @backoff.on_exception(backoff.constant, Exception, max_tries=10, interval=20)
     def _request(self, method, dummy=False, **kwargs):
         # Log the request
         print(f"{method} URL=[{kwargs.get('url')}] Payload=[{kwargs.get('data')}]")
@@ -157,7 +164,7 @@ class OptiplyAuthenticator:
                 self.get_access()
         if (
             response.status_code > 400 or response.status_code < 200
-        ) and response.status_code not in [404 , 409]:
+        ) and response.status_code not in [404, 409]:
             response.raise_for_status()
 
         # If the status of the response is not a success code, we raise an Exception
@@ -165,25 +172,26 @@ class OptiplyAuthenticator:
         if (
             response.status_code not in [200, 201, 204, 409]
             # this error is specific for Suppliers and we will retry the POST without the email
-            and not (response.status_code == 400 and "is not a valid address" in response.text)
+            and not (
+                response.status_code == 400
+                and "is not a valid address" in response.text
+            )
             # this error is specific for SuppliersProducts that might already been deleted form the customer in our FE OR if is a sellOrder
-            and not (response.status_code == 404 and method == 'DELETE' and ('supplierProducts' in kwargs.get("url")))
+            and not (
+                response.status_code == 404
+                and method == "DELETE"
+                and ("supplierProducts" in kwargs.get("url"))
+            )
         ):
             raise Exception(response.text)
         return response
 
-
-
-    def get_data(self,url,pagination = True,params = None):
+    def get_data(self, url, pagination=True, params=None):
 
         # Preparing Parameters
         parameters = {}
         if pagination:
-            parameters.update({
-                "page[limit]" : 100,
-                "page[offset]": 0,
-                "sort": "id"
-            })
+            parameters.update({"page[limit]": 100, "page[offset]": 0, "sort": "id"})
 
         if params:
             parameters.update(params)
@@ -197,24 +205,26 @@ class OptiplyAuthenticator:
 
             # Getting the repsonse from the endpoint
             # print(parameters) # ancient loop debugging method
-            response = self._request("GET", url=url,params=parameters)
-            paginate += 1 
+            response = self._request("GET", url=url, params=parameters)
+            paginate += 1
 
             if response.status_code == 200:
-                
-                # parsing the repsonse 
+
+                # parsing the repsonse
                 resp = response.json()
-                data += resp['data']
+                data += resp["data"]
 
                 if pagination:
                     # Stop paginating if the endpoint returns empty array
-                    if len(response.json()['data']) < 1:
+                    if len(response.json()["data"]) < 1:
                         paginate = None
                     else:
-                        parameters.update({"page[offset]": (paginate)*parameters['page[limit]']})
+                        parameters.update(
+                            {"page[offset]": (paginate) * parameters["page[limit]"]}
+                        )
                 else:
                     paginate = None
-            else:   
+            else:
                 raise Exception(response.text)
 
         return data
