@@ -49,7 +49,7 @@ class OptiplyAuthenticator:
         print(self.config)
 
         optiply_dashboard_url = os.environ.get(
-            "optiply_dashboard_url", "https://dashboard.optiply.nl/api"
+            "optiply_dashboard_url", "https://dashboard.acceptance.optiply.com/api"
         )
 
         # for local testing only
@@ -237,7 +237,7 @@ class OptiplyAuthenticator:
 
         # Update/Create access_token
         data["importCredentials"]["access_token"] = access_token
-
+        print(access_token)
         # Write it on the tenant_config.json
         json_f = open(self.config_path, "w")
         json.dump(data, json_f)
@@ -257,8 +257,3 @@ class OptiplyAuthenticator:
             return True
         print("DEBUG -- access_token in tenant_config.json is NOT VALID!")
         return False
-
-
-class FakeResponse(requests.Response):
-    def json(self, **kwargs):
-        return {"data": {"id": random.randint(0, 1e10)}}
