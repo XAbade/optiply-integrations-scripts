@@ -51,6 +51,7 @@ class OptiplyAuthenticator:
         optiply_dashboard_url = os.environ.get(
             "optiply_dashboard_url", "https://dashboard.optiply.nl/api"
         )
+
         # for local testing only
         # optiply_dashboard_url = "https://dashboard.acceptance.optiply.com/api"
         url = f"{optiply_dashboard_url}/auth/oauth/token?grant_type=password"
@@ -235,7 +236,7 @@ class OptiplyAuthenticator:
         data = json.load(json_f)
 
         # Update/Create access_token
-        data["apiCredentials"]["access_token"] = access_token
+        data["importCredentials"]["access_token"] = access_token
 
         # Write it on the tenant_config.json
         json_f = open(self.config_path, "w")
@@ -243,9 +244,12 @@ class OptiplyAuthenticator:
         print("DEBUG -- new access_token written in tenant_config.json")
 
     def check_access(self):
+        optiply_base_url = os.environ.get(
+            "optiply_base_url", "https://api-accept.optiply.com/v1"
+        )
         """Returns True if the token is valid, false if it's not"""
         # Dummy endpoit to check access
-        url = "https://api.optiply.com/v1/products?page[limit]=1&page[offset]=0"
+        url = f"{optiply_base_url}/products?page[limit]=1&page[offset]=0"
         response = self._request("GET", url=url)
 
         if response.status_code == 200:
