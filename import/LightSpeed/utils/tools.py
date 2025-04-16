@@ -133,3 +133,23 @@ def convert_to_bool(val):
         elif val.lower() == 'false':
             return False
     return val
+
+
+def int_converter(value):
+    try:
+        value_str = str(value).strip()
+
+        # Check if it's a decimal with only zeros after the point (like "000011111.0")
+        if re.match(r'^\d+\.\d+$', value_str):
+            integer_part, decimal_part = value_str.split('.')
+            if decimal_part == "0" or re.match(r'^0+$', decimal_part):
+                return integer_part  # Keep leading zeros, just remove .0
+            else:
+                return value_str.rstrip('0').rstrip('.')  # Case like "123.450" -> "123.45"
+        else:
+            # Return original value if it's not a float-like string
+            return value_str
+
+    except (ValueError, TypeError):
+        # If something goes wrong (bad type etc.), just return the original value as string
+        return str(value)
