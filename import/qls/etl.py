@@ -64,16 +64,21 @@ if os.path.exists(config_path):
     sync_sp_sku = configjs.get(
         "sync_sp_sku", True
     )  # sync products sku to supplier_products or just don't sync at all
+    sync_prod_stock_only = configjs.get(
+        "sync_prod_stock_only", False
+    )  # sync products sku to supplier_products or just don't sync at all
 else:
     sync_lotsizes = False
     sync_lotsize_from_mastercartons = True
     sync_sp_price = True
     sync_sp_sku = True
+    sync_prod_stock_only= False
 
 print(f"Sync lotsizes from QLS: {sync_lotsizes}")
 print(f"Sync lotsize from mastercartons: {sync_lotsize_from_mastercartons}")
 print(f"Sync sp price: {sync_sp_price}")
 print(f"Sync sp sku: {sync_sp_sku}")
+print(f"Sync product stock only: {sync_prod_stock_only}")
 #--------------------------------------------------------------
 # Backup config
 import shutil
@@ -179,6 +184,38 @@ if orders_snapshot is not None:
 del orders_snapshot
 
 #--------------------------------------------------------------
+# STOCK FROM QLS TO PARENT SNAPSHOT
+PARENT_SNAPSHOT_DIR = f"{ROOT_DIR}/parent-snapshots"
+# if parent-snapshot folder exists, set is_subTenant to True
+if os.path.exists(PARENT_SNAPSHOT_DIR):
+    is_subTenant = True
+else:
+    is_subTenant = False
+print(f"Is subTenant: {is_subTenant}")
+
+if sync_prod_stock_only and is_subTenant:
+    stocks_qls = input.get("products_stock", dtype="object")
+    if stocks_qls is not None:
+        stocks_qls = stocks_qls.drop_duplicates(subset=['id'], keep='last')
+        stocks_qls["amount_available"] = pd.to_numeric(stocks_qls["amount_available"], errors='coerce')
+        stocks_qls["amount_backorder"] = pd.to_numeric(stocks_qls["amount_backorder"], errors='coerce')
+        stocks_qls["amount_internally_moving"] = pd.to_numeric(stocks_qls["amount_internally_moving"], errors='coerce')
+        # set minimum amount_internally_moving to 0, any negative value will be set to 0
+        stocks_qls["amount_internally_moving"] = stocks_qls["amount_internally_moving"].clip(lower=0)
+        stocks_qls["amount_backorder"] = stocks_qls["amount_backorder"].clip(lower=0)
+        stocks_qls["stockLevel"] = stocks_qls["amount_available"] - stocks_qls["amount_backorder"] + stocks_qls["amount_internally_moving"]
+        stocks_qls = stocks_qls[["sku", "stockLevel"]]
+        stocks_qls["stockLevel"] = stocks_qls["stockLevel"].apply(try_convert_to_int)
+
+    if stocks_qls is not None:
+        # print message to log
+        print("DEBUG - stocks_qls.snapshot loaded to parent-snapshots folder")
+        #stocks_qls.to_csv(f"{PARENT_SNAPSHOT_DIR}/stocks_qls.snapshot.csv", index=False)
+        snapshot_records(stocks_qls, "stocks_qls", PARENT_SNAPSHOT_DIR, pk="sku")
+    del stocks_qls
+
+#--------------------------------------------------------------
+
 
 ###
 products = input.get("products", dtype="object")
