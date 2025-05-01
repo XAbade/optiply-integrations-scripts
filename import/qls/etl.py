@@ -11,9 +11,17 @@ from ast import literal_eval
 
 # standard directory for hotglue
 ROOT_DIR = os.environ.get("ROOT_DIR", ".")
-INPUT_DIR = f"{ROOT_DIR}/sync-output/"
-OUTPUT_DIR = f"{ROOT_DIR}/etl-output/"
-SNAPSHOT_DIR = f"{ROOT_DIR}/snapshots/"
+INPUT_DIR = f"{ROOT_DIR}/sync-output"
+OUTPUT_DIR = f"{ROOT_DIR}/etl-output"
+SNAPSHOT_DIR = f"{ROOT_DIR}/snapshots"
+PARENT_SNAPSHOT_DIR = f"{ROOT_DIR}/parent-snapshots"
+
+# if parent-snapshot folder exists, set is_subTenant to True
+if os.path.exists(PARENT_SNAPSHOT_DIR):
+    is_subTenant = True
+else:
+    is_subTenant = False
+print(f"Is subTenant: {is_subTenant}")
 
 # Read input data
 input_data = gs.read_csv_folder(INPUT_DIR)
@@ -111,15 +119,19 @@ else:
 # Get tenant config
 config_path = f"{SNAPSHOT_DIR}/tenant-config.json"
 
+# Verifies if `tenant-config.json` exists
 if os.path.exists(config_path):
     with open(config_path) as f:
         config = json.load(f)
-else:
+elif not (is_subTenant and sync_prod_stock_only):
     raise Exception("No 'tenant-config.json' provided.")
 
-api_creds = config["apiCredentials"]
+if not (is_subTenant and sync_prod_stock_only):
+    # Get's the Optiply API credentials from `tenant-config.json`
+    api_creds = config["apiCredentials"]
 
-auth = OptiplyAuthenticator(api_creds, config_path, OUTPUT_DIR)
+    # Instantiates the authenticator object
+    auth = OptiplyAuthenticator(api_creds, config_path, OUTPUT_DIR)
 
 
 # Importing products information
@@ -185,14 +197,6 @@ del orders_snapshot
 
 #--------------------------------------------------------------
 # STOCK FROM QLS TO PARENT SNAPSHOT
-PARENT_SNAPSHOT_DIR = f"{ROOT_DIR}/parent-snapshots"
-# if parent-snapshot folder exists, set is_subTenant to True
-if os.path.exists(PARENT_SNAPSHOT_DIR):
-    is_subTenant = True
-else:
-    is_subTenant = False
-print(f"Is subTenant: {is_subTenant}")
-
 if sync_prod_stock_only and is_subTenant:
     stocks_qls = input.get("products_stock", dtype="object")
     if stocks_qls is not None:
@@ -211,8 +215,13 @@ if sync_prod_stock_only and is_subTenant:
         # print message to log
         print("DEBUG - stocks_qls.snapshot loaded to parent-snapshots folder")
         #stocks_qls.to_csv(f"{PARENT_SNAPSHOT_DIR}/stocks_qls.snapshot.csv", index=False)
-        snapshot_records(stocks_qls, "stocks_qls", PARENT_SNAPSHOT_DIR, pk="sku")
-    del stocks_qls
+        snapshot_records(stocks_qls, "stocks_qls", SNAPSHOT_DIR, pk="sku")
+        del stocks_qls
+
+        #copy stocks_qls to parent-snapshots folder
+        stocks_qls_snapshot = get_snapshot("stocks_qls", SNAPSHOT_DIR)
+        stocks_qls_snapshot.to_csv(f"{PARENT_SNAPSHOT_DIR}/stocks_qls.snapshot.csv", index=False)
+        del stocks_qls_snapshot
 
 #--------------------------------------------------------------
 
@@ -261,7 +270,7 @@ if sync_product_deletions and products is not None:
 
 products_stock = input.get("products_stock", dtype="object")
 #drop duplicates on products_stock by id
-if products_stock is not None:
+if products_stock is not None and not sync_prod_stock_only:
     products_stock = products_stock.drop_duplicates(subset=['id'], keep='last')
     products_stock["amount_available"] = products_stock["amount_available"].apply(round_to_2)
     products_stock["amount_backorder"] = products_stock["amount_backorder"].apply(round_to_2)
