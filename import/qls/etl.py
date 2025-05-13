@@ -11,10 +11,10 @@ from ast import literal_eval
 
 # standard directory for hotglue
 ROOT_DIR = os.environ.get("ROOT_DIR", ".")
-INPUT_DIR = f"{ROOT_DIR}/sync-output"
-OUTPUT_DIR = f"{ROOT_DIR}/etl-output"
-SNAPSHOT_DIR = f"{ROOT_DIR}/snapshots"
-PARENT_SNAPSHOT_DIR = f"{ROOT_DIR}/parent-snapshots"
+INPUT_DIR = f"{ROOT_DIR}/sync-output/"
+OUTPUT_DIR = f"{ROOT_DIR}/etl-output/"
+SNAPSHOT_DIR = f"{ROOT_DIR}/snapshots/"
+PARENT_SNAPSHOT_DIR = f"{ROOT_DIR}/parent-snapshots/"
 
 # if parent-snapshot folder exists, set is_subTenant to True
 if os.path.exists(PARENT_SNAPSHOT_DIR):
@@ -228,6 +228,7 @@ if sync_prod_stock_only and is_subTenant:
 
 ###
 products = input.get("products", dtype="object")
+
 #drop duplicates on products by id
 if products is not None:
     products = products.drop_duplicates(subset=['id'], keep='last')
@@ -1063,6 +1064,7 @@ suppliers_snapshot = get_snapshot("suppliers", SNAPSHOT_DIR)
 ## supplier_products
 
 supplier_products = input.get("supplier_products", dtype="object")
+
 #drop duplicates on supplier_products by id
 if supplier_products is not None:
     supplier_products = supplier_products.drop_duplicates(subset=['id'], keep='last')
@@ -1096,10 +1098,24 @@ if supplier_products is not None:
                 ]
             ]
 
-            delete_supplier_products = delete_supplier_products[delete_supplier_products["id"].isin(supplier_products_snapshot["articleCode"])]
+            #delete_supplier_products = delete_supplier_products[delete_supplier_products["id"].isin(supplier_products_snapshot["articleCode"])]
+
+            # Extrai o primeiro ID e compara diretamente sem criar nova coluna
+            delete_supplier_products = delete_supplier_products[
+                delete_supplier_products["id"].isin(supplier_products_snapshot["supprod_id"].str.split("_|_").str[0])]
+
             supplier_products_snapshot["articleCode"] = supplier_products_snapshot["articleCode"].astype(str)
             delete_supplier_products["id"] = delete_supplier_products["id"].astype(str)
-            delete_supplier_products = pd.merge(delete_supplier_products, supplier_products_snapshot[["articleCode", "supplierproduct_OP_id","supprod_id" ]], how="left", left_on="id", right_on="articleCode")
+            #delete_supplier_products = pd.merge(delete_supplier_products, supplier_products_snapshot[["articleCode", "supplierproduct_OP_id","supprod_id" ]], how="left", left_on="id", right_on="articleCode")
+            delete_supplier_products = pd.merge(
+                delete_supplier_products,
+                supplier_products_snapshot[["articleCode", "supplierproduct_OP_id", "supprod_id"]]
+                    .assign(supprod_id_clean = supplier_products_snapshot["supprod_id"].str.split("_|_").str[0]),
+                how="left",
+                left_on="id",
+                right_on="supprod_id_clean"
+            )
+
 
         else:
             delete_supplier_products = None
