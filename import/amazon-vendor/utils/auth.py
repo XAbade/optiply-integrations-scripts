@@ -5,8 +5,7 @@ import backoff
 import json
 import pandas as pd
 import random
-import logging
-logging.getLogger('backoff').setLevel(logging.CRITICAL)
+
 
 class OptiplyAuthenticator:
     def __init__(self, credentials, dir_path, output_dir) -> None:
@@ -140,7 +139,8 @@ class OptiplyAuthenticator:
                     }
                 }
             )
-        response = requests.request(method, **kwargs, timeout=60)
+
+        response = requests.request(method, **kwargs)
         # Log the response status code
         print(f"STATUS CODE {response.status_code}")
 
@@ -157,60 +157,23 @@ class OptiplyAuthenticator:
                 self.get_access()
         if (
             response.status_code > 400 or response.status_code < 200
-        ) and response.status_code not in [404 , 409]:
+        ) and response.status_code not in [404, 409]:
             response.raise_for_status()
 
         # If the status of the response is not a success code, we raise an Exception
         # TODO: Will this cause an issue because of the backoff?
-        if response.status_code not in [200, 201, 204, 409] or (response.status_code == 404 and method == 'DELETE' and ('supplierProducts' in kwargs.get("url"))):
+        if (
+            response.status_code not in [200, 201, 204, 409]
+            # this error is specific for Suppliers and we will retry the POST without the email
+            and not (response.status_code == 400 and "is not a valid address" in response.text)
+            # this error is specific for SuppliersProducts that might already been deleted form the customer in our FE OR if is a sellOrder
+            and not (response.status_code == 404 and method == 'DELETE')
+            and not (response.status_code == 404 and method == 'POST' and ('receiptLines' in kwargs.get("url")))
+            and not (response.status_code == 404 and method == 'PATCH' and ('supplierProducts' in kwargs.get("url")))
+        ):
             raise Exception(response.text)
         return response
 
-
-    def get_data(self,url,pagination = True,params = None):
-
-        # Preparing Parameters
-        parameters = {}
-        if pagination:
-            parameters.update({
-                "page[limit]" : 100,
-                "page[offset]": 0,
-                "sort": "id"
-            })
-
-        if params:
-            parameters.update(params)
-
-        # Array to save the data
-        data = []
-
-        # Looping on pages
-        paginate = 0
-        while paginate is not None:
-
-            # Getting the repsonse from the endpoint
-            # print(parameters) # ancient loop debugging method
-            response = self._request("GET", url=url,params=parameters)
-            paginate += 1 
-
-            if response.status_code == 200:
-                
-                # parsing the repsonse 
-                resp = response.json()
-                data += resp['data']
-
-                if pagination:
-                    # Stop paginating if the endpoint returns empty array
-                    if len(response.json()['data']) < 1:
-                        paginate = None
-                    else:
-                        parameters.update({"page[offset]": (paginate)*parameters['page[limit]']})
-                else:
-                    paginate = None
-            else:   
-                raise Exception(response.text)
-
-        return data
 
     def update_tenant_config(self, access_token):
         # Read data from tenant_config.json
@@ -236,6 +199,44 @@ class OptiplyAuthenticator:
             return True
         print("DEBUG -- access_token in tenant_config.json is NOT VALID!")
         return False
+
+
+    def get_data(self,url):
+        # Preparing Parameters
+        parameters = {
+            "page[limit]" : 100,
+            "page[offset]": 0,
+            "sort": "id"
+        }
+
+        # Array to save the data
+        data = []
+
+        # Looping on pages
+        paginate = 0
+        while paginate is not None:
+
+            # Getting the repsonse from the endpoint
+            # print(parameters) # ancient loop debugging method
+            response = self._request("GET", url=url,params=parameters)
+            paginate += 1 
+
+            if response.status_code == 200:
+                
+                # parsing the repsonse 
+                resp = response.json()
+                data += resp['data']
+
+                # Stop paginating if the endpoint returns empty array
+                if len(response.json()['data']) == 0:
+                    paginate = None
+                else:
+                    parameters.update({"page[offset]": (paginate)*parameters['page[limit]']})
+                
+            else:
+                raise Exception(response.text)
+
+        return data
 
 
 class FakeResponse(requests.Response):

@@ -1,11 +1,9 @@
 import os
 import pandas as pd
-import numpy as np
 
-
-def get_snapshot(stream, snapshot_dir):
+def get_snapshot(stream, snapshot_dir, converters={}):
     if os.path.isfile(f"{snapshot_dir}/{stream}.snapshot.csv"):
-        snapshot = pd.read_csv(f"{snapshot_dir}/{stream}.snapshot.csv")
+        snapshot = pd.read_csv(f"{snapshot_dir}/{stream}.snapshot.csv", converters=converters, dtype="object")
     else:
         snapshot = None
 
@@ -14,7 +12,7 @@ def get_snapshot(stream, snapshot_dir):
 
 def delete_from_snapshot(delete_items, stream, snapshot_dir, pk="id"):
     if os.path.isfile(f"{snapshot_dir}/{stream}.snapshot.csv"):
-        snapshot = pd.read_csv(f"{snapshot_dir}/{stream}.snapshot.csv")
+        snapshot = pd.read_csv(f"{snapshot_dir}/{stream}.snapshot.csv", dtype="object")
         snapshot[pk] = snapshot[pk].astype(str)
     else:
         return None
@@ -33,7 +31,7 @@ def snapshot_records(stream_data, stream, snapshot_dir, pk="id", return_full=Fal
     return_data = None
 
     if os.path.isfile(f"{snapshot_dir}/{stream}.snapshot.csv"):
-        snapshot = pd.read_csv(f"{snapshot_dir}/{stream}.snapshot.csv")
+        snapshot = pd.read_csv(f"{snapshot_dir}/{stream}.snapshot.csv", dtype="object")
         snapshot[pk] = snapshot[pk].astype(str)
     else:
         snapshot = None
@@ -55,13 +53,83 @@ def snapshot_records(stream_data, stream, snapshot_dir, pk="id", return_full=Fal
 
     return return_data
 
-def integer_converter(row):
-    if pd.isna(row):
-        return np.nan
-    if isinstance(row, float):
-        return str(int(row)).strip().zfill(13).replace("0" * 13, "")
-    if isinstance(row, int):
-        return str(row).strip().zfill(13).replace("0" * 13, "")
-    return (
-        str(row).strip().zfill(13).replace("0" * 13, "")
-    )  # For default, shopify's `variant.barcode` is 13 characters long
+
+# Extract remoteID from an Optiply API response
+def extract_remoteId(obj):
+    remoteId = obj.get("remoteIdMap")
+    key = list(remoteId.keys())[0]
+    remote_id = remoteId[key]
+    return remote_id
+
+# Handle invalid date formats or invalid dates out of range çike year 3000
+def handle_invalid_dates(date_str, date_format='%Y-%m-%dT%H:%M:%S'):
+    try:
+        dt = pd.to_datetime(date_str, format=date_format)
+        return dt
+    except ValueError:
+        return pd.NaT
+
+# Concatenate columns - Used to compare product changes
+def concat_columns(df, columns, sep='|'):
+    # Select the specified columns and convert them to strings
+    selected = df[columns].astype(str)
+    
+    # Concatenate the selected columns for each row
+    concatenated = selected.apply(lambda x: sep.join(x), axis=1)
+    return concatenated
+
+# check Price values - round to 2 decimal
+def round_to_2(value):
+    if pd.isna(value) or not value or not str(value).replace(".", "").replace("-", "").isnumeric():
+        return 0
+    elif float(value) > 9999999.99: # maximum our API accepts for a Price or Stock
+        return 0
+    else:
+        return round(float(value), 2)
+
+# check Stock values - round to integer
+def round_to_0(value):
+    if pd.isna(value) or not value or not str(value).replace(".", "").replace("-", "").isnumeric():
+        return 0
+    elif float(value) > 9999999.99: # maximum our API accepts for a Price or Stock
+        return 0
+    else:
+        value = round(float(value), 2)
+        return int(value)
+    
+# set NaN values to None on final payloads
+def nan_to_none(value):
+    return None if pd.isna(value) else value
+
+# Function to validate EAN codes
+def validate_attribute(value):
+    if not pd.isna(value) and not pd.isnull(value) and len(str(value)) > 0:
+        return str(value)
+    else:
+        return None
+
+def convert_to_bool(val):
+    if isinstance(val, bool):
+        return val
+    elif isinstance(val, str):
+        if val.lower() == 'true':
+            return True
+        elif val.lower() == 'false':
+            return False
+    return val
+
+
+
+def int_converter(value):
+    try:
+        float_value = float(value)
+
+        # Check if the float has a non-zero decimal part
+        if float_value.is_integer():
+            # If it's an integer, format it to maintain leading zeros
+            return '{:0>{width}}'.format(int(float_value), width=len(value))
+        else:
+            # If it's a float, remove trailing zeros and the decimal point
+            return str(float_value).rstrip('0').rstrip('.')
+    except (ValueError, TypeError):
+        return str(value)
