@@ -109,20 +109,58 @@ def check_required_fields(row_dict, field_configs):
 def validate_row(row_dict, field_configs):
     errors = {}
 
+    # Build a quick-access dict for field config by name
+    config_map = {f["name"]: f for f in field_configs}
+
     for field in field_configs:
         name = field["name"]
+        meta = field
         if name not in row_dict:
             continue
 
         value = row_dict[name]
-        meta = field
-        type_key = meta.get("error", {}).get("type") or meta.get("validationFormat", {}).get("type")
 
-        if type_key:
-            validator = TYPE_RULES.get(type_key)
-            if validator:
-                error = validator(value, meta)
-                if error:
-                    errors[name] = meta.get("customValidationErrorMessage", error)
+        # Consider value blank if None, NaN, or empty string
+        is_blank = (
+            value is None or
+            (isinstance(value, float) and pd.isna(value)) or
+            (isinstance(value, str) and value.strip() == "")
+        )
+
+        # Skip validation if value is blank and it's not required nor marked as cannot-be-blank
+        if is_blank and not meta.get("required", False) and not meta.get("valueCannotBeBlank", False):
+            continue
+
+        # Skip type validation if value is blank (even if required)—leave required check to check_required_fields
+        if is_blank:
+            continue
+
+        # Detect type validator
+        type_key = meta.get("error", {}).get("type") or meta.get("validationFormat", {}).get("type")
+        validator = TYPE_RULES.get(type_key)
+
+        if validator:
+            error = validator(value, meta)
+            if error:
+                errors[name] = meta.get("customValidationErrorMessage", error)
+
+    # 🔍 Add new cross-field rule: min < max check
+    if "minimumStock" in row_dict and "maximumStock" in row_dict:
+        min_val = row_dict["minimumStock"]
+        max_val = row_dict["maximumStock"]
+
+        try:
+            # Only compare if both values are non-blank
+            if (
+                pd.notna(min_val) and str(min_val).strip() != "" and
+                pd.notna(max_val) and str(max_val).strip() != ""
+            ):
+                min_val = float(min_val)
+                max_val = float(max_val)
+                if min_val >= max_val:
+                    errors["minimumStock"] = "minimumStock must be smaller than maximumStock"
+        except Exception:
+            # Don't throw if casting fails; ignore and assume other validations caught it
+            pass
 
     return errors
