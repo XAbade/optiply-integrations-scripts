@@ -37,7 +37,7 @@ class OptiplyAuthenticator:
 
     def get_access(self):
         print(self.config)
-        url = "https://dashboard.acceptance.optiply.com/api/auth/oauth/token?grant_type=password"
+        url = "https://dashboard.optiply.com/api/auth/oauth/token?grant_type=password"
 
         data = {
             "username": self.config.get("username"),
