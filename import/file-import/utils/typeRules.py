@@ -139,6 +139,16 @@ def validate_row(row_dict, field_configs):
         type_key = meta.get("error", {}).get("type") or meta.get("validationFormat", {}).get("type")
         validator = TYPE_RULES.get(type_key)
 
+        if type_key == "enum":
+            # Normalize value and allowed enum values to uppercase
+            normalized_value = str(value).upper()
+            allowed_values = meta.get("error", {}).get("format", []) or meta.get("validationFormat", {}).get("format", [])
+            allowed_values = [v.upper() for v in allowed_values]
+
+            if normalized_value not in allowed_values:
+                errors[name] = meta.get("customValidationErrorMessage", f"{name} must be one of {allowed_values}")
+            continue
+
         if validator:
             error = validator(value, meta)
             if error:
