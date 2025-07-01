@@ -185,6 +185,16 @@ def check_price(preco):
         return 0
     else:
         return preco
+    
+def convert_to_bool(val):
+    if isinstance(val, bool):
+        return val
+    elif isinstance(val, str):
+        if val.lower() == 'true':
+            return True
+        elif val.lower() == 'false':
+            return False
+    return val
 
 #-------------temp fix to reduce orders snapshot size----------------
 orders_snapshot = get_snapshot("orders", SNAPSHOT_DIR)
@@ -445,6 +455,7 @@ if products is not None:
     products["eanCode"] = products["eanCode"].fillna("")
     products["unlimitedStock"] = False
     products["status"] = "enabled"
+    products["assembled"] = products["assembled"].apply(convert_to_bool)
 else:
     products = pd.DataFrame(
         columns=[
@@ -646,12 +657,10 @@ if update_products is not None:
                                 },
                             }
                         }
-
             if row["assembled"] == "":
                 pre_payload["data"]["attributes"].pop("assembled", None)
             # set final payload as JSON
             payload = json.dumps(pre_payload)
-            
             # Send the updated product
             response = auth._request("PATCH", url=url, data=payload)
             if response.status_code == 404:
@@ -659,7 +668,6 @@ if update_products is not None:
                 update_products_404 = update_products_404.append(row, ignore_index=True)
                 update_products = update_products.drop(i)
                 continue
-
     except:
         raise Exception(
             f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
@@ -672,92 +680,83 @@ if update_products is not None:
 
 if update_products_404 is not None and len(update_products_404) > 0:
     delete_from_snapshot(update_products_404, "products", SNAPSHOT_DIR, pk="optiply_id")
-
 products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
 
-###beginning of orders
-orders = input_data.get("orders")
-sell_order_lines = input_data.get("sell_orders_by_id")
+
+###SELL ORDERS início
+orders = input_data.get("sell_orders_v2")
 products = get_snapshot("products", SNAPSHOT_DIR)
-#delete duplicates on orders by id
-if orders is not None:
+# Se houver dados
+if orders is not None and not orders.empty:
+    # Deduplicar
     orders = orders.drop_duplicates(subset=['id'], keep='last')
-#delete duplicates on sell_order_lines by orderId
-if sell_order_lines is not None:
-    sell_order_lines = sell_order_lines.drop_duplicates(subset=['id'], keep='last')
-
-
-if orders is not None:
-
-    orders = orders[["created", "id", "cancelled"]]
-    orders = orders.rename(columns={ "created": "createdAt"})
-    sell_order_lines = sell_order_lines[["id", "products", "total_price"]]
-    sell_order_lines = sell_order_lines.rename(columns={"id": "orderId", "total_price": "totalValue"})
-    sell_order_lines["totalValue"] = sell_order_lines["totalValue"].fillna(0)
-
-    orders = orders.merge(sell_order_lines, how="left", left_on="id", right_on="orderId")
-    orders["products"] = orders["products"].fillna("[]")
-    orders = orders[orders['products'] != "[]"]
+    # Selecionar colunas e renomear
+    orders = orders[["created", "id", "cancelled", "fulfillment_order_products", "total_price"]].copy()
+    orders = orders.rename(columns={
+        "created": "createdAt",
+        "total_price": "totalValue"
+    })
+    # Preencher valores nulos
+    orders["totalValue"] = orders["totalValue"].fillna(0)
+    orders["fulfillment_order_products"] = orders["fulfillment_order_products"].fillna("[]")
     orders["cancelled"] = orders["cancelled"].fillna("")
+    # Filtrar pedidos com produtos
+    orders = orders[orders["fulfillment_order_products"] != "[]"]
+    # Criar cópia para trabalhar produtos
+    order_lines_copy = orders.copy()
+    # Corrigir escapes
+    order_lines_copy["fulfillment_order_products"] = order_lines_copy["fulfillment_order_products"].astype(str).str.replace(
+        r"\\\\", r"\\", regex=True
+    )
 
-    if not orders.empty:
-        order_lines_copy = orders.copy()
+    # Extrair lista de produtos
+    def extract_data(json_str):
+        try:
+            parsed = eval(json_str) if isinstance(json_str, str) else json_str
+            return parsed.get("data", [])
+        except Exception:
+            return []
 
-        #FITA COLA PRETA - Início
-        order_lines_copy["products"] = order_lines_copy["products"].str.replace(r"\\\\", r"\\", regex=True)
-        #FITA COLA PRETA - Fim
-        order_lines_copy = gs.explode_json_to_rows(order_lines_copy, "products")
-        order_lines_copy = order_lines_copy[
-            [
-                "id",
-                "products.product.id",
-                "products.product.price_store",
-                "products.product.amount_total",
-                "products.product.name",
-                "products.product.sku",
-                "products.product.ean",
-                "products.amount_ordered",
-            ]
-        ]
+    order_lines_copy["product_rows"] = order_lines_copy["fulfillment_order_products"].apply(extract_data)
+    # explode produtos em linhas
+    order_lines_copy = order_lines_copy.explode("product_rows")
+    # Expandir apenas os campos necessários
+    product_fields = pd.json_normalize(order_lines_copy["product_rows"])[[
+        "product_id", "price_per_unit", "amount_ordered", "name",
+        "shop_integration_reference", "hs_code", "amount_reserved"
+    ]].rename(columns={
+        "product_id": "articleCode",
+        "price_per_unit": "price_store",
+        "amount_ordered": "quantity",
+        "name": "name",
+        "shop_integration_reference": "skuCode",
+        "hs_code": "eanCode",
+        "amount_reserved": "stockLevel"
+    })
 
-        order_lines_copy = order_lines_copy.rename(
-            columns={
-                "products.amount_ordered": "quantity",
-                "products.product.id": "articleCode",
-                "products.product.price_store": "price_store",
-                "products.product.amount_total": "stockLevel",
-                "products.product.name": "name",
-                "products.product.sku": "skuCode",
-                "products.product.ean": "eanCode",
-            }
-        )
-        order_lines_copy["eanCode"] = order_lines_copy["eanCode"].apply(integer_converter)
-        order_lines_copy["eanCode"] = order_lines_copy["eanCode"].fillna("")
-        order_lines_copy["price_store"] = order_lines_copy["price_store"].fillna(0)
-        order_lines_copy["quantity"] = order_lines_copy["quantity"].fillna(0)
+    order_lines_copy = pd.concat([
+        order_lines_copy[["id"]].reset_index(drop=True),
+        product_fields.reset_index(drop=True)
+    ], axis=1)
+    # Tratar nulos
+    order_lines_copy["eanCode"] = order_lines_copy["eanCode"].fillna("")
+    order_lines_copy["price_store"] = order_lines_copy["price_store"].fillna(0)
+    order_lines_copy["quantity"] = order_lines_copy["quantity"].fillna(0)
+    # Juntar com snapshot
+    products = products[["articleCode", "optiply_id"]].rename(
+        columns={"optiply_id": "product_optiply_id"}
+    )
+    order_lines_copy = order_lines_copy.merge(products, how="left", on="articleCode")
+    order_lines_copy["product_optiply_id"] = order_lines_copy["product_optiply_id"].fillna("")
+    order_lines_copy = order_lines_copy[order_lines_copy["product_optiply_id"] != ""]
 
-        products = products[["articleCode", "optiply_id"]].rename(columns={"optiply_id": "product_optiply_id"})
-
-        order_lines_copy = order_lines_copy.merge(
-            products[["articleCode", "product_optiply_id"]],
-            how="left",
-            on="articleCode",
-        )
-
-        order_lines_copy["product_optiply_id"] = order_lines_copy["product_optiply_id"].fillna("")
-
-        # keep only rows where product_optiply_id is not null or empty - Xavier_15JUN2023
-        order_lines_copy = order_lines_copy[order_lines_copy["product_optiply_id"] != ""]
-
-sell_orders_lines_snapshot = get_snapshot("sell_orders_lines", SNAPSHOT_DIR)
-        
+sell_orders_lines_snapshot = get_snapshot("sell_orders_lines", SNAPSHOT_DIR)  
 orders_snapshot = get_snapshot("orders", SNAPSHOT_DIR)
 
 if orders_snapshot is not None:
     orders_snapshot["id"] = orders_snapshot["id"].astype(str)
 
 if orders_snapshot is not None and orders is not None:
-
     # mask to filter in/out the orders present on the snapshot
     orders["id"] = orders["id"].astype(str)
     mask = orders["id"].isin(list(orders_snapshot["id"]))
@@ -765,14 +764,12 @@ if orders_snapshot is not None and orders is not None:
     new_orders = orders[~mask]
     new_orders = new_orders[new_orders["cancelled"] == ""]
     update_orders = orders[mask]
-
     del mask
 
     deleted_sell_orders = update_orders[update_orders["cancelled"] != ""]
     # If there are updatable orders check the date modified
     # and filter it by it
     if not update_orders.empty:
-
         update_orders = update_orders.merge(
             orders_snapshot[["optiply_id", "id"]],
             how="left",
@@ -782,8 +779,7 @@ if orders_snapshot is not None and orders is not None:
         # If no updateble orders are given, then this should be none
         update_orders = None
 
-    # If there are updatable orders check the date modified
-    # and filter it by it
+    # If there are updatable orders check the date modified and filter it by it
     if not deleted_sell_orders.empty:
         deleted_sell_orders = deleted_sell_orders.merge(
             orders_snapshot[["optiply_id", "id"]],
@@ -814,12 +810,9 @@ if new_orders is not None:
     
     
     # Preparing the URL
-
     new_orders_ = new_orders.copy()
     new_orders_ = new_orders_.reset_index(drop=True)
-
     url = f"https://api.optiply.com/v1/sellOrders?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
-
     new_orders_["optiply_id"] = None
     # Iterating new_orders
     try:
@@ -827,7 +820,6 @@ if new_orders is not None:
             order_lines_dummy = order_lines_copy[order_lines_copy["id"] == row["id"]]
             #set product_optiply_id to int
             order_lines_dummy["product_optiply_id"] = order_lines_dummy["product_optiply_id"].apply(try_convert_to_int)
-
             lines = []
             for j, row2 in order_lines_dummy.iterrows():
                 if not row2["product_optiply_id"]:
@@ -849,7 +841,6 @@ if new_orders is not None:
             # if len(lines) == 0 do not create the order - Xavier_15JUN2023
             if len(lines) == 0:
                 continue
-
             # preparing payload for orders
             payload = json.dumps(
                 {
@@ -881,7 +872,7 @@ if new_orders is not None:
         # Filter out orders without 'optiply_id' (Non posted records)
         new_orders_ = new_orders_[~new_orders_["optiply_id"].isna()]
         #drop products column
-        new_orders_ = new_orders_.drop(columns=["products"])
+        new_orders_ = new_orders_.drop(columns=["fulfillment_order_products"])
         snapshot_records(new_orders_, "orders", SNAPSHOT_DIR, pk="id")
         del new_orders_
         orders = get_snapshot("orders", SNAPSHOT_DIR)
