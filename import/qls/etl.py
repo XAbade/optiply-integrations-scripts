@@ -742,6 +742,8 @@ if orders is not None and not orders.empty:
     order_lines_copy["eanCode"] = order_lines_copy["eanCode"].fillna("")
     order_lines_copy["price_store"] = order_lines_copy["price_store"].fillna(0)
     order_lines_copy["quantity"] = order_lines_copy["quantity"].fillna(0)
+    #calcular subtotalValue
+    order_lines_copy["subtotalValue"] = order_lines_copy["price_store"] * order_lines_copy["quantity"]
     # Juntar com snapshot
     products = products[["articleCode", "optiply_id"]].rename(
         columns={"optiply_id": "product_optiply_id"}
@@ -829,7 +831,7 @@ if new_orders is not None:
                     product_id = row2["product_optiply_id"]
                 lines.append(
                     {
-                        "subtotalValue": round(float(row2["price_store"]), 2),
+                        "subtotalValue": round(float(row2["subtotalValue"]), 2),
                         "productId": product_id, 
                         "quantity": int(row2["quantity"]),
                         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
@@ -848,7 +850,7 @@ if new_orders is not None:
                         "type": "sellOrders",
                         "attributes": {
                             "placed": row["createdAt"].split("+")[0] + "Z",
-                            "totalValue": float(row["totalValue"]),
+                            "totalValue": sum(line["subtotalValue"] for line in lines),
                             "remoteId": row["id"],
                             "orderLines": lines,
                             "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
