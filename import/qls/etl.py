@@ -75,6 +75,9 @@ if os.path.exists(config_path):
     sync_prod_stock_only = configjs.get(
         "sync_prod_stock_only", False
     )  # sync products sku to supplier_products or just don't sync at all
+    sync_supplier_products = configjs.get(
+        "sync_supplier_products", True
+    )  # sync supplier_products
 else:
     sync_lotsizes = False
     sync_lotsize_from_mastercartons = True
@@ -385,7 +388,7 @@ if products is not None:
     #if name starts with \n or \t , replace that wit nothing
     products["name"] = products["name"].str.replace(r"^\s+", "", regex=True)
 
-    supplier_products_bundle = input.get("supplier_products", dtype="object")
+    supplier_products_bundle = input.get("supplier_products", dtype="object") if sync_supplier_products else None
     #drop duplicates on supplier_products by id
     if supplier_products_bundle is not None:
         supplier_products_bundle = supplier_products_bundle.drop_duplicates(subset=['id'], keep='last')
@@ -1056,7 +1059,7 @@ suppliers_snapshot = get_snapshot("suppliers", SNAPSHOT_DIR)
 
 ## supplier_products
 
-supplier_products = input.get("supplier_products", dtype="object")
+supplier_products = input.get("supplier_products", dtype="object") if sync_supplier_products else None
 
 #drop duplicates on supplier_products by id
 if supplier_products is not None:
