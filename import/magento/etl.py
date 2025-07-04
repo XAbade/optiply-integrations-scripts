@@ -26,6 +26,9 @@ SNAPSHOT_DIR = f"{ROOT_DIR}/snapshots/"
 input_data = gs.read_csv_folder(INPUT_DIR)
 
 #--------------------------------------------------------------
+#Optiply Url
+optiply_base_url = os.environ.get('optiply_base_url', 'https://api.optiply.com/v1')
+print("optiply_base_url: ", optiply_base_url)
 
 # check flags used for specific jobs
 def read_json_file(filename):
@@ -355,8 +358,9 @@ if new_products is not None and not new_products.empty:
     # Preparing the URL
     new_products_ = new_products.copy()
     new_products_ = new_products_.reset_index()
-    url = f"https://api.optiply.com/v1/products?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+    url = f"{optiply_base_url}/products?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
     new_products_["optiply_id"] = None
+    new_products_["optiply_uuid"] = None
     # Iterating produtcs
     try:
         for i, row in new_products_.iterrows():
@@ -390,6 +394,7 @@ if new_products is not None and not new_products.empty:
             response = auth._request("POST", url=url, data=payload)
             # Keeping the data for the new products
             new_products_.loc[i, "optiply_id"] = str(response.json()["data"]["id"])
+            new_products_.loc[i, "optiply_uuid"] = str(response.json()["data"]["attributes"]["uuid"])
             
     except:
         raise Exception(
@@ -397,7 +402,7 @@ if new_products is not None and not new_products.empty:
         )
     finally:
         # Filter out products without 'optiply_id' (Non posted records)
-        new_products_ = new_products_[~new_products_["optiply_id"].isna()]
+        new_products_ = new_products_[(~new_products_["optiply_id"].isna()) & (~new_products_["optiply_uuid"].isna())]
         snapshot_records(new_products_, "products", SNAPSHOT_DIR, pk="articleCode")
         del new_products_
 
@@ -486,7 +491,7 @@ if update_products is not None:
     # Iterating produtcs
     for i, row in update_products.iterrows():
         # Preparing the URL
-        url = f"https://api.optiply.com/v1/products/{int(row['optiply_id'])}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+        url = f"{optiply_base_url}/products/{int(row['optiply_id'])}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
         # preparing payload
         payload = json.dumps(
             {
@@ -514,6 +519,7 @@ if update_products is not None:
             payload = json.dumps(payload)
         # Send the updated product
         response = auth._request("PATCH", url=url, data=payload)
+        update_products.loc[i, "optiply_uuid"] = str(response.json()["data"]["attributes"]["uuid"])
         #drop row from products_snapshot that have the item_id of the row in update_products if answer is 200
     snapshot_records(update_products, "products", SNAPSHOT_DIR, pk="articleCode")
     products_snapshot = get_snapshot("products", SNAPSHOT_DIR)
@@ -559,7 +565,7 @@ if orders is not None:
                     delete_orders = delete_orders[~delete_orders["optiply_id"].isna()]
         for i, row in delete_orders.iterrows():
             # Preparing the URL
-            url = f"https://api.optiply.com/v1/sellOrders/{int(row['optiply_id'])}?accountId={api_creds['account_id']}"
+            url = f"{optiply_base_url}/sellOrders/{int(row['optiply_id'])}?accountId={api_creds['account_id']}"
             # Send the deleted order to API
             response = auth._request("DELETE", url=url)
 
@@ -675,7 +681,8 @@ if orders is not None:
             new_orders["updated_at"] = new_orders["updated_at"].str.replace(" ", "T") + "Z"
             new_orders = new_orders.reset_index()
             new_orders["optiply_id"] = None
-            url = f"https://api.optiply.com/v1/sellOrders?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+            new_orders["optiply_uuid"] = None
+            url = f"{optiply_base_url}/sellOrders?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
             try:
                 for i, row in new_orders.iterrows():
                     #convert row[items] to string
@@ -731,13 +738,14 @@ if orders is not None:
                     response = auth._request("POST", url=url, data=payload)
                     # Update the snapshot
                     new_orders.loc[i, "optiply_id"] = str(response.json()["data"]["id"])
+                    new_orders.loc[i, "optiply_uuid"] = str(response.json()["data"]["attributes"]["uuid"])
             except:
                 raise Exception(
                     f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
                 )
             finally:
-                new_orders = new_orders[~new_orders["optiply_id"].isna()]
-                new_orders = new_orders[["entity_id", "created_at", "optiply_id"]]
+                new_orders = new_orders[(~new_orders["optiply_id"].isna()) & (~new_orders["optiply_uuid"].isna())]
+                new_orders = new_orders[["entity_id", "created_at", "optiply_id","optiply_uuid"]]
                 snapshot_records(new_orders, "orders", SNAPSHOT_DIR, pk="entity_id")
                 del new_orders
      
