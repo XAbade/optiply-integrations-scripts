@@ -46,8 +46,7 @@ class OptiplyAuthenticator:
     def get_access(self):
 
         print(self.config)
-        optiply_base_url = os.environ.get('optiply_base_url', 'https://dashboard.acceptance.optiply.com/api')
-        url = f"{optiply_base_url}/auth/oauth/token?grant_type=password"
+        url = "https://dashboard.acceptance.optiply.com/api/auth/oauth/token?grant_type=password"
 
         data = {
             "username": self.config.get("username"),
@@ -156,18 +155,6 @@ class OptiplyAuthenticator:
             else:
                 print("DEBUG -- Getting new access_token")
                 self.get_access()
-                # Retry the request with the new token
-                if not dummy and self.config.get("access_token", None):
-                    kwargs.update(
-                        {
-                            "headers": {
-                                "Content-Type": "application/vnd.api+json",
-                                "Authorization": f'Bearer {self.config["access_token"]}',
-                            }
-                        }
-                    )
-                response = requests.request(method, **kwargs, timeout=60)
-                print(f"STATUS CODE after retry: {response.status_code}")
         if (
             response.status_code > 400 or response.status_code < 200
         ) and response.status_code not in [404,409]:
@@ -234,44 +221,22 @@ class OptiplyAuthenticator:
         return data
 
     def update_tenant_config(self, access_token):
-    # Confirm the file exists
-        if not os.path.exists(self.config_path):
-            raise FileNotFoundError(f"Config file not found: {self.config_path}")
-
-        print(f"DEBUG -- Reading config from: {self.config_path}")
-
         # Read data from tenant_config.json
-        with open(self.config_path, "r") as json_f:
-            data = json.load(json_f)
+        json_f = open(self.config_path, "r")
+        data = json.load(json_f)
 
-        updated = False
+        # Update/Create access_token
+        data["apiCredentials"]["access_token"] = access_token
 
-        # Update/Create access_token in the correct section
-        if "importCredentials" in data:
-            data["importCredentials"]["access_token"] = access_token
-            updated = True
-            print("DEBUG -- Updated access_token in importCredentials section")
-
-        if "apiCredentials" in data:
-            data["apiCredentials"]["access_token"] = access_token
-            updated = True
-            print("DEBUG -- Updated access_token in apiCredentials section")
-
-        if not updated:
-            print("WARNING -- Neither importCredentials nor apiCredentials section was found in config.")
-
-        # Write it back to the tenant_config.json
-        with open(self.config_path, "w") as json_f:
-            json.dump(data, json_f, indent=2)
-
-        print(f"DEBUG -- New access_token written to: {self.config_path}")
-        print(f"DEBUG -- access_token value: {access_token}")
+        # Write it on the tenant_config.json
+        json_f = open(self.config_path, "w")
+        json.dump(data, json_f)
+        print("DEBUG -- new access_token written in tenant_config.json")
 
     def check_access(self):
         """Returns True if the token is valid, false if it's not"""
         # Dummy endpoit to check access
-        optiply_base_url = os.environ.get('optiply_base_url', 'https://api-accept.optiply.com/v1')
-        url = f"{optiply_base_url}/products?page[limit]=1&page[offset]=0"
+        url = "https://api.optiply.com/v1/products?page[limit]=1&page[offset]=0"
         response = self._request("GET", url=url)
 
         if response.status_code == 200:
