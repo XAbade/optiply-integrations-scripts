@@ -90,6 +90,7 @@ print(f"Sync lotsize from mastercartons: {sync_lotsize_from_mastercartons}")
 print(f"Sync sp price: {sync_sp_price}")
 print(f"Sync sp sku: {sync_sp_sku}")
 print(f"Sync product stock only: {sync_prod_stock_only}")
+print(f"Sync supplier products: {sync_supplier_products}")
 #--------------------------------------------------------------
 # Backup config
 import shutil
@@ -410,7 +411,10 @@ if products is not None:
         #rename bundle_products to assembled
         products = products.rename(columns={"bundle_products": "assembled"})
     
-
+    # Ensure assembled column exists - add default value if not present
+    if "assembled" not in products.columns:
+        products["assembled"] = False
+    
 stock_variation = get_snapshot("products", SNAPSHOT_DIR)
 if stock_variation is not None:
     stock_variation = stock_variation.drop(columns=["optiply_id", "concat_attributes"])
