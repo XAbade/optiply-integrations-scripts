@@ -46,11 +46,11 @@ class OptiplyAuthenticator:
     def get_access(self):
         print(self.config)
 
-        optiply_dashboard_url = os.environ.get('optiply_dashboard_url', 'https://dashboard.optiply.nl/api')
+        optiply_dashboard_url = os.environ.get('optiply_dashboard_url', 'https://dashboard.acceptance.optiply.com/api')
         # for local testing only
         #optiply_dashboard_url = "https://dashboard.acceptance.optiply.com/api"
         url = f"{optiply_dashboard_url}/auth/oauth/token?grant_type=password"
-    
+
         data = {
             "username": self.config.get("username"),
             "password": self.config.get("password"),
@@ -64,7 +64,7 @@ class OptiplyAuthenticator:
             )
         else:
             raise Exception("MISSING CONFIG -- client_id or client_secret")
-
+        print("DEBUG -- resp: ", resp)
         self.validate_and_update(resp)
 
     def validate_and_update(self, resp):
@@ -172,7 +172,16 @@ class OptiplyAuthenticator:
         # return response
 
         if (
-            response.status_code not in [200, 201, 204, 409] ):
+            response.status_code not in [200, 201, 204, 409]
+            # this error is specific for Suppliers and we will retry the POST without the email
+            and not (response.status_code == 400 and "is not a valid address" in response.text)
+            # this error is specific for SuppliersProducts that might already been deleted form the customer in our FE OR if is a sellOrder
+            and not (response.status_code == 404 and method == 'DELETE' and ('supplierProducts' in kwargs.get("url")))
+            and not (response.status_code == 404 and method == 'DELETE' and ('sellOrders' in kwargs.get("url")))
+            and not (response.status_code == 404 and method == 'POST' and ('receiptLines' in kwargs.get("url")))
+            and not (response.status_code == 404 and method == 'PATCH' and ('supplierProducts' in kwargs.get("url")))
+            #and not (response.status_code == 500 and method == 'POST' and ('supplierProducts' in kwargs.get("url")))
+        ):
             raise Exception(response.text)
         return response
 
@@ -219,21 +228,19 @@ class OptiplyAuthenticator:
         # Read data from tenant_config.json
         json_f = open(self.config_path, "r")
         data = json.load(json_f)
-
+        print("DEBUG -- data: ", data)
         # Update/Create access_token
         data["importCredentials"]["access_token"] = access_token
-        print("new access_token: ", access_token)
+        print("DEBUG -- data: ", data)
         # Write it on the tenant_config.json
         json_f = open(self.config_path, "w")
         json.dump(data, json_f)
         print("DEBUG -- new access_token written in tenant_config.json")
-        #check if the access_token is valid
-        self.check_access()
 
     def check_access(self):
         """Returns True if the token is valid, false if it's not"""
         # Dummy endpoit to check access
-        optiply_base_url = os.environ.get('optiply_base_url', 'https://api.optiply.com/v1')
+        optiply_base_url = os.environ.get('optiply_base_url', 'https://api-accept.optiply.com/v1')
         url = f"{optiply_base_url}/products?page[limit]=1&page[offset]=0"
         response = self._request("GET", url=url)
 
