@@ -6,6 +6,7 @@ import json
 import pandas as pd
 import random
 import logging
+import uuid 
 logging.getLogger('backoff').setLevel(logging.CRITICAL)
 
 class OptiplyAuthenticator:
@@ -240,4 +241,4 @@ class OptiplyAuthenticator:
 
 class FakeResponse(requests.Response):
     def json(self, **kwargs):
-        return {"data": {"id": random.randint(0, 1e10)}}
+        return {"data": {"id": random.randint(0, 1e10),"attributes": {"uuid": str(uuid.uuid4())}}}
