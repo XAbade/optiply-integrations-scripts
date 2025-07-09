@@ -402,7 +402,7 @@ if new_products is not None and not new_products.empty:
         )
     finally:
         # Filter out products without 'optiply_id' (Non posted records)
-        new_products_ = new_products_[(~new_products_["optiply_id"].isna()) & (~new_products_["optiply_uuid"].isna())]
+        new_products_ = new_products_[(~new_products_["optiply_uuid"].isna())]
         snapshot_records(new_products_, "products", SNAPSHOT_DIR, pk="articleCode")
         del new_products_
 
@@ -744,7 +744,7 @@ if orders is not None:
                     f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
                 )
             finally:
-                new_orders = new_orders[(~new_orders["optiply_id"].isna()) & (~new_orders["optiply_uuid"].isna())]
+                new_orders = new_orders[(~new_orders["optiply_uuid"].isna())]
                 new_orders = new_orders[["entity_id", "created_at", "optiply_id","optiply_uuid"]]
                 snapshot_records(new_orders, "orders", SNAPSHOT_DIR, pk="entity_id")
                 del new_orders
