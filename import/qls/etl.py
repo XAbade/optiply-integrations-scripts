@@ -78,6 +78,9 @@ if os.path.exists(config_path):
     sync_supplier_products = configjs.get(
         "sync_supplier_products", True
     )  # sync supplier_products
+    use_supplier_products = configjs.get(
+        "use_supplier_products", True
+    )  # use supplier_products to sync products
 else:
     sync_lotsizes = False
     sync_lotsize_from_mastercartons = True
@@ -389,7 +392,7 @@ if products is not None:
     #if name starts with \n or \t , replace that wit nothing
     products["name"] = products["name"].str.replace(r"^\s+", "", regex=True)
 
-    supplier_products_bundle = input.get("supplier_products", dtype="object") if sync_supplier_products else None
+    supplier_products_bundle = input.get("supplier_products", dtype="object")
     #drop duplicates on supplier_products by id
     if supplier_products_bundle is not None:
         supplier_products_bundle = supplier_products_bundle.drop_duplicates(subset=['id'], keep='last')
@@ -410,10 +413,6 @@ if products is not None:
         )
         #rename bundle_products to assembled
         products = products.rename(columns={"bundle_products": "assembled"})
-    
-    # Ensure assembled column exists - add default value if not present
-    if "assembled" not in products.columns:
-        products["assembled"] = False
     
 stock_variation = get_snapshot("products", SNAPSHOT_DIR)
 if stock_variation is not None:
@@ -1063,7 +1062,7 @@ suppliers_snapshot = get_snapshot("suppliers", SNAPSHOT_DIR)
 
 ## supplier_products
 
-supplier_products = input.get("supplier_products", dtype="object") if sync_supplier_products else None
+supplier_products = input.get("supplier_products", dtype="object") if use_supplier_products else None
 
 #drop duplicates on supplier_products by id
 if supplier_products is not None:
