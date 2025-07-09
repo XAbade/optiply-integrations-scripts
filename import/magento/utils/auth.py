@@ -5,7 +5,9 @@ import backoff
 import json
 import pandas as pd
 import random
-
+import uuid
+optiply_base_url = os.environ.get('optiply_base_url', 'https://api.optiply.com/v1')
+print("optiply_base_url: ", optiply_base_url)
 
 class OptiplyAuthenticator:
     def __init__(self, credentials, dir_path, output_dir) -> None:
@@ -183,7 +185,7 @@ class OptiplyAuthenticator:
     def check_access(self):
         """Returns True if the token is valid, false if it's not"""
         # Dummy endpoit to check access
-        url = "https://api.optiply.com/v1/products?page[limit]=1&page[offset]=0"
+        url = f"{optiply_base_url}/products?page[limit]=1&page[offset]=0"
         response = self._request("GET", url=url)
 
         if response.status_code == 200:
@@ -195,4 +197,11 @@ class OptiplyAuthenticator:
 
 class FakeResponse(requests.Response):
     def json(self, **kwargs):
-        return {"data": {"id": random.randint(0, 1e10)}}
+        return {
+            "data": {
+                "id": random.randint(0, (1e10)),
+                "attributes": {
+                    "uuid": str(uuid.uuid4())
+                }
+            }
+        }
