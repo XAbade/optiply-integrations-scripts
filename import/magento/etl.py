@@ -488,6 +488,8 @@ if sync_product_deletions and products is not None and products_snapshot is not 
 if update_products is not None:
     update_products["createdAtRemote"] = update_products["createdAtRemote"].fillna("")
     update_products = update_products[~update_products["optiply_id"].isna()]
+    if "optiply_uuid" not in update_products.columns:
+        update_products["optiply_uuid"] = None
     # Iterating produtcs
     for i, row in update_products.iterrows():
         # Preparing the URL
