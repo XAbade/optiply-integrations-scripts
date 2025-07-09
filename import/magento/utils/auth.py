@@ -7,7 +7,9 @@ import pandas as pd
 import random
 import uuid
 optiply_base_url = os.environ.get('optiply_base_url', 'https://api.optiply.com/v1')
+optiply_dashboard_url = os.environ.get('optiply_dashboard_url', 'https://dashboard.optiply.nl/api')
 print("optiply_base_url: ", optiply_base_url)
+print("optiply_dashboard_url: ", optiply_dashboard_url)
 
 class OptiplyAuthenticator:
     def __init__(self, credentials, dir_path, output_dir) -> None:
@@ -47,7 +49,7 @@ class OptiplyAuthenticator:
     def get_access(self):
 
         print(self.config)
-        url = "https://dashboard.optiply.nl/api/auth/oauth/token?grant_type=password"
+        url = f"{optiply_dashboard_url}/auth/oauth/token?grant_type=password"
 
         data = {
             "username": self.config.get("username"),
