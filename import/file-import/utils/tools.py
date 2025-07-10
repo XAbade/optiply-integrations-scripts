@@ -65,3 +65,14 @@ def integer_converter(row):
     return (
         str(row).strip().zfill(13).replace("0" * 13, "")
     )  # For default, shopify's `variant.barcode` is 13 characters long
+
+def convert_to_bool(val):
+    """Convert string boolean values to actual boolean values"""
+    if isinstance(val, bool):
+        return val
+    elif isinstance(val, str):
+        if val.lower() == 'true':
+            return True
+        elif val.lower() == 'false':
+            return False
+    return val
