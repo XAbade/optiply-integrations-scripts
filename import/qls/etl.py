@@ -26,6 +26,8 @@ print(f"Is subTenant: {is_subTenant}")
 # Read input data
 input_data = gs.read_csv_folder(INPUT_DIR)
 
+optiply_base_url = os.environ.get('optiply_base_url', 'https://api.optiply.com/v1')
+print("optiply_base_url: ", optiply_base_url)
 # Read Webhook Output to handle deletions
 state_path = "./state.json"
 
@@ -544,9 +546,10 @@ if new_products is not None and not new_products.empty:
     new_products_ = new_products.copy()
     del new_products
     new_products_ = new_products_.reset_index(drop=True)
-    url = f"https://api.optiply.com/v1/products?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+    url = f"{optiply_base_url}/products?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
     new_products_["optiply_id"] = None
+    new_products_["optiply_uuid"] = None
     # Iterating produtcs
     try:
         for i, row in new_products_.iterrows():
@@ -583,13 +586,14 @@ if new_products is not None and not new_products.empty:
 
             # Keeping the data for the new products
             new_products_.loc[i, "optiply_id"] = str(response.json()["data"]["id"])
+            new_products_.loc[i, "optiply_uuid"] = str(response.json()["data"]["attributes"]["uuid"])
     except:
         raise Exception(
             f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
         )
     finally:
         # Filter out products without 'optiply_id' (Non posted records)
-        new_products_ = new_products_[~new_products_["optiply_id"].isna()]
+        new_products_ = new_products_[~new_products_["optiply_uuid"].isna()]
 
         #force price to float with 2 decimals
         new_products_["price"] = new_products_["price"].astype(float).round(2)
@@ -627,13 +631,15 @@ if update_products is not None:
     update_products["price"] = update_products["price"].apply(check_price)
     #set optiply_id to int
     update_products["optiply_id"] = update_products["optiply_id"].apply(try_convert_to_int)
+    if "optiply_uuid" in update_products.columns:
+        update_products["optiply_uuid"] = None
 
     try:
         # Iterating produtcs
         for i, row in update_products.iterrows():
             product_optiplyId = row['optiply_id']
             # Preparing the URL
-            url = f"https://api.optiply.com/v1/products/{product_optiplyId}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+            url = f"{optiply_base_url}/products/{product_optiplyId}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
             #replace Nan in eanCode with null
             if pd.isnull(row["eanCode"]):
                 row["eanCode"] = ""
@@ -663,6 +669,7 @@ if update_products is not None:
             payload = json.dumps(pre_payload)
             # Send the updated product
             response = auth._request("PATCH", url=url, data=payload)
+            update_products.loc[i, "optiply_uuid"] = str(response.json()["data"]["attributes"]["uuid"])
             if response.status_code == 404:
                 #add line i to update_products_404
                 update_products_404 = update_products_404.append(row, ignore_index=True)
@@ -814,8 +821,9 @@ if new_orders is not None:
     # Preparing the URL
     new_orders_ = new_orders.copy()
     new_orders_ = new_orders_.reset_index(drop=True)
-    url = f"https://api.optiply.com/v1/sellOrders?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+    url = f"{optiply_base_url}/sellOrders?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
     new_orders_["optiply_id"] = None
+    new_orders_["optiply_uuid"] = None
     # Iterating new_orders
     try:
         for i, row in new_orders_.iterrows():
@@ -866,13 +874,14 @@ if new_orders is not None:
 
             # Keeping the data for the new orders
             new_orders_.loc[i, "optiply_id"] = str(response.json()["data"]["id"])
+            new_orders_.loc[i, "optiply_uuid"] = str(response.json()["data"]["attributes"]["uuid"])
     except:
         raise Exception(
             f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
         )
     finally:
         # Filter out orders without 'optiply_id' (Non posted records)
-        new_orders_ = new_orders_[~new_orders_["optiply_id"].isna()]
+        new_orders_ = new_orders_[~new_orders_["optiply_uuid"].isna()]
         #drop products column
         new_orders_ = new_orders_.drop(columns=["fulfillment_order_products"])
         snapshot_records(new_orders_, "orders", SNAPSHOT_DIR, pk="id")
@@ -898,7 +907,7 @@ if deleted_sell_orders is not None:
         try:
             sell_order_id =row['optiply_id']
             # Preparing the URL
-            url = f"https://api.optiply.com/v1/sellOrders/{sell_order_id}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+            url = f"{optiply_base_url}/sellOrders/{sell_order_id}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
             # Send the updated product
             response = auth._request("DELETE", url=url)
@@ -979,9 +988,10 @@ if new_suppliers is not None:
     new_suppliers_ = new_suppliers.copy()
     del new_suppliers
     new_suppliers_ = new_suppliers_.reset_index(drop=True)
-    url = f"https://api.optiply.com/v1/suppliers?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+    url = f"{optiply_base_url}/suppliers?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
     new_suppliers_["optiply_id"] = None
+    new_suppliers_["optiply_uuid"] = None
     # Iterating new_suppliers
     try:
         for i, row in new_suppliers_.iterrows():
@@ -1007,13 +1017,14 @@ if new_suppliers is not None:
 
             # Keeping the data for the new suppliers
             new_suppliers_.loc[i, "optiply_id"] = str(response.json()["data"]["id"])
+            new_suppliers_.loc[i, "optiply_uuid"] = str(response.json()["data"]["attributes"]["uuid"])
     except:
         raise Exception(
             f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
         )
     finally:
         # Filter out suppliers without 'optiply_id' (Non posted records)
-        new_suppliers_ = new_suppliers_[~new_suppliers_["optiply_id"].isna()]
+        new_suppliers_ = new_suppliers_[~new_suppliers_["optiply_uuid"].isna()]
         snapshot_records(new_suppliers_, "suppliers", SNAPSHOT_DIR, pk="id")
         del new_suppliers_
         suppliers = get_snapshot("suppliers", SNAPSHOT_DIR)
@@ -1027,7 +1038,7 @@ if update_suppliers is not None:
         optiply_id = row["optiply_id"]
 
         # Preparing the URL
-        url = f"https://api.optiply.com/v1/suppliers/{optiply_id}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+        url = f"{optiply_base_url}/suppliers/{optiply_id}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
         # preparing payload
         payload = json.dumps(
@@ -1046,6 +1057,7 @@ if update_suppliers is not None:
 
         # Send the updated supplier
         response = auth._request("PATCH", url=url, data=payload)
+        update_suppliers.loc[i, "optiply_uuid"] = str(response.json()["data"]["attributes"]["uuid"])
 
     # Appending product information on optiply_supplier table
     snapshot_records(update_suppliers, "suppliers", SNAPSHOT_DIR, pk="id")
@@ -1320,12 +1332,14 @@ if update_supplier_products is not None:
     update_supplier_products["price"] = update_supplier_products["price"].apply(check_price)
     #force supplierproduct_OP_id to be int
     update_supplier_products["supplierproduct_OP_id"] = update_supplier_products["supplierproduct_OP_id"].apply(try_convert_to_int)
+    if "supplierproduct_OP_uuid" in update_supplier_products.columns:
+        update_supplier_products["supplierproduct_OP_uuid"] = None
     # Iterating update supplier produtcs
     try:
             
         for i, row in update_supplier_products.iterrows():
             # Preparing the URL
-            url = f"https://api.optiply.com/v1/supplierProducts/{row['supplierproduct_OP_id']}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+            url = f"{optiply_base_url}/supplierProducts/{row['supplierproduct_OP_id']}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
             # preparing payload
             pre_payload = {
                     "data": {
@@ -1358,6 +1372,7 @@ if update_supplier_products is not None:
             # Send the updated product
             response = auth._request("PATCH", url=url, data=payload)
             update_supplier_products.loc[i, "response"] = response.status_code
+            update_supplier_products.loc[i, "supplierproduct_OP_uuid"] = str(response.json()["data"]["attributes"]["uuid"])
 
             if response.status_code == 404:
                 continue
@@ -1398,6 +1413,7 @@ if new_supplier_products is not None and not new_supplier_products.empty:
     del new_supplier_products
     new_supplier_products_ = new_supplier_products_.reset_index(drop=True)
     new_supplier_products_["supplierproduct_OP_id"] = None
+    new_supplier_products_["supplierproduct_OP_uuid"] = None
     #set product_OP_id and supplier_OP_id to int
     new_supplier_products_["product_OP_id"] = new_supplier_products_["product_OP_id"].apply(try_convert_to_int)
     new_supplier_products_["supplier_OP_id"] = new_supplier_products_["supplier_OP_id"].apply(try_convert_to_int)
@@ -1440,7 +1456,7 @@ if new_supplier_products is not None and not new_supplier_products.empty:
                 payload = json.dumps(pre_payload)
 
                 # Request to create the supplier_product
-                url = f"https://api.optiply.com/v1/supplierProducts?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+                url = f"{optiply_base_url}/supplierProducts?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
                 # Request to create the supplier product
                 response = auth._request("POST", url=url, data=payload)
@@ -1452,6 +1468,7 @@ if new_supplier_products is not None and not new_supplier_products.empty:
                 new_supplier_products_.loc[i, "supplierproduct_OP_id"] = str(
                     response.json()["data"]["id"]
                 )
+                new_supplier_products_.loc[i, "supplierproduct_OP_uuid"] = str(response.json()["data"]["attributes"]["uuid"])
     except:
         raise Exception(
             f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
@@ -1491,7 +1508,7 @@ if new_supplier_products is not None and not new_supplier_products.empty:
             for i, row in supplierProducts409.iterrows():
                 # Add 'productId' to the request parameters
                 params = {"filter[supplierId]": row['supplier_OP_id'], "filter[productId]": row['product_OP_id']}
-                url = f"https://api.optiply.com/v1/supplierProducts?filter[supplierId]={row['supplier_OP_id']}&filter[productId]={row['product_OP_id']}"
+                url = f"{optiply_base_url}/supplierProducts?filter[supplierId]={row['supplier_OP_id']}&filter[productId]={row['product_OP_id']}"
 
                 try:
                     fetchedSupplierProduct = OptiplyAuthenticator.get_data(auth, url)
@@ -1499,6 +1516,7 @@ if new_supplier_products is not None and not new_supplier_products.empty:
                     # If found, populate row with optiply_id from fetchedSupplierProduct
                     if fetchedSupplierProduct is not None:
                         supplierProducts409.loc[i, 'supplierproduct_OP_id'] = fetchedSupplierProduct[0]['id']
+                        supplierProducts409.loc[i, 'supplierproduct_OP_uuid'] = fetchedSupplierProduct[0]['attributes']['uuid']
                 except Exception as e:
                     print(f"An error occurred while processing row {i}: {str(e)}")
         finally:
@@ -1515,7 +1533,7 @@ if new_supplier_products is not None and not new_supplier_products.empty:
                     "articleCode"
                 ]
             )
-            supplierProducts409 = supplierProducts409[~supplierProducts409["supplierproduct_OP_id"].isna()]
+            supplierProducts409 = supplierProducts409[~supplierProducts409["supplierproduct_OP_uuid"].isna()]
             snapshot_records(supplierProducts409, "supplier_products", SNAPSHOT_DIR, pk="supprod_id")
             del supplierProducts409
 
@@ -1537,7 +1555,7 @@ if delete_supplier_products is not None:
         for i, row in delete_supplier_products.iterrows():
             SPOptiplyId = row["supplierproduct_OP_id"]
             #Preparing the URL
-            url = f"https://api.optiply.com/v1/supplierProducts/{SPOptiplyId}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+            url = f"{optiply_base_url}/supplierProducts/{SPOptiplyId}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
             response = auth._request("DELETE", url=url)
 
             if response.status_code == 404:
@@ -1780,9 +1798,10 @@ if new_buy_orders is not None and not new_buy_orders.empty:
     new_buy_orders_ = new_buy_orders.copy()
     del new_buy_orders
     new_buy_orders_ = new_buy_orders_.reset_index(drop=True)
-    url = f"https://api.optiply.com/v1/buyOrders?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+    url = f"{optiply_base_url}/buyOrders?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
     new_buy_orders_["optiply_id"] = None
+    new_buy_orders_["optiply_uuid"] = None
     #set supplier_OP_id to int
     new_buy_orders_["supplier_OP_id"] = new_buy_orders_["supplier_OP_id"].apply(try_convert_to_int)
 
@@ -1790,7 +1809,7 @@ if new_buy_orders is not None and not new_buy_orders.empty:
     try:
         for i, row in new_buy_orders_.iterrows():
             # preparing payload for buy_orders
-            url = f"https://api.optiply.com/v1/buyOrders?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+            url = f"{optiply_base_url}/buyOrders?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
             payload = json.dumps(
                 {
@@ -1815,6 +1834,7 @@ if new_buy_orders is not None and not new_buy_orders.empty:
             new_buy_orders_.loc[i, "optiply_id"] = str(
                 response.json()["data"]["id"]
             )
+            new_buy_orders_.loc[i, "optiply_uuid"] = str(response.json()["data"]["attributes"]["uuid"])
      
     except:
         raise Exception(
@@ -1822,7 +1842,7 @@ if new_buy_orders is not None and not new_buy_orders.empty:
         )
     finally:
         # Filter out buy_orders without 'optiply_id' (Non posted records)
-        new_buy_orders_ = new_buy_orders_[~new_buy_orders_["optiply_id"].isna()]
+        new_buy_orders_ = new_buy_orders_[~new_buy_orders_["optiply_uuid"].isna()]    
         if "supplier_OP_id" in new_buy_orders_.columns:
             new_buy_orders_ = new_buy_orders_.drop(columns=["supplier_OP_id"])
         snapshot_records(new_buy_orders_, "buy_orders", SNAPSHOT_DIR, pk="buyOrderId")
@@ -1844,12 +1864,14 @@ if update_buy_orders is not None:
     #set buyOrderId to int
 
     update_buy_orders["buyOrderId"] = update_buy_orders["buyOrderId"].apply(try_convert_to_int)
+    if "optiply_uuid" in update_buy_orders.columns:
+        update_buy_orders["optiply_uuid"] = None
     #Iterating buy_orders
     for i, row in update_buy_orders.iterrows():
 
         buyOrderId = row['optiply_id']
         #Preparing the URL
-        url = f"https://api.optiply.com/v1/buyOrders/{buyOrderId}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+        url = f"{optiply_base_url}/buyOrders/{buyOrderId}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
         #preparing pre_payload
         pre_payload = {
@@ -1878,6 +1900,7 @@ if update_buy_orders is not None:
         
         #Send the updated buy_order
         response = auth._request("PATCH", url=url, data=payload)
+        update_buy_orders.loc[i, "optiply_uuid"] = str(response.json()["data"]["attributes"]["uuid"])
 
     #drop status_snapshot column
     update_buy_orders = update_buy_orders.drop(columns=["status_snapshot"])
@@ -1906,7 +1929,7 @@ if deleted_buy_orders is not None:
 
             buy_order_id = row['optiply_id']
             # Preparing the URL
-            url = f"https://api.optiply.com/v1/buyOrders/{buy_order_id}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+            url = f"{optiply_base_url}/buyOrders/{buy_order_id}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
             # Send the updated product
             response = auth._request("DELETE", url=url)
@@ -2139,7 +2162,7 @@ if delete_bol is not None and not delete_bol.empty and orders_lines is not None 
             for i, row in delete_bol.iterrows():
                 bol_id =row['optiply_id']
                 # Preparing the URL
-                url = f"https://api.optiply.com/v1/buyOrderLines/{bol_id}?accountId={api_creds['account_id']}"
+                url = f"{optiply_base_url}/buyOrderLines/{bol_id}?accountId={api_creds['account_id']}"
                         
                 # Send the updated product
                 response = auth._request("DELETE", url=url)
@@ -2233,7 +2256,7 @@ if new_orders_lines is not None and not new_orders_lines.empty and op_buy_orders
     op_orderlines_to_snap = pd.DataFrame()
     for i, row in op_buy_orders.iterrows():
         # Preparing the URL
-        url = f"https://api.optiply.com/v1/buyOrderLines?filter[buyOrderId]={row['optiply_id']}&accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+        url = f"{optiply_base_url}/buyOrderLines?filter[buyOrderId]={row['optiply_id']}&accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
         print(f"GET buyOrderLines from Optiply, buyOrderId = {row['id']}")
 
@@ -2325,9 +2348,10 @@ if new_orders_lines is not None and buy_orders_ids is not None:
     new_orders_lines_ = new_orders_lines.copy()
     del new_orders_lines
     new_orders_lines_ = new_orders_lines_.reset_index(drop=True)
-    url = f"https://api.optiply.com/v1/buyOrderLines?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+    url = f"{optiply_base_url}/buyOrderLines?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
     new_orders_lines_["optiply_id"] = None
+    new_orders_lines_["optiply_uuid"] = None
     #set product_id and buyOrderId to int
     new_orders_lines_["product_optiply_id"] = new_orders_lines_["product_optiply_id"].apply(try_convert_to_int)
     new_orders_lines_["buyOrderId"] = new_orders_lines_["buyOrderId"].apply(try_convert_to_int)
@@ -2374,20 +2398,21 @@ if new_orders_lines is not None and buy_orders_ids is not None:
                 )
 
                 # Request to create the order_line
-                url = f"https://api.optiply.com/v1/buyOrderLines?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+                url = f"{optiply_base_url}/buyOrderLines?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
                 response = auth._request("POST", url=url, data=payload)
 
                 # Keeping the data for the new order_line
                 new_orders_lines_.loc[i, "optiply_id"] = str(
                     response.json()["data"]["id"]
                 )
+                new_orders_lines_.loc[i, "optiply_uuid"] = str(response.json()["data"]["attributes"]["uuid"])
     except:
         raise Exception(
             f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
         )
     finally:
         # Filter out orders_lines without 'optiply_id'
-        new_orders_lines_ = new_orders_lines_[~new_orders_lines_["optiply_id"].isna()]
+        new_orders_lines_ = new_orders_lines_[~new_orders_lines_["optiply_uuid"].isna()]
         snapshot_records(new_orders_lines_, "orders_lines", SNAPSHOT_DIR, pk="id")
         del new_orders_lines_
 
@@ -2422,6 +2447,8 @@ if update_orders_lines is not None:
     update_orders_lines = update_orders_lines[update_orders_lines["concat_data"] != update_orders_lines["concat_data_old"]]
     #drop column concat_data_old
     update_orders_lines = update_orders_lines.drop(columns=["concat_data_old"])
+    if "optiply_uuid" in update_orders_lines.columns:
+        update_orders_lines["optiply_uuid"] = None
 
     # Iterating produtcs
     for i, row in update_orders_lines.iterrows():
@@ -2459,7 +2486,7 @@ if update_orders_lines is not None:
             else:
                 # Preparing the URL
                 buyOrderLineId = int(float(buyOrderLineId))
-                url = f"https://api.optiply.com/v1/buyOrderLines/{buyOrderLineId}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+                url = f"{optiply_base_url}/buyOrderLines/{buyOrderLineId}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
                 subtotalValue = int(row["quantity"]) * float(row["price_cost"])
                 #round subtotalValue to 2 decimals
                 subtotalValue = round(subtotalValue, 2)
@@ -2481,6 +2508,7 @@ if update_orders_lines is not None:
 
                 # Send the updated order_line
                 response = auth._request("PATCH", url=url, data=payload)
+                update_orders_lines.loc[i, "optiply_uuid"] = str(response.json()["data"]["attributes"]["uuid"])
 
     #drop concat_data column
     update_orders_lines = update_orders_lines.drop(columns=["concat_data"])
@@ -2599,9 +2627,10 @@ if new_receipt_lines is not None and buy_orders_lines_ids is not None and not bu
     new_receipt_lines_ = new_receipt_lines.copy()
     del new_receipt_lines
     new_receipt_lines_ = new_receipt_lines_.reset_index(drop=True)
-    url = f"https://api.optiply.com/v1/receiptLines?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+    url = f"{optiply_base_url}/receiptLines?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
     new_receipt_lines_["optiply_id"] = None
+    new_receipt_lines_["optiply_uuid"] = None
 
     # Iterating receipt_lines
     try:
@@ -2648,6 +2677,7 @@ if new_receipt_lines is not None and buy_orders_lines_ids is not None and not bu
                 new_receipt_lines_.loc[i, "optiply_id"] = str(
                     response.json()["data"]["id"]
                 )
+                new_receipt_lines_.loc[i, "optiply_uuid"] = str(response.json()["data"]["attributes"]["uuid"])
                 #new_receipt_lines_.loc[i, "resource_id"] = str(
                 #    response.json()["data"]["attributes"]["resourceId"]
                 #)
@@ -2658,7 +2688,7 @@ if new_receipt_lines is not None and buy_orders_lines_ids is not None and not bu
     finally:
         # Filter out receipt_lines without 'optiply_id' (Non posted records)
         new_receipt_lines_ = new_receipt_lines_[
-            ~new_receipt_lines_["optiply_id"].isna()
+            ~new_receipt_lines_["optiply_uuid"].isna()
         ]
         snapshot_records(new_receipt_lines_, "receipt_lines", SNAPSHOT_DIR, pk="uuid")
         del new_receipt_lines_
@@ -2670,6 +2700,8 @@ if update_receipt_lines is not None:
     update_receipt_lines = update_receipt_lines[
         ~update_receipt_lines["optiply_id"].isna()
     ]
+    if "optiply_uuid" in update_receipt_lines.columns:
+        update_receipt_lines["optiply_uuid"] = None
 
     # Iterating receipt_lines
     for i, row in update_receipt_lines.iterrows():
@@ -2690,7 +2722,7 @@ if update_receipt_lines is not None:
 
         # Preparing the URL
         ReceiptLineId = int(float(ReceiptLineId))
-        url = f"https://api.optiply.com/v1/receiptLines/{ReceiptLineId}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+        url = f"{optiply_base_url}/receiptLines/{ReceiptLineId}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
         # preparing payload
         payload = json.dumps(
@@ -2707,6 +2739,7 @@ if update_receipt_lines is not None:
 
         # Send the updated receipt_line
         response = auth._request("PATCH", url=url, data=payload)
+        update_receipt_lines.loc[i, "optiply_uuid"] = str(response.json()["data"]["attributes"]["uuid"])
 
     # Appending product information on optiply_receipt_lines table
     snapshot_records(update_receipt_lines, "receipt_lines", SNAPSHOT_DIR, pk="uuid")
@@ -2798,9 +2831,10 @@ if receipt_lines_v2 is not None:
     receipt_lines_v2_ = receipt_lines_v2.copy()
     del receipt_lines_v2
     receipt_lines_v2_ = receipt_lines_v2_.reset_index(drop=True)
-    url = f"https://api.optiply.com/v1/receiptLines?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+    url = f"{optiply_base_url}/receiptLines?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
     receipt_lines_v2_["optiply_id"] = None
+    receipt_lines_v2_["optiply_uuid"] = None
 
     # Iterating receipt_lines_v2
     try:
@@ -2827,13 +2861,13 @@ if receipt_lines_v2 is not None:
             receipt_lines_v2_.loc[i, "optiply_id"] = str(
                 response.json()["data"]["id"]
             )
+            receipt_lines_v2_.loc[i, "optiply_uuid"] = str(response.json()["data"]["attributes"]["uuid"])
     except:
         raise Exception(
             f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
         )
     finally:
         # Filter out receipt_lines_v2 without 'optiply_id' (Non posted records)
-        receipt_lines_v2_ = receipt_lines_v2_[~receipt_lines_v2_["optiply_id"].isna()
-        ]
+        receipt_lines_v2_ = receipt_lines_v2_[~receipt_lines_v2_["optiply_uuid"].isna()]
         snapshot_records(receipt_lines_v2_, "receipt_lines_v2", SNAPSHOT_DIR, pk="uuid")
         del receipt_lines_v2_
