@@ -75,6 +75,12 @@ if os.path.exists(config_path):
     sync_prod_stock_only = configjs.get(
         "sync_prod_stock_only", False
     )  # sync products sku to supplier_products or just don't sync at all
+    sync_supplier_products = configjs.get(
+        "sync_supplier_products", True
+    )  # sync supplier_products
+    use_supplier_products = configjs.get(
+        "use_supplier_products", True
+    )  # use supplier_products to sync products
 else:
     sync_lotsizes = False
     sync_lotsize_from_mastercartons = True
@@ -87,6 +93,7 @@ print(f"Sync lotsize from mastercartons: {sync_lotsize_from_mastercartons}")
 print(f"Sync sp price: {sync_sp_price}")
 print(f"Sync sp sku: {sync_sp_sku}")
 print(f"Sync product stock only: {sync_prod_stock_only}")
+print(f"Sync supplier products: {sync_supplier_products}")
 #--------------------------------------------------------------
 # Backup config
 import shutil
@@ -407,7 +414,6 @@ if products is not None:
         #rename bundle_products to assembled
         products = products.rename(columns={"bundle_products": "assembled"})
     
-
 stock_variation = get_snapshot("products", SNAPSHOT_DIR)
 if stock_variation is not None:
     stock_variation = stock_variation.drop(columns=["optiply_id", "concat_attributes"])
@@ -1056,7 +1062,7 @@ suppliers_snapshot = get_snapshot("suppliers", SNAPSHOT_DIR)
 
 ## supplier_products
 
-supplier_products = input.get("supplier_products", dtype="object")
+supplier_products = input.get("supplier_products", dtype="object") if use_supplier_products else None
 
 #drop duplicates on supplier_products by id
 if supplier_products is not None:
