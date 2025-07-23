@@ -22,5 +22,6 @@ job-details.json
 __pycache__/
 .DS_Store
 .venv
+.env
 .vscode
 .pre-commit-config.yaml
