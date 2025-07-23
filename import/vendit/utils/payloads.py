@@ -72,7 +72,7 @@ def get_supplier_product_payload(row):
         "eanCode": row.get('eanCode', None),
         "preferred": row.get('preferred', None),
         "price": row.get('price', None),
-        "deliveryTime": row.get('deliveryTime', None),
+        "deliveryTime": row.get('deliveryTime', None) if row.get('deliveryTime', None) not in (None, 0) else None,
         "productId": row.get('productId', None),
         "supplierId": row.get('supplierId', None),
         "lotSize": row.get('lotSize', None),
