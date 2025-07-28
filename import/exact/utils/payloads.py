@@ -56,12 +56,25 @@ def get_supplier_payload(row, map, map_supplier_mail, sync_leadTime_suppliers):
     emails = []
     if map_supplier_mail and get_row_value(row, map, "emails"):
         emails.append(get_row_value(row, map, "emails"))
-        
+
+    deliveryTime = None
+    if sync_leadTime_suppliers and get_row_value(row, map, "deliveryTime"):
+        deliveryTime = get_row_value(row, map, "deliveryTime")
+        deliveryTime = int(float(deliveryTime))
+        if deliveryTime != None:
+            if deliveryTime > 365:
+                deliveryTime = 365
+            elif deliveryTime > 0:
+                deliveryTime = deliveryTime
+            else: 
+                deliveryTime = None
+
     supplier = {
         "name": get_row_value(row, map, "name"),
         "remoteId": get_row_value(row, map, "remoteId"),
         "emails": emails if len(emails) else None,
-        "deliveryTime": get_row_value(row, map, "deliveryTime")if sync_leadTime_suppliers else None,
+        #"deliveryTime": get_row_value(row, map, "deliveryTime")if sync_leadTime_suppliers else None,
+        "deliveryTime": deliveryTime,
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
             "%Y-%m-%dT%H:%M:%SZ"
         ),
@@ -102,7 +115,9 @@ def get_supplier_product_payload(row, map, useMOQ, useLOT, sync_leadTime_supProd
         deliveryTime = get_row_value(row, map, "deliveryTime")
         deliveryTime = int(float(deliveryTime))
         if deliveryTime != None:
-            if deliveryTime > 0:
+            if deliveryTime > 365:
+                deliveryTime = 365
+            elif deliveryTime > 0:
                 deliveryTime = deliveryTime
             else: 
                 deliveryTime = None
@@ -116,7 +131,6 @@ def get_supplier_product_payload(row, map, useMOQ, useLOT, sync_leadTime_supProd
         "preferred": get_row_value(row, map, "preferred"),
         "price": price,
         "deliveryTime": deliveryTime,
-        "status": "enabled",
         "productId": get_row_value(row, map, "productId"),
         "supplierId": get_row_value(row, map, "supplierId"),
         "lotSize": lotSize,
