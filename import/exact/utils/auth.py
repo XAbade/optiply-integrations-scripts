@@ -7,6 +7,10 @@ import pandas as pd
 import random
 import logging
 logging.getLogger('backoff').setLevel(logging.CRITICAL)
+optiply_base_url = os.environ.get('optiply_base_url', 'https://api.optiply.com/v1')
+optiply_dashboard_url = os.environ.get('optiply_dashboard_url', 'https://dashboard.optiply.nl/api')
+print("optiply_base_url: ", optiply_base_url)
+print("optiply_dashboard_url: ", optiply_dashboard_url)
 
 class OptiplyAuthenticator:
     def __init__(self, credentials, dir_path, output_dir) -> None:
@@ -45,8 +49,6 @@ class OptiplyAuthenticator:
 
     def get_access(self):
         print(self.config)
-
-        optiply_dashboard_url = os.environ.get('optiply_dashboard_url', 'https://dashboard.optiply.nl/api')
         # for local testing only
         #optiply_dashboard_url = "https://dashboard.acceptance.optiply.com/api"
         url = f"{optiply_dashboard_url}/auth/oauth/token?grant_type=password"
@@ -253,4 +255,4 @@ class OptiplyAuthenticator:
 
 class FakeResponse(requests.Response):
     def json(self, **kwargs):
-        return {"data": {"id": random.randint(0, 1e10)}}
+        return {"data": {"id": random.randint(0, 1e10),"attributes": {"uuid": str(uuid.uuid4())}}}
