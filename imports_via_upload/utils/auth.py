@@ -158,6 +158,21 @@ class OptiplyAuthenticator:
             else:
                 print("DEBUG -- Getting new access_token")
                 self.get_access()
+                # Patch linkedTargets with the new access token
+                self.patch_linked_targets()
+                # Retry the original request with the new token
+                print("DEBUG -- Retrying original request with new token")
+                if not dummy and self.config.get("access_token", None):
+                    kwargs.update(
+                        {
+                            "headers": {
+                                "Content-Type": "application/vnd.api+json",
+                                "Authorization": f'Bearer {self.config["access_token"]}',
+                            }
+                        }
+                    )
+                response = requests.request(method, **kwargs, timeout=60)
+                print(f"STATUS CODE {response.status_code}")
         if (
             response.status_code > 400 or response.status_code < 200
         ) and response.status_code not in [404,409]:
@@ -237,6 +252,46 @@ class OptiplyAuthenticator:
         json.dump(data, json_f)
         print("DEBUG -- new access_token written in tenant_config.json")
 
+    def patch_linked_targets(self):
+        """Patch linkedTargets with the new access token"""
+        try:
+            tenant_id = self.config.get("account_id")
+            if not tenant_id:
+                print("WARNING -- No account_id found in config, skipping linkedTargets patch")
+                return
+            
+            url = f"https://client-api.hotglue.xyz/production.hotglue.optiply.nl/pf3QPfFOz/{tenant_id}/linkedTargets"
+            
+            payload = {
+                "target": "optiply",
+                "config": {
+                    "access_token": self.config["access_token"]
+                }
+            }
+            
+            headers = {
+                "Content-Type": "application/json",
+                "x-api-key": os.environ.get("API_KEY")
+            }
+            print(f"🔧 PATCHING LINKED TARGETS -- Tenant: {tenant_id}")
+            print(f"🔧 PATCHING LINKED TARGETS -- URL: {url}")
+            print(f"🔧 PATCHING LINKED TARGETS -- New access token: {self.config['access_token'][:20]}...")
+            
+            response = requests.patch(
+                url,
+                json=payload,
+                headers=headers,
+                timeout=60
+            )
+            
+            if response.status_code in [200, 201, 204]:
+                print(f"✅ SUCCESS -- LinkedTargets patched successfully for tenant {tenant_id}")
+            else:
+                print(f"❌ FAILED -- LinkedTargets patch failed: {response.status_code} - {response.text}")
+                
+        except Exception as e:
+            print(f"❌ ERROR -- Exception while patching linkedTargets: {str(e)}")
+
     def check_access(self):
         """Returns True if the token is valid, false if it's not"""
         # Dummy endpoit to check access
@@ -254,3 +309,4 @@ class OptiplyAuthenticator:
 class FakeResponse(requests.Response):
     def json(self, **kwargs):
         return {"data": {"id": random.randint(0, 1e10)}}
+
