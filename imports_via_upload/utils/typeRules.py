@@ -57,6 +57,11 @@ def is_date(value, meta):
 def is_datetime(value, meta):
     fmt = meta.get("error", {}).get("format", "YYYY-MM-DDTHH:mm:ssZ")
     fmt = fmt.replace("YYYY", "%Y").replace("MM", "%m").replace("DD", "%d").replace("HH", "%H").replace("mm", "%M").replace("ss", "%S").replace("Z", "Z")
+    
+    # If value looks like just a date (YYYY-MM-DD), append time components
+    if isinstance(value, str) and re.match(r'^\d{4}-\d{2}-\d{2}$', value):
+        value = value + "T00:00:00"
+    
     try:
         # If Z is present, strip and check manually
         if value.endswith("Z"):
