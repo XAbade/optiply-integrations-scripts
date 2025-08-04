@@ -96,6 +96,19 @@ class OptiplyAuthenticator:
         self.get_access()
         return self.config["access_token"]
 
+    def _update_auth_headers(self, kwargs, dummy=False):
+        """Update kwargs with authorization headers if access token exists and not dummy request"""
+        if not dummy and self.config.get("access_token", None):
+            kwargs.update(
+                {
+                    "headers": {
+                        "Content-Type": "application/vnd.api+json",
+                        "Authorization": f'Bearer {self.config["access_token"]}',
+                    }
+                }
+            )
+        return kwargs
+
     @backoff.on_exception(backoff.constant, Exception, max_tries=10,interval = 20)
     def _request(self, method, dummy=False, **kwargs):
         # Log the request
@@ -133,16 +146,8 @@ class OptiplyAuthenticator:
             # return the fake response
             return response
 
-        # uptade the headers to use the latest access_token
-        if not dummy and self.config.get("access_token", None):
-            kwargs.update(
-                {
-                    "headers": {
-                        "Content-Type": "application/vnd.api+json",
-                        "Authorization": f'Bearer {self.config["access_token"]}',
-                    }
-                }
-            )
+        # Update headers with authorization token
+        kwargs = self._update_auth_headers(kwargs, dummy)
         response = requests.request(method, **kwargs, timeout=60)
         # Log the response status code
         print(f"STATUS CODE {response.status_code}")
@@ -162,15 +167,7 @@ class OptiplyAuthenticator:
                 self.patch_linked_targets()
                 # Retry the original request with the new token
                 print("DEBUG -- Retrying original request with new token")
-                if not dummy and self.config.get("access_token", None):
-                    kwargs.update(
-                        {
-                            "headers": {
-                                "Content-Type": "application/vnd.api+json",
-                                "Authorization": f'Bearer {self.config["access_token"]}',
-                            }
-                        }
-                    )
+                kwargs = self._update_auth_headers(kwargs, dummy)
                 response = requests.request(method, **kwargs, timeout=60)
                 print(f"STATUS CODE {response.status_code}")
         if (
@@ -255,7 +252,7 @@ class OptiplyAuthenticator:
     def patch_linked_targets(self):
         """Patch linkedTargets with the new access token"""
         try:
-            tenant_id = self.config.get("account_id")
+            tenant_id = os.environ.get('USER_ID', os.environ.get('TENANT'))
             if not tenant_id:
                 print("WARNING -- No account_id found in config, skipping linkedTargets patch")
                 return
