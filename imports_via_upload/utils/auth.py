@@ -46,7 +46,7 @@ class OptiplyAuthenticator:
     def get_access(self):
         print(self.config)
 
-        optiply_dashboard_url = os.environ.get('optiply_dashboard_url', 'https://dashboard.acceptance.optiply.com/api')
+        optiply_dashboard_url = os.environ.get('optiply_dashboard_url', 'https://dashboard.optiply.nl/api')
         # for local testing only
         #optiply_dashboard_url = "https://dashboard.acceptance.optiply.com/api"
         url = f"{optiply_dashboard_url}/auth/oauth/token?grant_type=password"
@@ -292,7 +292,7 @@ class OptiplyAuthenticator:
     def check_access(self):
         """Returns True if the token is valid, false if it's not"""
         # Dummy endpoit to check access
-        optiply_base_url = os.environ.get('optiply_base_url', 'https://api-accept.optiply.com/v1')
+        optiply_base_url = os.environ.get('optiply_base_url', 'https://api.optiply.com/v1')
         url = f"{optiply_base_url}/products?page[limit]=1&page[offset]=0"
         response = self._request("GET", url=url)
 
