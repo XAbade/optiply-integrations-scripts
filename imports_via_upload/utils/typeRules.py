@@ -22,7 +22,14 @@ def is_integer(value, meta):
 
 def is_float(value, meta):
     try:
-        float(value)
+        # Accept values like "x,x" as floats by replacing comma with dot
+        if isinstance(value, str):
+            value = value.replace(",", ".")
+        float_val = float(value)
+        # Round to 2 decimal places before checking for zero
+        rounded_val = round(float_val, 2)
+        if rounded_val == 0.0:
+            return "Value cannot be 0.0 or 0.00"
         return None
     except (ValueError, TypeError):
         return "Value must be a float"
