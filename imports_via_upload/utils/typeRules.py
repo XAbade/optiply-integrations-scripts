@@ -26,9 +26,15 @@ def is_float(value, meta):
         if isinstance(value, str):
             value = value.replace(",", ".")
         float_val = float(value)
-        # Round to 2 decimal places before checking for zero
+        # Skip zero-value check for price fields
+        
+        
+        # Check for 0.0 or 0.00 (or equivalent) for non-price fields
         rounded_val = round(float_val, 2)
         if rounded_val == 0.0:
+            field_name = meta.get("name", "")
+            if field_name == "price":
+                return None
             return "Value cannot be 0.0 or 0.00"
         return None
     except (ValueError, TypeError):
