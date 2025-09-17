@@ -1222,13 +1222,22 @@ if supplier_products_snapshot is not None and supplier_products is not None:
     mask = supplier_products["supprod_id"].isin(
         list(supplier_products_snapshot["supprod_id"])
     )
-
     #create a copy of supplier_products_snapshot
     supprod_for_delete = get_snapshot("supplier_products", SNAPSHOT_DIR)
-    #keep only lines where product_id is in supplier_products
-    supprod_for_delete = supprod_for_delete[supprod_for_delete["eanCode"].isin(supplier_products["eanCode"])]
-    #delete lines where supprod_id is in supplier_products
+
+    supplier_products = supplier_products.merge(
+        products_snapshot[["articleCode", "optiply_id"]],
+        how="inner",
+        on="articleCode"
+    )
+    #rename optiply_id to product_OP_id
+    supplier_products = supplier_products.rename(columns={"optiply_id": "product_OP_id"})
+
+    supprod_for_delete = supprod_for_delete[supprod_for_delete["product_OP_id"].isin(supplier_products["product_OP_id"])]
     supprod_for_delete = supprod_for_delete[~supprod_for_delete["supprod_id"].isin(supplier_products["supprod_id"])]
+    #drop product_OP_id column from supplier_products
+    supplier_products = supplier_products.drop(columns=["product_OP_id"])
+
     #keep only supplierproduct_OP_id, articleCode and supplier_OP_id columns from supprod_for_delete
     supprod_for_delete = supprod_for_delete[["supplierproduct_OP_id", "articleCode", "supprod_id"]]
     #create id column in supprod_for_delete wjth articleCode data
