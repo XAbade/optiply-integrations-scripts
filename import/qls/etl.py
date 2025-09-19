@@ -1232,7 +1232,11 @@ if supplier_products_snapshot is not None and supplier_products is not None:
     )
     #rename optiply_id to product_OP_id
     supplier_products = supplier_products.rename(columns={"optiply_id": "product_OP_id"})
+    
 
+    #make sure optiply_id is int
+    supplier_products["product_OP_id"] = supplier_products["product_OP_id"].apply(integer_converter)
+    supprod_for_delete["product_OP_id"] = supprod_for_delete["product_OP_id"].apply(integer_converter)
     supprod_for_delete = supprod_for_delete[supprod_for_delete["product_OP_id"].isin(supplier_products["product_OP_id"])]
     supprod_for_delete = supprod_for_delete[~supprod_for_delete["supprod_id"].isin(supplier_products["supprod_id"])]
     #drop product_OP_id column from supplier_products
