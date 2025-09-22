@@ -688,11 +688,11 @@ if update_products is not None:
             f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
         )
     finally:
-
-        # keep only records where response code is 200 and drop unnecessary columns
-        update_products = update_products[update_products["response_code"] == 200]
-        # drop columns response_code
-        update_products = update_products.drop(columns=["response_code"])
+        if "response_code" in update_products.columns:
+            # keep only records where response code is 200 and drop unnecessary columns
+            update_products = update_products[update_products["response_code"] == 200]
+            # drop columns response_code
+            update_products = update_products.drop(columns=["response_code"])
         # Appending product information on optiply_products table
         snapshot_records(update_products, "products", SNAPSHOT_DIR, pk="articleCode")
         del update_products
