@@ -3,19 +3,31 @@ from utils.models import Product, ProductCompositions, Supplier, SupplierProduct
 from utils.utils import clean_payload#, get_row_value, get_status, str_to_datetime
 from utils.tools import nan_to_none
 
+import pandas as pd
+import datetime
+
 def get_product_payload(row):
+    # if optiply_id doesn't exist set action="POST"
+    action = "POST" if row.get('optiply_id') is None else "PATCH"
+
+    # Conditional logic for unlimitedStock
+    if action == "POST" and 'unlimitedStock' not in row:
+        unlimited_stock = False
+    else:
+        unlimited_stock = None if 'unlimitedStock' not in row else bool(row['unlimitedStock'])#bool(row['unlimitedStock']) if 'unlimitedStock' in row else None
+
     product = {
         "remoteId": row.get('remoteId', None),
         "name": row.get('name', None),
         "skuCode": row.get('skuCode', None),
         "articleCode": row.get('articleCode', None),
-        "price": row.get('price', None),
-        "unlimitedStock": None if 'unlimitedStock' not in row else bool(row['unlimitedStock']),
+        "price": nan_to_none(row.get('price', None)),
+        "unlimitedStock": unlimited_stock,#None if 'unlimitedStock' not in row else bool(row['unlimitedStock']),
         "stockLevel": row.get('stockLevel', None),
         "status": row.get('status', None),
         "eanCode": row.get('eanCode', None),
         "assembled": row.get('assembled', None),
-        "createdAtRemote": row.get('created_at', None),
+        "createdAtRemote": None if pd.isna(row.get('created_at')) else row.get('created_at'),
         "notBeingBought": None if 'notBeingBought' not in row else bool(row['notBeingBought']),
         "minimumStock": row.get('minimumStock', None),
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -52,7 +64,9 @@ def get_supplier_payload(row):
         "remoteId": row.get('remoteId', None),
         "emails": row.get('emails', None),
         "emails": emails if len(emails) else None,
-        "deliveryTime": row.get('deliveryTime', None),
+        "deliveryTime": nan_to_none(row.get('deliveryTime', None)),
+        "fixedCosts": nan_to_none(row.get('fixedCosts', None)),
+        "userReplenishmentPeriod": nan_to_none(row.get('userReplenishmentPeriod', None)),
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
 
@@ -63,27 +77,33 @@ def get_supplier_payload(row):
 
 
 def get_supplier_product_payload(row):
-    
-    supplier_product= {
+    delivery_time = nan_to_none(row.get('deliveryTime', None))
+    if delivery_time is not None:
+        try:
+            if float(delivery_time) <= 1:
+                delivery_time = None
+        except (ValueError, TypeError):
+            delivery_time = None
+
+    supplier_product = {
         "name": row.get('name', None),
         "remoteId": row.get('remoteId', None),
         "skuCode": row.get('skuCode', None),
+        "articleCode": nan_to_none(row.get('articleCode', None)),
         "status": row.get('status', None),
         "eanCode": row.get('eanCode', None),
         "preferred": row.get('preferred', None),
-        "price": row.get('price', None),
-        "deliveryTime": row.get('deliveryTime', None) if row.get('deliveryTime', None) not in (None, 0) else None,
+        "price": nan_to_none(row.get('price', None)),
+        "deliveryTime": delivery_time,
         "productId": row.get('productId', None),
         "supplierId": row.get('supplierId', None),
-        "lotSize": row.get('lotSize', None),
-        "minimumPurchaseQuantity": row.get('minimumPurchaseQuantity', None),
-        "weight": row.get('weight', None),
-        "volume": row.get('volume', None),
+        "lotSize": nan_to_none(row.get('lotSize', None)),
+        "minimumPurchaseQuantity": nan_to_none(row.get('minimumPurchaseQuantity', None)),
+        "weight": nan_to_none(row.get('weight', None)),
+        "volume": nan_to_none(row.get('volume', None)),
+        "freeStock": nan_to_none(row.get('freeStock', None)),
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
-    
-    #if row.get == "" or empty or none, then remove the key from the payload
-    #supplier_product = {k: v for k, v in supplier_product.items() if v is not None and v != ""}
     #validating and cleaning the product payload
     supplier_product = SupplierProduct(**supplier_product)
     supplier_product_payload = clean_payload(supplier_product.dict())
@@ -96,7 +116,7 @@ def get_sell_order_withlines_payload(row):
         "remoteId": row.get('remoteId', None),
         "placed": row.get('placed', None),
         "orderLines": row.get('lines', None),
-        "completed": row.get('completed', None),
+        "completed": nan_to_none(row.get('completed', None)),
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
 
@@ -143,6 +163,7 @@ def get_buy_order_payload(row):
         "placed": row.get('placed', None),
         "totalValue": row.get('totalValue', None),
         "completed": nan_to_none(row.get('completed', None)),
+        "expectedDeliveryDate": nan_to_none(row.get('expectedDeliveryDate', None)),
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
 
@@ -160,7 +181,7 @@ def get_buy_order_line_payload(row):
         "subtotalValue": row.get('subtotalValue', None),
         "buyOrderId": row.get('buyOrderId', None),
         #"buyOrderId": int(float(row['buyOrderId'])),
-        "expectedDeliveryDate": row.get('expectedDeliveryDate', None),
+        "expectedDeliveryDate": nan_to_none(row.get('expectedDeliveryDate', None)),
         "remoteId": row.get('remoteId', None),
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
     }

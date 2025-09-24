@@ -1,6 +1,5 @@
 import os
 import pandas as pd
-import re
 
 def get_snapshot(stream, snapshot_dir, converters={}):
     if os.path.isfile(f"{snapshot_dir}/{stream}.snapshot.csv"):
@@ -75,9 +74,6 @@ def concat_columns(df, columns, sep='|'):
     # Select the specified columns and convert them to strings
     selected = df[columns].astype(str)
     
-    #order the columns alphabetically
-    selected = selected.reindex(sorted(selected.columns), axis=1)
-    
     # Concatenate the selected columns for each row
     concatenated = selected.apply(lambda x: sep.join(x), axis=1)
     return concatenated
@@ -100,11 +96,10 @@ def round_to_0(value):
     else:
         value = round(float(value), 2)
         return int(value)
-
+    
 # set NaN values to None on final payloads
 def nan_to_none(value):
     return None if pd.isna(value) else value
-
 
 # Function to validate EAN codes
 def validate_attribute(value):
@@ -112,17 +107,6 @@ def validate_attribute(value):
         return str(value)
     else:
         return None
-    
-def extract_email(line):
-    # Regular expression pattern for matching email addresses
-    pattern = r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b'
-    # Find all email addresses in the line
-    emails = re.findall(pattern, line)
-    # Return the first valid email found (if any)
-    for email in emails:
-        if re.match(pattern, email):
-            return email
-    return ""  # Return None if no valid email found
 
 def convert_to_bool(val):
     if isinstance(val, bool):
@@ -134,22 +118,25 @@ def convert_to_bool(val):
             return False
     return val
 
+# round numeric values to 0 decimal places except NaN, None, pd.NA
+def round_numeric_to_0(value):
+    if pd.isna(value):
+        return value  # leave as is (NaN, None, pd.NA)
+    if not value or not str(value).replace(".", "").replace("-", "").isnumeric():
+        return 0
+    elif float(value) > 9999999.99:
+        return 0
+    else:
+        value = round(float(value), 2)
+        return int(value)
 
-def int_converter(value):
-    try:
-        value_str = str(value).strip()
-
-        # Check if it's a decimal with only zeros after the point (like "000011111.0")
-        if re.match(r'^\d+\.\d+$', value_str):
-            integer_part, decimal_part = value_str.split('.')
-            if decimal_part == "0" or re.match(r'^0+$', decimal_part):
-                return integer_part  # Keep leading zeros, just remove .0
-            else:
-                return value_str.rstrip('0').rstrip('.')  # Case like "123.450" -> "123.45"
-        else:
-            # Return original value if it's not a float-like string
-            return value_str
-
-    except (ValueError, TypeError):
-        # If something goes wrong (bad type etc.), just return the original value as string
-        return str(value)
+# round numeric values to 2 decimal places except NaN, None, pd.NA
+def round_numeric_to_2(value):
+    if pd.isna(value):
+        return value  # leave as is (NaN, None, pd.NA)
+    if not value or not str(value).replace(".", "").replace("-", "").isnumeric():
+        return 0
+    elif float(value) > 9999999.99:
+        return 0
+    else:
+        return round(float(value), 2)

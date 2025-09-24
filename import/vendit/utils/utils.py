@@ -1,4 +1,3 @@
-import math
 import pandas as pd
 from datetime import datetime
 
@@ -41,10 +40,7 @@ def clean_payload(item):
     return output
 
 def clean_dict_items(dict, value=None):
-    #return {k: v for k, v in dict.items() if v is not None}
-    return {k: v for k, v in dict.items() 
-            if v is not None and not 
-            (isinstance(v, float) and math.isnan(v))}
+    return {k: v for k, v in dict.items() if v is not None}
 
 def get_row_value(row, map, name):
     if map.get(name) is None:
