@@ -77,7 +77,6 @@ def get_supplier_payload(row):
 
 
 def get_supplier_product_payload(row):
-
     supplier_product = {
         "name": row.get('name', None),
         "remoteId": row.get('remoteId', None),
