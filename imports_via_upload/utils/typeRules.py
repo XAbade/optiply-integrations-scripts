@@ -22,7 +22,10 @@ def is_integer(value, meta):
 
 def is_float(value, meta):
     try:
-        float(value)
+        # Accept values like "x,x" as floats by replacing comma with dot
+        if isinstance(value, str):
+            value = value.replace(",", ".")
+        float_val = float(value)
         return None
     except (ValueError, TypeError):
         return "Value must be a float"
@@ -57,6 +60,11 @@ def is_date(value, meta):
 def is_datetime(value, meta):
     fmt = meta.get("error", {}).get("format", "YYYY-MM-DDTHH:mm:ssZ")
     fmt = fmt.replace("YYYY", "%Y").replace("MM", "%m").replace("DD", "%d").replace("HH", "%H").replace("mm", "%M").replace("ss", "%S").replace("Z", "Z")
+    
+    # If value looks like just a date (YYYY-MM-DD), append time components
+    if isinstance(value, str) and re.match(r'^\d{4}-\d{2}-\d{2}$', value):
+        value = value + "T00:00:00"
+    
     try:
         # If Z is present, strip and check manually
         if value.endswith("Z"):
