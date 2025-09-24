@@ -572,7 +572,7 @@ if new_products is not None and not new_products.empty:
                             "price": row["price"],
                             "name": row["name"],
                             "skuCode": row["skuCode"],
-                            "stockLevel": int(row["stockLevel"]),
+                            "stockLevel": int(float(row["stockLevel"])),
                             "articleCode": row["articleCode"],
                             "eanCode":row["eanCode"],
                             "unlimitedStock": row["unlimitedStock"],
@@ -593,6 +593,7 @@ if new_products is not None and not new_products.empty:
             # Keeping the data for the new products
             new_products_.loc[i, "optiply_id"] = str(response.json()["data"]["id"])
             new_products_.loc[i, "optiply_uuid"] = str(response.json()["data"]["attributes"]["uuid"])
+            
     except:
         raise Exception(
             f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
@@ -637,6 +638,7 @@ if update_products is not None:
     update_products["price"] = update_products["price"].apply(check_price)
     #set optiply_id to int
     update_products["optiply_id"] = update_products["optiply_id"].apply(try_convert_to_int)
+    update_products["response_code"] = None
     if "optiply_uuid" in update_products.columns:
         update_products["optiply_uuid"] = None
 
@@ -657,7 +659,7 @@ if update_products is not None:
                                     "price": row["price"],
                                     "name": row["name"],
                                     "skuCode": row["skuCode"],
-                                    "stockLevel": int(row["stockLevel"]),
+                                    "stockLevel": int(float(row["stockLevel"])),
                                     "articleCode": row["articleCode"],
                                     "eanCode": row["eanCode"],
                                     "status": row["status"],
@@ -676,6 +678,7 @@ if update_products is not None:
             # Send the updated product
             response = auth._request("PATCH", url=url, data=payload)
             update_products.loc[i, "optiply_uuid"] = str(response.json()["data"]["attributes"]["uuid"])
+            update_products.loc[i, "response_code"] = response.status_code
             if response.status_code == 404:
                 #add line i to update_products_404
                 update_products_404 = update_products_404.append(row, ignore_index=True)
@@ -686,6 +689,10 @@ if update_products is not None:
             f"ETL FAILED WHILE POSTING RECORDS -- SNAPSHOTTING POSTED RECORDS"
         )
     finally:
+        # keep only records where response code is 200 and drop unnecessary columns
+        update_products = update_products[update_products["response_code"] == 200]
+        # drop columns response_code
+        update_products = update_products.drop(columns=["response_code"])
         # Appending product information on optiply_products table
         snapshot_records(update_products, "products", SNAPSHOT_DIR, pk="articleCode")
         del update_products
@@ -1232,7 +1239,11 @@ if supplier_products_snapshot is not None and supplier_products is not None:
     )
     #rename optiply_id to product_OP_id
     supplier_products = supplier_products.rename(columns={"optiply_id": "product_OP_id"})
+    
 
+    #make sure optiply_id is int
+    supplier_products["product_OP_id"] = supplier_products["product_OP_id"].apply(integer_converter)
+    supprod_for_delete["product_OP_id"] = supprod_for_delete["product_OP_id"].apply(integer_converter)
     supprod_for_delete = supprod_for_delete[supprod_for_delete["product_OP_id"].isin(supplier_products["product_OP_id"])]
     supprod_for_delete = supprod_for_delete[~supprod_for_delete["supprod_id"].isin(supplier_products["supprod_id"])]
     #drop product_OP_id column from supplier_products
