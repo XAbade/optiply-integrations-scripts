@@ -6,11 +6,6 @@ import json
 import pandas as pd
 import random
 import logging
-import uuid 
-optiply_base_url = os.environ.get('optiply_base_url', 'https://api.optiply.com/v1')
-optiply_dashboard_url = os.environ.get('optiply_dashboard_url', 'https://dashboard.optiply.nl/api')
-print("optiply_base_url: ", optiply_base_url)
-print("optiply_dashboard_url: ", optiply_dashboard_url)
 logging.getLogger('backoff').setLevel(logging.CRITICAL)
 
 class OptiplyAuthenticator:
@@ -51,7 +46,7 @@ class OptiplyAuthenticator:
     def get_access(self):
 
         print(self.config)
-        url = f"{optiply_dashboard_url}/auth/oauth/token?grant_type=password"
+        url = "https://dashboard.optiply.nl/api/auth/oauth/token?grant_type=password"
 
         data = {
             "username": self.config.get("username"),
@@ -167,7 +162,13 @@ class OptiplyAuthenticator:
 
         # If the status of the response is not a success code, we raise an Exception
         # TODO: Will this cause an issue because of the backoff?
-        if response.status_code not in [200, 201, 204, 409] or (response.status_code == 404 and method == 'DELETE' and ('supplierProducts' in kwargs.get("url"))):
+        if (
+            response.status_code not in [200, 201, 204, 409]
+            # this error is specific for SuppliersProducts that might already been deleted form the customer in our FE OR if is a sellOrder
+            and not (response.status_code == 404 and method == 'POST' and ('sellOrders' in kwargs.get("url")))
+            and not (response.status_code == 404 and method == 'POST' and ('sellOrderLines' in kwargs.get("url")))
+
+        ):
             raise Exception(response.text)
         return response
 
@@ -233,7 +234,7 @@ class OptiplyAuthenticator:
     def check_access(self):
         """Returns True if the token is valid, false if it's not"""
         # Dummy endpoit to check access
-        url = f"{optiply_base_url}/products?page[limit]=1&page[offset]=0"
+        url = "https://api.optiply.com/v1/products?page[limit]=1&page[offset]=0"
         response = self._request("GET", url=url)
 
         if response.status_code == 200:
@@ -245,4 +246,4 @@ class OptiplyAuthenticator:
 
 class FakeResponse(requests.Response):
     def json(self, **kwargs):
-        return {"data": {"id": random.randint(0, 1e10),"attributes": {"uuid": str(uuid.uuid4())}}}
+        return {"data": {"id": random.randint(0, 1e10)}}
