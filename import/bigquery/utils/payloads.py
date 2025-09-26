@@ -79,19 +79,30 @@ def get_supplier_payload(row):
 def get_supplier_product_payload(row):
     # if lotSize=0, set to None
     lotSize = row.get('lotSize', None)
-    lotSize = int(float(lotSize))
-    if lotSize != None and lotSize > 0:
-        lotSize = lotSize
-    else: 
-        lotSize = None
+    if lotSize != None:
+        lotSize = int(float(lotSize))
+        if lotSize > 0:
+            lotSize = lotSize
+        else: 
+            lotSize = None
 
     # if minimumPurchaseQuantity=0, set to None
     minimumPurchaseQuantity = row.get('minimumPurchaseQuantity', None)
-    minimumPurchaseQuantity = int(float(minimumPurchaseQuantity))
-    if minimumPurchaseQuantity != None and minimumPurchaseQuantity > 0:
-        minimumPurchaseQuantity = minimumPurchaseQuantity
-    else: 
-        minimumPurchaseQuantity = None
+    if minimumPurchaseQuantity != None:
+        minimumPurchaseQuantity = int(float(minimumPurchaseQuantity))
+        if minimumPurchaseQuantity > 0:
+            minimumPurchaseQuantity = minimumPurchaseQuantity
+        else: 
+            minimumPurchaseQuantity = None
+
+    # if minimumPurchaseQuantity=0, set to None
+    deliveryTime = row.get('deliveryTime', None)
+    if deliveryTime != None:
+        deliveryTime = int(float(deliveryTime))
+        if deliveryTime > 0:
+            deliveryTime = deliveryTime
+        else: 
+            deliveryTime = None
 
     supplier_product= {
         "name": row.get('name', None),
@@ -102,7 +113,7 @@ def get_supplier_product_payload(row):
         "eanCode": row.get('eanCode', None),
         "preferred": row.get('preferred', None),
         "price": nan_to_none(row.get('price', None)),
-        "deliveryTime": nan_to_none(row.get('deliveryTime', None)),
+        "deliveryTime": deliveryTime,
         "productId": row.get('productId', None),
         "supplierId": row.get('supplierId', None),
         #"lotSize": nan_to_none(row.get('lotSize', None)),
@@ -117,6 +128,7 @@ def get_supplier_product_payload(row):
     #validating and cleaning the product payload
     supplier_product = SupplierProduct(**supplier_product)
     supplier_product_payload = clean_payload(supplier_product.dict())
+    del lotSize, minimumPurchaseQuantity, deliveryTime
     return supplier_product_payload
 
 
