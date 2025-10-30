@@ -21,11 +21,11 @@ def get_product_payload(row):
         "createdAtRemote": None if pd.isna(row.get('created_at')) else row.get('created_at'),
         "notBeingBought": None if 'notBeingBought' not in row else bool(row['notBeingBought']),
         "stockMeasurementUnit" : row.get('stockMeasurementUnit', None),
-        "maximumStock": nan_to_none (row.get('maximumStock')),
-        "manualServiceLevel": row.get('manualServiceLevel', None),
+        # "maximumStock": nan_to_none (row.get('maximumStock')),
+        # "manualServiceLevel": row.get('manualServiceLevel', None),
         "resumingPurchase":None if pd.isna(row.get('resumingPurchase')) else (row.get('resumingPurchase')),
         "ignored" : row.get('ignored', None),
-        "minimumStock": nan_to_none (row.get('minimumStock')),
+        # "minimumStock": nan_to_none (row.get('minimumStock')),
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
 
@@ -118,7 +118,7 @@ def get_sell_order_withlines_payload(row):
         "remoteId": row.get('remoteId', None),
         "placed": row.get('placed', None),
         "orderLines": row.get('lines', None),
-        "completed": row.get('completed', None),
+        "completed": nan_to_none(row.get('completed', None)),
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
 
