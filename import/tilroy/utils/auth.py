@@ -5,11 +5,7 @@ import backoff
 import json
 import pandas as pd
 import random
-import uuid
-optiply_base_url = os.environ.get('optiply_base_url', 'https://api.optiply.com/v1')
-optiply_base_dashboard_url = os.environ.get('optiply_dashboard_url', 'https://dashboard.optiply.nl/api')
-print("optiply_base_url: ", optiply_base_url)
-print("optiply_base_dashboard_url: ", optiply_base_dashboard_url)
+
 
 class OptiplyAuthenticator:
     def __init__(self, credentials, dir_path, output_dir) -> None:
@@ -47,7 +43,9 @@ class OptiplyAuthenticator:
         return False
 
     def get_access(self):
-        url = f"{optiply_base_dashboard_url}/auth/oauth/token?grant_type=password"
+
+        print(self.config)
+        url = "https://dashboard.optiply.nl/api/auth/oauth/token?grant_type=password"
 
         data = {
             "username": self.config.get("username"),
@@ -193,7 +191,7 @@ class OptiplyAuthenticator:
     def check_access(self):
         """Returns True if the token is valid, false if it's not"""
         # Dummy endpoit to check access
-        url = f"{optiply_base_url}/products?page[limit]=1&page[offset]=0"
+        url = "https://api.optiply.com/v1/products?page[limit]=1&page[offset]=0"
         response = self._request("GET", url=url)
 
         if response.status_code == 200:
@@ -243,4 +241,4 @@ class OptiplyAuthenticator:
 
 class FakeResponse(requests.Response):
     def json(self, **kwargs):
-        return {"data": {"id": random.randint(0, 1e10),"attributes": {"uuid": str(uuid.uuid4())}}}
+        return {"data": {"id": random.randint(0, 1e10)}}

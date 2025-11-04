@@ -1,7 +1,5 @@
 import os
 import pandas as pd
-import gluestick as gs
-
 
 def get_snapshot(stream, snapshot_dir, converters={}):
     if os.path.isfile(f"{snapshot_dir}/{stream}.snapshot.csv"):
@@ -89,17 +87,6 @@ def round_to_2(value):
     else:
         return round(float(value), 2)
 
-def round_to_2_none(value):
-    if pd.isna(value) or not str(value).replace(".", "").replace("-", "").isnumeric():
-        return None  # ✅ this avoids sending 0.0
-    try:
-        value = float(value)
-        if value > 9999999.99:
-            return None  # ✅ too large? skip
-        return round(value, 2)
-    except:
-        return None
-
 # check Stock values - round to integer
 def round_to_0(value):
     if pd.isna(value) or not value or not str(value).replace(".", "").replace("-", "").isnumeric():
@@ -109,17 +96,6 @@ def round_to_0(value):
     else:
         value = round(float(value), 2)
         return int(value)
-
-def round_or_none(value):
-    if pd.isna(value):
-        return None
-    try:
-        val = float(value)
-        if val > 9999999.99:  # API limit
-            return None
-        return int(round(val))
-    except (ValueError, TypeError):
-        return None
     
 # set NaN values to None on final payloads
 def nan_to_none(value):
@@ -142,6 +118,25 @@ def convert_to_bool(val):
             return False
     return val
 
-def safe_get_int(row, field):
-    val = row.get(field, None)
-    return None if pd.isna(val) else int(val)
+# round numeric values to 0 decimal places except NaN, None, pd.NA
+def round_numeric_to_0(value):
+    if pd.isna(value):
+        return value  # leave as is (NaN, None, pd.NA)
+    if not value or not str(value).replace(".", "").replace("-", "").isnumeric():
+        return 0
+    elif float(value) > 9999999.99:
+        return 0
+    else:
+        value = round(float(value), 2)
+        return int(value)
+
+# round numeric values to 2 decimal places except NaN, None, pd.NA
+def round_numeric_to_2(value):
+    if pd.isna(value):
+        return value  # leave as is (NaN, None, pd.NA)
+    if not value or not str(value).replace(".", "").replace("-", "").isnumeric():
+        return 0
+    elif float(value) > 9999999.99:
+        return 0
+    else:
+        return round(float(value), 2)
