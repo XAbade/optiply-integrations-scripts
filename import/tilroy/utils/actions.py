@@ -1,12 +1,10 @@
 import json
 from utils.auth import OptiplyAuthenticator
-import os 
-optiply_base_url = os.environ.get('optiply_base_url', 'https://api.optiply.com/v1')
-print("optiply_base_url: ", optiply_base_url)
+
 # POST RECORDS TO OPTIPLY
 def post_optiply(api_creds, auth, payload, entity):
     #entity_url = entity.lower()
-    url = f"{optiply_base_url}/{entity}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+    url = f"https://api.optiply.com/v1/{entity}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
     # Preparing payload for the entity
     payload = json.dumps({
@@ -23,7 +21,7 @@ def post_optiply(api_creds, auth, payload, entity):
 # PATCH RECORDS TO OPTIPLY
 def patch_optiply(api_creds, auth, payload, optiply_id, entity):
     #entity_url = entity.lower()
-    url = f"{optiply_base_url}/{entity}/{optiply_id}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+    url = f"https://api.optiply.com/v1/{entity}/{optiply_id}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
     # Preparing payload for the entity
     payload = json.dumps({
@@ -40,7 +38,7 @@ def patch_optiply(api_creds, auth, payload, optiply_id, entity):
 # DELETE RECORDS TO OPTIPLY
 def delete_optiply(api_creds, auth, optiply_id, entity):
     #entity_url = entity.lower()
-    url = f"{optiply_base_url}/{entity}/{optiply_id}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
+    url = f"https://api.optiply.com/v1/{entity}/{optiply_id}?accountId={api_creds['account_id']}&couplingId={api_creds['couplingId']}"
 
     # Send the updated product
     response = auth._request("DELETE", url=url)
