@@ -5,7 +5,7 @@ import backoff
 import json
 import pandas as pd
 import random
-
+import uuid
 
 class OptiplyAuthenticator:
     def __init__(self, credentials, dir_path, output_dir) -> None:
@@ -241,4 +241,5 @@ class OptiplyAuthenticator:
 
 class FakeResponse(requests.Response):
     def json(self, **kwargs):
-        return {"data": {"id": random.randint(0, 1e10)}}
+        #return {"data": {"id": random.randint(0, 1e10)}}
+        return {"data": {"id": random.randint(0, 1e10),"attributes": {"uuid": str(uuid.uuid4())}}}
