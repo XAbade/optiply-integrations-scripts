@@ -1,5 +1,5 @@
 import datetime
-from utils.models import Product, ProductCompositions, Supplier, SupplierProduct, SellOrderWithLines, SellOrder, SellOrderLine, BuyOrder, BuyOrderLine, ReceiptLine
+from utils.models import Product, ProductCompositions, Supplier, SupplierProduct, SellOrderWithLines, SellOrder, SellOrderLine, BuyOrder, BuyOrderLine, ReceiptLine, Promotion, PromotionProduct
 from utils.utils import clean_payload#, get_row_value, get_status, str_to_datetime
 from utils.tools import nan_to_none
 
@@ -64,6 +64,7 @@ def get_supplier_payload(row):
         "remoteId": row.get('remoteId', None),
         "emails": row.get('emails', None),
         "emails": emails if len(emails) else None,
+        "ignored": row.get('ignored', None),
         "deliveryTime": nan_to_none(row.get('deliveryTime', None)),
         "fixedCosts": nan_to_none(row.get('fixedCosts', None)),
         "userReplenishmentPeriod": nan_to_none(row.get('userReplenishmentPeriod', None)),
@@ -197,3 +198,33 @@ def get_receipt_line_payload(row):
     receipt_line = ReceiptLine(**receipt_line)
     receipt_line_payload = clean_payload(receipt_line.dict())
     return receipt_line_payload
+
+def get_promotion_payload(row):
+    promotion = {
+        "name": row.get('name', None),
+        "startDate": row.get('startDate', None),
+        "endDate": row.get('endDate', None),
+        "upliftType": nan_to_none(row.get('upliftType', None)),
+        "upliftIncrease": nan_to_none(row.get('upliftIncrease', None)),
+        "enabled": row.get('enabled', None),
+        "entireShop": row.get('entireShop', None)
+    }
+
+    #validating and cleaning the product payload
+    promotion = Promotion(**promotion)
+    promotion_payload = clean_payload(promotion.dict())
+    return promotion_payload
+
+
+def get_promotion_product_payload(row):
+    promotion_product = {
+        "promotionId": row.get('promotionId', None),
+        "productId": row.get('productId', None),
+        "specificUpliftType": nan_to_none(row.get('specificUpliftType', None)),
+        "specificUpliftIncrease": nan_to_none(row.get('specificUpliftIncrease', None))
+    }
+
+    #validating and cleaning the product payload
+    promotion_product = PromotionProduct(**promotion_product)
+    promotion_product_payload = clean_payload(promotion_product.dict())
+    return promotion_product_payload

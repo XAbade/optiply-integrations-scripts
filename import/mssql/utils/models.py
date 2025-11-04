@@ -30,6 +30,7 @@ class Supplier(BaseModel):
     name: str
     remoteId: str
     emails: Optional[List[str]]
+    ignored: Optional[bool]
     deliveryTime: Optional[int]
     fixedCosts: Optional[float] # Round to 2 decimal places
     remoteDataSyncedToDate: datetime
@@ -99,3 +100,18 @@ class ReceiptLine(BaseModel):
     buyOrderLineId: str
     remoteId: Optional[str]
     remoteDataSyncedToDate: Optional[datetime]
+
+class Promotion(BaseModel):
+    name: str
+    startDate: datetime
+    endDate: datetime
+    upliftType: Optional[str]
+    upliftIncrease: Optional[int]
+    enabled: Optional[bool]
+    entireShop: Optional[bool]
+
+class PromotionProduct(BaseModel):
+    promotionId: str
+    productId: str
+    specificUpliftType: Optional[str]
+    specificUpliftIncrease: Optional[int]
