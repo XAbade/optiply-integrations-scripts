@@ -118,7 +118,7 @@ def get_sell_order_withlines_payload(row):
         "remoteId": row.get('remoteId', None),
         "placed": row.get('placed', None),
         "orderLines": row.get('lines', None),
-        "completed": row.get('completed', None),
+        "completed": nan_to_none(row.get('completed', None)),
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
 
