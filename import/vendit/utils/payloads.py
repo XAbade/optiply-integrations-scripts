@@ -77,15 +77,7 @@ def get_supplier_payload(row):
 
 
 def get_supplier_product_payload(row):
-    delivery_time = nan_to_none(row.get('deliveryTime', None))
-    if delivery_time is not None:
-        try:
-            if float(delivery_time) <= 1:
-                delivery_time = None
-        except (ValueError, TypeError):
-            delivery_time = None
-
-    supplier_product = {
+    supplier_product= {
         "name": row.get('name', None),
         "remoteId": row.get('remoteId', None),
         "skuCode": row.get('skuCode', None),
@@ -94,7 +86,7 @@ def get_supplier_product_payload(row):
         "eanCode": row.get('eanCode', None),
         "preferred": row.get('preferred', None),
         "price": nan_to_none(row.get('price', None)),
-        "deliveryTime": delivery_time,
+        "deliveryTime": nan_to_none(row.get('deliveryTime', None)),
         "productId": row.get('productId', None),
         "supplierId": row.get('supplierId', None),
         "lotSize": nan_to_none(row.get('lotSize', None)),
