@@ -149,3 +149,34 @@ def update_and_snapshot(stream_data:pd.DataFrame, stream, snapshot_dir, pk="id")
 
     return_data = new_records,updated_records
     return return_data
+
+
+# --- Debug only - Slack notification ---
+import requests
+import json
+import os
+
+def send_slack_notification(tenant_id: str, entity_name: str, number_of_records: int):
+    # Construct the message payload using an f-string
+    message = {
+        "text": f":rotating_light: EXPORT ETL {tenant_id}! New {entity_name}: {number_of_records} records have been exported."
+    }
+
+    # This will send a message to the Slack Xavier Abade
+    slack_webhook_url = "https://hooks.slack.com/services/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"
+
+    try:
+        # Send the POST request to the webhook URL
+        response = requests.post(
+            slack_webhook_url, 
+            data=json.dumps(message), 
+            headers={'Content-Type': 'application/json'}
+        )
+
+        # Raise an exception if the request was unsuccessful
+        response.raise_for_status()
+
+        print("Message sent successfully!")
+
+    except requests.exceptions.RequestException as e:
+        print(f"Failed to send message: {e}")
