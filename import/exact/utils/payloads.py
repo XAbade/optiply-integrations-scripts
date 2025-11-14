@@ -145,8 +145,6 @@ def get_supplier_product_payload(row, map, useMOQ, useLOT, sync_leadTime_supProd
     return supplier_product_payload
 
 def get_sell_order_payload(row, map):
-    placed = get_row_value(row, map, "placed")
-    completed = get_row_value(row, map, "completed")
     if not get_row_value(row, map, "totalValue"):
         total_value = 0
     else:
@@ -154,8 +152,8 @@ def get_sell_order_payload(row, map):
     sell_order = {
         "totalValue": total_value,
         "remoteId": get_row_value(row, map, "remoteId"),
-        "placed": str_to_datetime(placed),
-        "completed": str_to_datetime(completed),
+        "placed": get_row_value(row, map, "placed"),
+        "completed": get_row_value(row, map, "completed"),
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
             "%Y-%m-%dT%H:%M:%SZ"
         ),
