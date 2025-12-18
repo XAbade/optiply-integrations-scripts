@@ -26,5 +26,8 @@
     "map_sellOrdersPOS": true,
     "map_lotSizes": true,
     "bo_completed_on_receipt": true,
-    "company_ids": "2"
+    "company_ids": "2",
+    "stocks_company_ids": "",
+    "sellorders_company_ids": "",
+    "buyorders_company_ids": ""
 }
