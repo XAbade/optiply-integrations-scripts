@@ -140,3 +140,14 @@ def round_numeric_to_2(value):
         return 0
     else:
         return round(float(value), 2)
+
+# round to 2 decimal places, return None for invalid values
+def round_to_2_none(value):
+    if pd.isna(value) or value is None:
+        return None
+    if not value or not str(value).replace(".", "").replace("-", "").isnumeric():
+        return None
+    elif float(value) > 9999999.99:
+        return None
+    else:
+        return round(float(value), 2)
