@@ -1,7 +1,32 @@
 import os
 import pandas as pd
 import requests
-import hashlib 
+import hashlib
+
+
+def send_slack_notification(tenant_id, entity_name, number_of_records):
+    """
+    Send a Slack notification for debugging/monitoring purposes.
+    Uses SLACK_WEBHOOK_URL environment variable if available.
+    """
+    webhook_url = os.environ.get('SLACK_WEBHOOK_URL')
+    
+    if not webhook_url:
+        print(f"[Slack] No webhook configured. Would notify: tenant={tenant_id}, entity={entity_name}, records={number_of_records}")
+        return
+    
+    message = {
+        "text": f"🔔 ETL Notification\n• Tenant: {tenant_id}\n• Entity: {entity_name}\n• Records: {number_of_records}"
+    }
+    
+    try:
+        response = requests.post(webhook_url, json=message, timeout=10)
+        if response.status_code == 200:
+            print(f"[Slack] Notification sent: {entity_name} ({number_of_records} records)")
+        else:
+            print(f"[Slack] Failed to send notification: {response.status_code}")
+    except Exception as e:
+        print(f"[Slack] Error sending notification: {e}") 
 
 #def get_snaphot(stream,snapshot_dir):
 def get_snaphot(stream,snapshot_dir, converters={}):
