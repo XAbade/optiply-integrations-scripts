@@ -1,4 +1,4 @@
 env: production.hotglue.optiply.nl
 flow: p6BFCREDz
 tap: zoho-inventory
-tenant: 1138
+tenant: default
