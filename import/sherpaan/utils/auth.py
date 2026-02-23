@@ -5,6 +5,9 @@ import backoff
 import json
 import pandas as pd
 import random
+import logging
+import uuid
+logging.getLogger('backoff').setLevel(logging.CRITICAL)
 
 optiply_base_url = os.environ.get('optiply_base_url', 'https://api.optiply.com/v1')
 optiply_dashboard_url = os.environ.get('optiply_dashboard_url', 'https://dashboard.optiply.nl/api')
@@ -146,7 +149,7 @@ class OptiplyAuthenticator:
                 }
             )
 
-        response = requests.request(method, **kwargs)
+        response = requests.request(method, **kwargs, timeout=300)
         # Log the response status code
         print(f"STATUS CODE {response.status_code}")
 
@@ -247,4 +250,4 @@ class OptiplyAuthenticator:
 
 class FakeResponse(requests.Response):
     def json(self, **kwargs):
-        return {"data": {"id": random.randint(0, 1e10)}}
+        return {"data": {"id": random.randint(0, 1e10),"attributes": {"uuid": str(uuid.uuid4())}}}
