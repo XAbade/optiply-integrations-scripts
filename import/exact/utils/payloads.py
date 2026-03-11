@@ -41,6 +41,7 @@ def get_product_compositions_payload(row, map):
         "partQuantity": part_quantity,
         "remoteId": get_row_value(row, map, "remoteId"),
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "batchQuantity": get_row_value(row, map, "batchQuantity"),
     }
 
     #validating and cleaning the product payload
