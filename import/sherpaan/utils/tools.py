@@ -1,5 +1,6 @@
 import os
 import pandas as pd
+import json
 
 def get_snapshot(stream, snapshot_dir, converters={}):
     if os.path.isfile(f"{snapshot_dir}/{stream}.snapshot.csv"):
@@ -140,3 +141,85 @@ def round_numeric_to_2(value):
         return 0
     else:
         return round(float(value), 2)
+
+###--------- CUSTOM MAPPINGS ---------###
+# Get custom mappings from config.json
+def get_custom_mappings():
+    CONFIG_PATH = "./config.json"
+    if not os.path.exists(CONFIG_PATH):
+        raise Exception("No 'config.json' provided.")
+
+    # 1. Load the original data
+    with open(CONFIG_PATH, "r") as f:
+        config = json.load(f)
+
+    # 2. Recursive function to physically delete keys with null values
+    def scrub_none_values(obj):
+        if isinstance(obj, dict):
+            for key in list(obj.keys()):
+                if obj[key] is None:
+                    del obj[key]
+                else:
+                    scrub_none_values(obj[key])
+        elif isinstance(obj, list):
+            for item in obj:
+                scrub_none_values(item)
+
+    scrub_none_values(config)
+
+    # 3. Overwrite config.json with the cleaned data
+    with open(CONFIG_PATH, "w") as f:
+        # indent=4 keeps the file human-readable
+        json.dump(config, f, indent=4)
+
+    # 4. Extract mappings for return
+    custom_mapping_data = config.get("custom_mappings", {})
+    
+    prod_key = next((k for k in custom_mapping_data if k.startswith("products")), None)
+    sup_key = next((k for k in custom_mapping_data if k.startswith("suppliers")), None)
+    supp_key = next((k for k in custom_mapping_data if k.startswith("supplier_products")), None)
+
+    # Assign mappings; return None if they are empty {}
+    custom_product_mapping = custom_mapping_data.get(prod_key) if prod_key else None
+    if not custom_product_mapping:
+        custom_product_mapping = None
+
+    custom_supplier_mapping = custom_mapping_data.get(sup_key) if sup_key else None
+    if not custom_supplier_mapping:
+        custom_supplier_mapping = None
+
+    custom_supplier_product_mapping = custom_mapping_data.get(supp_key) if supp_key else None
+    if not custom_supplier_product_mapping:
+        custom_supplier_product_mapping = None
+
+    return custom_product_mapping, custom_supplier_mapping, custom_supplier_product_mapping
+
+# Apply custom mapping to input data
+def apply_final_mapping(input_data, base_mapping, custom_mapping=None):
+    """
+    Merges mappings and transforms input data into a structured DataFrame.
+    Returns None if no data is available or result is empty.
+    """
+    # 1. Merge standard and custom mappings
+    # If custom_mapping exists, it overrides base_mapping keys
+    if custom_mapping:
+        final_mapping = {
+            key: custom_mapping.get(key, value) 
+            for key, value in base_mapping.items()
+        }
+    else:
+        final_mapping = base_mapping
+
+    # 2. Process the sync data
+    if input_data is not None and not input_data.empty:
+        # Create new DataFrame using the final mapping
+        # This maps: target_column = input_data[source_column]
+        result_df = pd.DataFrame()
+        for final_col, source_col in final_mapping.items():
+            if source_col in input_data.columns:
+                result_df[final_col] = input_data[source_col]
+        
+        # Return None if the resulting DataFrame is empty
+        return result_df if not result_df.empty else None
+    
+    return None
