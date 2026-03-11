@@ -2,11 +2,14 @@ import os
 import requests
 import datetime
 import backoff
+import backoff._decorator
 import json
 import pandas as pd
 import random
 import logging
 import uuid
+# Patch backoff to work inside Jupyter's async event loop
+backoff._decorator._is_event_loop = lambda: False
 logging.getLogger('backoff').setLevel(logging.CRITICAL)
 optiply_base_url = os.environ.get('optiply_base_url', 'https://api.optiply.com/v1')
 optiply_dashboard_url = os.environ.get('optiply_dashboard_url', 'https://dashboard.optiply.nl/api')
