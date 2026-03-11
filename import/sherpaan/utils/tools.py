@@ -1,7 +1,9 @@
 import os
 import pandas as pd
 import json
+from datetime import datetime
 
+###--------- SNAPSHOT FUNCTIONS ---------###
 def get_snapshot(stream, snapshot_dir, converters={}):
     if os.path.isfile(f"{snapshot_dir}/{stream}.snapshot.csv"):
         snapshot = pd.read_csv(f"{snapshot_dir}/{stream}.snapshot.csv", converters=converters, dtype="object")
@@ -53,6 +55,27 @@ def snapshot_records(stream_data, stream, snapshot_dir, pk="id", return_full=Fal
         return_data = stream_data
 
     return return_data
+
+
+# Utils functions
+def clean_payload(item):
+    item = clean_dict_items(item)
+    output = {}
+    for k, v in item.items():
+        if isinstance(v, datetime):
+            dt_str = v.strftime("%Y-%m-%dT%H:%M:%SZ")
+            if len(dt_str) > 20:
+                output[k] = f"{dt_str[:-2]}:{dt_str[-2:]}"
+            else:
+                output[k] = dt_str
+        elif isinstance(v, dict):
+            output[k] = clean_payload(v)
+        else:
+            output[k] = v
+    return output
+
+def clean_dict_items(dict, value=None):
+    return {k: v for k, v in dict.items() if v is not None}
 
 
 # Extract remoteID from an Optiply API response
