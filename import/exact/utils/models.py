@@ -24,6 +24,7 @@ class ProductCompositions(BaseModel):
     partQuantity: int
     remoteId: Optional[str]
     remoteDataSyncedToDate: datetime
+    batchQuantity: Optional[int]
 
 class Supplier(BaseModel):
     name: str
