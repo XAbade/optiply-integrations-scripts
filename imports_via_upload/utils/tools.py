@@ -1,4 +1,5 @@
 import os
+import importlib.util
 import pandas as pd
 import numpy as np
 
@@ -7,12 +8,10 @@ SNAPSHOT_PARQUET_SUFFIX = ".snapshot.parquet"
 
 
 def require_parquet_support():
-    try:
-        import pyarrow  # noqa: F401
-    except ImportError as exc:
+    if importlib.util.find_spec("pyarrow") is None:
         raise ImportError(
             "pyarrow is required for parquet snapshot support. Install it in the ETL runtime before running this notebook."
-        ) from exc
+        )
 
     return "pyarrow"
 
@@ -21,20 +20,24 @@ def _snapshot_path(stream, snapshot_dir, suffix):
     return os.path.join(snapshot_dir, f"{stream}{suffix}")
 
 
-def _infer_default_snapshot_format(snapshot_dir):
+def _infer_default_snapshot_format(stream, snapshot_dir):
     if not os.path.isdir(snapshot_dir):
         return "csv"
 
     csv_count = 0
     parquet_count = 0
+    stream_prefix = stream.rsplit("_", 1)[0] + "_"
 
     for file_name in os.listdir(snapshot_dir):
+        if not file_name.startswith(stream_prefix):
+            continue
+
         if file_name.endswith(SNAPSHOT_CSV_SUFFIX):
             csv_count += 1
         elif file_name.endswith(SNAPSHOT_PARQUET_SUFFIX):
             parquet_count += 1
 
-    if parquet_count > 0:
+    if parquet_count > 0 and importlib.util.find_spec("pyarrow") is not None:
         return "parquet"
 
     if csv_count > 0:
@@ -53,7 +56,7 @@ def _get_snapshot_storage(stream, snapshot_dir):
     if os.path.isfile(parquet_path):
         return "parquet", parquet_path
 
-    default_format = _infer_default_snapshot_format(snapshot_dir)
+    default_format = _infer_default_snapshot_format(stream, snapshot_dir)
     if default_format == "parquet":
         return "parquet", parquet_path
 
