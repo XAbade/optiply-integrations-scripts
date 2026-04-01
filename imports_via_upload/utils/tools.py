@@ -21,6 +21,28 @@ def _snapshot_path(stream, snapshot_dir, suffix):
     return os.path.join(snapshot_dir, f"{stream}{suffix}")
 
 
+def _infer_default_snapshot_format(snapshot_dir):
+    if not os.path.isdir(snapshot_dir):
+        return "csv"
+
+    csv_count = 0
+    parquet_count = 0
+
+    for file_name in os.listdir(snapshot_dir):
+        if file_name.endswith(SNAPSHOT_CSV_SUFFIX):
+            csv_count += 1
+        elif file_name.endswith(SNAPSHOT_PARQUET_SUFFIX):
+            parquet_count += 1
+
+    if parquet_count > 0:
+        return "parquet"
+
+    if csv_count > 0:
+        return "csv"
+
+    return "csv"
+
+
 def _get_snapshot_storage(stream, snapshot_dir):
     csv_path = _snapshot_path(stream, snapshot_dir, SNAPSHOT_CSV_SUFFIX)
     parquet_path = _snapshot_path(stream, snapshot_dir, SNAPSHOT_PARQUET_SUFFIX)
@@ -29,6 +51,10 @@ def _get_snapshot_storage(stream, snapshot_dir):
         return "csv", csv_path
 
     if os.path.isfile(parquet_path):
+        return "parquet", parquet_path
+
+    default_format = _infer_default_snapshot_format(snapshot_dir)
+    if default_format == "parquet":
         return "parquet", parquet_path
 
     return "csv", csv_path
