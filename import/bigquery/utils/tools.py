@@ -117,3 +117,26 @@ def convert_to_bool(val):
         elif val.lower() == 'false':
             return False
     return val
+
+# round numeric values to 0 decimal places except NaN, None, pd.NA
+def round_numeric_to_0(value):
+    if pd.isna(value):
+        return value  # leave as is (NaN, None, pd.NA)
+    if not value or not str(value).replace(".", "").replace("-", "").isnumeric():
+        return 0
+    elif float(value) > 9999999.99:
+        return 0
+    else:
+        value = round(float(value), 2)
+        return int(value)
+
+# round numeric values to 2 decimal places except NaN, None, pd.NA
+def round_numeric_to_2(value):
+    if pd.isna(value):
+        return value  # leave as is (NaN, None, pd.NA)
+    if not value or not str(value).replace(".", "").replace("-", "").isnumeric():
+        return 0
+    elif float(value) > 9999999.99:
+        return 0
+    else:
+        return round(float(value), 2)

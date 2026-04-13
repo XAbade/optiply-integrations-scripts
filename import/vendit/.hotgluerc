@@ -1,4 +1,4 @@
 env: dev.hotglue.optiply.nl
 flow: p6BFCREDz
-tap: shopify
+tap: vendit
 tenant: default
