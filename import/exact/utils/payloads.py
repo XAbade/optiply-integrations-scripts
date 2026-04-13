@@ -52,7 +52,10 @@ def get_product_compositions_payload(row, map):
 def get_supplier_payload(row, map, map_supplier_mail, sync_leadTime_suppliers):
     emails = []
     if map_supplier_mail and get_row_value(row, map, "emails"):
+        # TODO CHECK THIS LATER WITH XAVIER
         emails.append(get_row_value(row, map, "emails"))
+        if len(emails) > 0:
+            emails = [email.strip() for email in emails[0].split(",")]
 
     deliveryTime = None
     if sync_leadTime_suppliers and get_row_value(row, map, "deliveryTime"):
