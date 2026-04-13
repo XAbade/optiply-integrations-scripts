@@ -5,7 +5,7 @@ from pydantic import BaseModel
 
 class Product(BaseModel):
     name: str
-    unlimitedStock: bool
+    unlimitedStock: Optional[bool]
     stockLevel: int
     skuCode: Optional[str]
     eanCode: Optional[str]
@@ -31,13 +31,16 @@ class Supplier(BaseModel):
     remoteId: str
     emails: Optional[List[str]]
     deliveryTime: Optional[int]
+    fixedCosts: Optional[float] # Round to 2 decimal places
     remoteDataSyncedToDate: datetime
+    userReplenishmentPeriod: Optional[int]
 
 class SupplierProduct(BaseModel):
     name: str
     remoteId: str
     price: Optional[float] # Round to 2 decimal places
     skuCode: Optional[str]
+    articleCode: Optional[str]
     status: Optional[str] # enabled or disabled
     eanCode: Optional[str]
     lotSize: Optional[int]
@@ -49,6 +52,7 @@ class SupplierProduct(BaseModel):
     preferred: Optional[bool]
     weight: Optional[float] # in grams. Round to 2 decimal places
     volume: Optional[float] # in cubic centimeters. Round to 2 decimal places
+    freeStock: Optional[int]
 
 class SellOrderWithLines(BaseModel):
     totalValue: float # Round to 2 decimal places
@@ -78,6 +82,7 @@ class BuyOrder(BaseModel):
     totalValue: float # Round to 2 decimal places
     remoteDataSyncedToDate: Optional[datetime]
     completed: Optional[datetime]
+    expectedDeliveryDate: Optional[datetime]
 
 class BuyOrderLine(BaseModel):
     quantity: int
@@ -86,10 +91,30 @@ class BuyOrderLine(BaseModel):
     productId: int
     remoteId: Optional[str]
     remoteDataSyncedToDate: Optional[datetime]
+    expectedDeliveryDate: Optional[datetime]
 
 class ReceiptLine(BaseModel):
     occurred: datetime
     quantity: int
     buyOrderLineId: str
+    remoteId: Optional[str]
+    remoteDataSyncedToDate: Optional[datetime]
+
+class Promotion(BaseModel):
+    name: str
+    startDate: datetime
+    endDate: datetime
+    upliftType: Optional[str]
+    upliftIncrease: Optional[int]
+    enabled: Optional[bool]
+    entireShop: Optional[bool]
+    remoteId: Optional[str]
+    remoteDataSyncedToDate: Optional[datetime]
+
+class PromotionProduct(BaseModel):
+    promotionId: str
+    productId: str
+    specificUpliftType: Optional[str]
+    specificUpliftIncrease: Optional[int]
     remoteId: Optional[str]
     remoteDataSyncedToDate: Optional[datetime]
