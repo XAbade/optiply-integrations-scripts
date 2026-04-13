@@ -21,9 +21,7 @@ def get_product_payload(row, map, use_BOM_to_prodAssembled):
         "eanCode": clean_nan(get_row_value(row, map, "eanCode")),
         "assembled": prod_assembled,
         "stockMeasurementUnit": clean_nan(get_row_value(row, map, "unit")),
-        "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
-            "%Y-%m-%dT%H:%M:%SZ"
-        ),
+        "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
         "createdAtRemote": get_row_value(row, map, "createdAtRemote"),
     }
 
@@ -42,9 +40,8 @@ def get_product_compositions_payload(row, map):
         "partProductId": get_row_value(row, map, "partProductId"),
         "partQuantity": part_quantity,
         "remoteId": get_row_value(row, map, "remoteId"),
-        "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
-            "%Y-%m-%dT%H:%M:%SZ"
-        ),
+        "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "batchQuantity": get_row_value(row, map, "batchQuantity"),
     }
 
     #validating and cleaning the product payload
@@ -75,9 +72,7 @@ def get_supplier_payload(row, map, map_supplier_mail, sync_leadTime_suppliers):
         "emails": emails if len(emails) else None,
         #"deliveryTime": get_row_value(row, map, "deliveryTime")if sync_leadTime_suppliers else None,
         "deliveryTime": deliveryTime,
-        "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
-            "%Y-%m-%dT%H:%M:%SZ"
-        ),
+        "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
 
     #validating and cleaning the product payload
@@ -135,9 +130,7 @@ def get_supplier_product_payload(row, map, useMOQ, useLOT, sync_leadTime_supProd
         "supplierId": get_row_value(row, map, "supplierId"),
         "lotSize": lotSize,
         "minimumPurchaseQuantity": minimumPurchaseQuantity,
-        "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
-            "%Y-%m-%dT%H:%M:%SZ"
-        ),
+        "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
     #validating and cleaning the product payload
     supplier_product = SupplierProduct(**supplier_product)
@@ -145,8 +138,6 @@ def get_supplier_product_payload(row, map, useMOQ, useLOT, sync_leadTime_supProd
     return supplier_product_payload
 
 def get_sell_order_payload(row, map):
-    placed = get_row_value(row, map, "placed")
-    completed = get_row_value(row, map, "completed")
     if not get_row_value(row, map, "totalValue"):
         total_value = 0
     else:
@@ -154,11 +145,9 @@ def get_sell_order_payload(row, map):
     sell_order = {
         "totalValue": total_value,
         "remoteId": get_row_value(row, map, "remoteId"),
-        "placed": str_to_datetime(placed),
-        "completed": str_to_datetime(completed),
-        "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
-            "%Y-%m-%dT%H:%M:%SZ"
-        ),
+        "placed": get_row_value(row, map, "placed"),
+        "completed": get_row_value(row, map, "completed"),
+        "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
 
     #validating and cleaning the product payload
@@ -192,17 +181,9 @@ def get_buy_order_payload(row, map):
                         get_row_value(row, map, "BO_status_optiply") == "completed"
                     ) else None
 
-    # ShopOrders don't have a ReceiptStatus, so i force it to 8888 and i know from there that it is a ShopOrder
-    elif receipt_status == 8888:
-        completed = datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ") if (
-                        get_row_value(row, map, "BO_status_optiply") == "completed"
-                    ) else None
-
-    # normal buy orders
     else:
         completed = datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ") if (
-                        str(get_row_value(row, map, "OrderStatus")) in ["30", "40"] or 
-                        str(get_row_value(row, map, "ReceiptStatus")) in ["30", "40"]
+                        get_row_value(row, map, "BO_status_optiply") == "completed"
                     ) else None
 
     buy_order = {
@@ -210,9 +191,7 @@ def get_buy_order_payload(row, map):
         "supplierId": get_row_value(row, map, "supplierId"),
         "placed": get_row_value(row, map, "placed"),
         "totalValue": get_row_value(row, map, "totalValue"),
-        "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
-            "%Y-%m-%dT%H:%M:%SZ"
-        ),
+        "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
         "expectedDeliveryDate": get_row_value(row, map, "ReceiptDate"),
         "completed": completed
     }
@@ -231,9 +210,7 @@ def get_buy_order_line_payload(row, map):
         "buyOrderId":get_row_value(row, map, "buyOrderId"),
         "productId":get_row_value(row, map, "productId"),
         "remoteId": get_row_value(row, map, "remoteId"),
-        "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
-            "%Y-%m-%dT%H:%M:%SZ"
-        ),
+        "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
         "expectedDeliveryDate": get_row_value(row, map, "ReceiptDate")
     }
 
@@ -251,9 +228,7 @@ def get_receipt_line_payload(row, map):
         "quantity": quantity,
         "buyOrderLineId":get_row_value(row, map, "buyOrderLineId"),
         "remoteId": get_row_value(row, map, "remoteId"),
-        "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime(
-            "%Y-%m-%dT%H:%M:%SZ"
-        ),
+        "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
 
     #validating and cleaning the product payload
