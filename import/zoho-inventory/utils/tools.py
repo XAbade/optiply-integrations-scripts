@@ -55,6 +55,18 @@ def snapshot_records(stream_data, stream, snapshot_dir, pk="id", return_full=Fal
 
     return return_data
 
+
+def successful_patch_records(records, response_col="response_code", success_code=200):
+    if records is None:
+        return None
+
+    if response_col not in records.columns:
+        return records.iloc[0:0].copy()
+
+    successful_records = records[records[response_col] == success_code].copy()
+    return successful_records.drop(columns=[response_col])
+
+
 def integer_converter(row):
     if pd.isna(row):
         return np.nan
