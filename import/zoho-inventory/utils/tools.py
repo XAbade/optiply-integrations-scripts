@@ -56,14 +56,27 @@ def snapshot_records(stream_data, stream, snapshot_dir, pk="id", return_full=Fal
     return return_data
 
 
-def successful_patch_records(records, response_col="response_code", success_code=200):
+def is_success_request(code):
+    if pd.isna(code):
+        return False
+
+    try:
+        code = int(code)
+    except:
+        return False
+
+    return 200 <= code < 300
+
+
+def successful_patch_records(records, response_col="response_code"):
     if records is None:
         return None
 
     if response_col not in records.columns:
         return records.iloc[0:0].copy()
 
-    successful_records = records[records[response_col] == success_code].copy()
+    mask = records[response_col].apply(is_success_request).astype(bool)
+    successful_records = records[mask].copy()
     return successful_records.drop(columns=[response_col])
 
 
