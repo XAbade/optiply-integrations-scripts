@@ -1,4 +1,7 @@
 import os
+optiply_base_url = os.environ.get('optiply_base_url', 'https://api.optiply.com/v1')
+optiply_dashboard_url = os.environ.get('optiply_dashboard_url', 'https://dashboard.optiply.nl/api')
+
 import requests
 import datetime
 import backoff
@@ -45,7 +48,7 @@ class OptiplyAuthenticator:
     def get_access(self):
 
         print(self.config)
-        url = "https://dashboard.optiply.nl/api/auth/oauth/token?grant_type=password"
+        url = f"{optiply_dashboard_url}/auth/oauth/token?grant_type=password"
 
         data = {
             "username": self.config.get("username"),
@@ -192,7 +195,7 @@ class OptiplyAuthenticator:
     def check_access(self):
         """Returns True if the token is valid, false if it's not"""
         # Dummy endpoit to check access
-        url = "https://api.optiply.com/v1/products?page[limit]=1&page[offset]=0"
+        url = f"{optiply_base_url}/products?page[limit]=1&page[offset]=0"
         response = self._request("GET", url=url)
 
         if response.status_code == 200:
@@ -220,11 +223,11 @@ class OptiplyAuthenticator:
             # Getting the repsonse from the endpoint
             # print(parameters) # ancient loop debugging method
             response = self._request("GET", url=url,params=parameters)
-            paginate += 1 
+            paginate += 1
 
             if response.status_code == 200:
-                
-                # parsing the repsonse 
+
+                # parsing the repsonse
                 resp = response.json()
                 data += resp['data']
 
@@ -233,7 +236,7 @@ class OptiplyAuthenticator:
                     paginate = None
                 else:
                     parameters.update({"page[offset]": (paginate)*parameters['page[limit]']})
-                
+
             else:
                 raise Exception(response.text)
 
