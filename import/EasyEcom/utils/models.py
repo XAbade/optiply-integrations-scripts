@@ -6,7 +6,7 @@ from pydantic import BaseModel
 class Product(BaseModel):
     name: str
     unlimitedStock: bool
-    stockLevel: int
+    stockLevel: Optional[int]
     skuCode: Optional[str]
     eanCode: Optional[str]
     articleCode: Optional[str]
