@@ -43,9 +43,21 @@ def is_email(value, meta):
         return None
     return "Value must be a valid email"
 
+def normalize_enum_value(value):
+    if not isinstance(value, str):
+        return value
+    return re.sub(r"\s+", "_", value.strip()).lower()
+
+
+def normalize_enum_for_comparison(value):
+    return re.sub(r"\s+", "_", str(value).strip()).upper()
+
+
 def is_enum(value, meta):
-    valid_options = meta.get("error", {}).get("format", [])
-    if str(value) not in valid_options:
+    valid_options = meta.get("error", {}).get("format", []) or meta.get("validationFormat", {}).get("format", [])
+    normalized_value = normalize_enum_for_comparison(value)
+    normalized_options = [normalize_enum_for_comparison(option) for option in valid_options]
+    if normalized_value not in normalized_options:
         return f"Value must be one of {valid_options}"
     return None
 
@@ -148,12 +160,12 @@ def validate_row(row_dict, field_configs):
         validator = TYPE_RULES.get(type_key)
 
         if type_key == "enum":
-            # Normalize value and allowed enum values to uppercase
-            normalized_value = str(value).upper()
+            # Normalize enum values for validation: case-insensitive and spaces match underscores.
+            normalized_value = normalize_enum_for_comparison(value)
             allowed_values = meta.get("error", {}).get("format", []) or meta.get("validationFormat", {}).get("format", [])
-            allowed_values = [v.upper() for v in allowed_values]
+            normalized_allowed_values = [normalize_enum_for_comparison(option) for option in allowed_values]
 
-            if normalized_value not in allowed_values:
+            if normalized_value not in normalized_allowed_values:
                 errors[name] = meta.get("customValidationErrorMessage", f"{name} must be one of {allowed_values}")
             continue
 
