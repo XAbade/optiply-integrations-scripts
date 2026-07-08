@@ -30,6 +30,7 @@ class Supplier(BaseModel):
     name: str
     remoteId: str
     emails: Optional[List[str]]
+    ignored: Optional[bool]
     deliveryTime: Optional[int]
     fixedCosts: Optional[float] # Round to 2 decimal places
     remoteDataSyncedToDate: datetime
