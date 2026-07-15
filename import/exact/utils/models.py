@@ -17,6 +17,7 @@ class Product(BaseModel):
     assembled: Optional[bool]
     createdAtRemote: Optional[datetime]
     stockMeasurementUnit: Optional[str]
+    notBeingBought: Optional[bool]
 
 class ProductCompositions(BaseModel):
     composedProductId: str
@@ -63,6 +64,7 @@ class SellOrderLine(BaseModel):
     quantity: int
     subtotalValue: float
     productId: str
+    placed: Optional[datetime]
     remoteId: str
 
 class BuyOrder(BaseModel):
