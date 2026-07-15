@@ -141,6 +141,7 @@ class OptiplyAuthenticator:
             kwargs.update(
                 {
                     "headers": {
+                        "User-Agent": "hotglue_py_agent",
                         "Content-Type": "application/vnd.api+json",
                         "Authorization": f'Bearer {self.config["access_token"]}',
                     }

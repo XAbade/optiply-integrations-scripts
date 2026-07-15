@@ -5,6 +5,14 @@ import backoff
 import json
 import pandas as pd
 import random
+import logging
+import uuid
+logging.getLogger('backoff').setLevel(logging.CRITICAL)
+
+optiply_base_url = os.environ.get('optiply_base_url', 'https://api.optiply.com/v1')
+optiply_dashboard_url = os.environ.get('optiply_dashboard_url', 'https://dashboard.optiply.nl/api')
+print("optiply_base_url: ", optiply_base_url)
+print("optiply_dashboard_url: ", optiply_dashboard_url)
 
 
 class OptiplyAuthenticator:
@@ -45,7 +53,7 @@ class OptiplyAuthenticator:
     def get_access(self):
 
         print(self.config)
-        url = "https://dashboard.optiply.nl/api/auth/oauth/token?grant_type=password"
+        url = f"{optiply_dashboard_url}/auth/oauth/token?grant_type=password"
 
         data = {
             "username": self.config.get("username"),
@@ -136,11 +144,12 @@ class OptiplyAuthenticator:
                     "headers": {
                         "Content-Type": "application/vnd.api+json",
                         "Authorization": f'Bearer {self.config["access_token"]}',
+                        "User-Agent": "hotglue_py_agent"
                     }
                 }
             )
 
-        response = requests.request(method, **kwargs)
+        response = requests.request(method, **kwargs, timeout=300)
         # Log the response status code
         print(f"STATUS CODE {response.status_code}")
 
@@ -191,7 +200,7 @@ class OptiplyAuthenticator:
     def check_access(self):
         """Returns True if the token is valid, false if it's not"""
         # Dummy endpoit to check access
-        url = "https://api.optiply.com/v1/products?page[limit]=1&page[offset]=0"
+        url = f"{optiply_base_url}/products?page[limit]=1&page[offset]=0"
         response = self._request("GET", url=url)
 
         if response.status_code == 200:
@@ -241,4 +250,4 @@ class OptiplyAuthenticator:
 
 class FakeResponse(requests.Response):
     def json(self, **kwargs):
-        return {"data": {"id": random.randint(0, 1e10)}}
+        return {"data": {"id": random.randint(0, 1e10),"attributes": {"uuid": str(uuid.uuid4())}}}

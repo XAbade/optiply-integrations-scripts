@@ -31,6 +31,7 @@ class Supplier(BaseModel):
     remoteId: str
     emails: Optional[List[str]]
     deliveryTime: Optional[int]
+    currency: Optional[str]
     remoteDataSyncedToDate: datetime
 
 class SupplierProduct(BaseModel):
@@ -45,6 +46,10 @@ class SupplierProduct(BaseModel):
     deliveryTime: Optional[int]
     productId: str
     supplierId: str
+    costPrice: Optional[float]
+    discountPrice: Optional[float]
+    economicOrderQuantity: Optional[int]
+    secondaryCurrencyPrice: Optional[float]
     remoteDataSyncedToDate: datetime
 
 class SellOrder(BaseModel):

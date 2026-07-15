@@ -65,3 +65,6 @@ def integer_converter(row):
     return (
         str(row).strip().zfill(13).replace("0" * 13, "")
     )  # For default, shopify's `variant.barcode` is 13 characters long
+
+def is_success_request(code):
+    return code is not None and 200 <= code < 300

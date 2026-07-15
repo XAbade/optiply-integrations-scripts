@@ -52,7 +52,10 @@ def get_product_compositions_payload(row, map):
 def get_supplier_payload(row, map, map_supplier_mail, sync_leadTime_suppliers):
     emails = []
     if map_supplier_mail and get_row_value(row, map, "emails"):
-        emails.append(get_row_value(row, map, "emails"))
+        # Get the raw string first
+        raw_emails_str = get_row_value(row, map, "emails")
+        # Split the string and strip whitespace to create the list
+        emails = [email.strip() for email in raw_emails_str.split(',')]
 
     deliveryTime = None
     if sync_leadTime_suppliers and get_row_value(row, map, "deliveryTime"):
@@ -66,12 +69,17 @@ def get_supplier_payload(row, map, map_supplier_mail, sync_leadTime_suppliers):
             else: 
                 deliveryTime = None
 
+    # get currency and check if is one of the available currencies in the system. If not set None
+    currency = get_row_value(row, map, "currency")
+    if currency not in ["XXX", "GBP", "EUR", "INR", "USD", "SEK", "CNY", "CAD", "JPY", "CHF", "PLN"]:
+        currency = None
+
     supplier = {
         "name": get_row_value(row, map, "name"),
         "remoteId": get_row_value(row, map, "remoteId"),
         "emails": emails if len(emails) else None,
-        #"deliveryTime": get_row_value(row, map, "deliveryTime")if sync_leadTime_suppliers else None,
         "deliveryTime": deliveryTime,
+        "currency": currency,
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
 
@@ -99,9 +107,6 @@ def get_supplier_product_payload(row, map, useMOQ, useLOT, sync_leadTime_supProd
         lotSize = int(float(lotSize))
         if lotSize > 0:
             lotSize = lotSize
-            #price = float(row["FinalPrice"]) / lotSize
-            #rounding the price to 2 decimals
-            #price = round(price, 2)
         else:
             lotSize = 1
  
@@ -130,6 +135,10 @@ def get_supplier_product_payload(row, map, useMOQ, useLOT, sync_leadTime_supProd
         "supplierId": get_row_value(row, map, "supplierId"),
         "lotSize": lotSize,
         "minimumPurchaseQuantity": minimumPurchaseQuantity,
+        "costPrice": get_row_value(row, map, "costPrice"),
+        "discountPrice": get_row_value(row, map, "discountPrice"),
+        "secondaryCurrencyPrice": get_row_value(row, map, "secondPrice"),
+        "economicOrderQuantity": get_row_value(row, map, "economicOrderQuantity"),
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
     #validating and cleaning the product payload

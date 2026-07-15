@@ -60,6 +60,7 @@ class SupplierProduct(BaseModel):
     discountPrice: Optional[float]
     economicOrderQuantity: Optional[int]
     secondaryCurrencyPrice: Optional[float]
+    availabilityDate: Optional[datetime]
 
 class SellOrderWithLines(BaseModel):
     totalValue: float # Round to 2 decimal places
