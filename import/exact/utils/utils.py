@@ -69,6 +69,10 @@ def clean_nan(value):
         return "null"
     return value
 
+# set NaN values to None on final payloads
+def nan_to_none(value):
+    return None if (pd.isna(value) or value == "nan") else value
+
 ### Optiply Functions ###
 def handle_invalid_dates(date_str, date_format='%Y-%m-%dT%H:%M:%S'):
     try:
