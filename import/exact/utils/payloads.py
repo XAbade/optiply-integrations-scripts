@@ -1,6 +1,6 @@
 import datetime
 from utils.models import Product, ProductCompositions, Supplier, SupplierProduct, SellOrder, SellOrderLine, BuyOrder, BuyOrderLine, ReceiptLine
-from utils.utils import get_row_value, get_status, clean_payload, str_to_datetime, clean_nan
+from utils.utils import get_row_value, get_status, clean_payload, str_to_datetime, clean_nan, nan_to_none
 import math
 
 def get_product_payload(row, map, use_BOM_to_prodAssembled):
@@ -21,6 +21,7 @@ def get_product_payload(row, map, use_BOM_to_prodAssembled):
         "eanCode": clean_nan(get_row_value(row, map, "eanCode")),
         "assembled": prod_assembled,
         "stockMeasurementUnit": clean_nan(get_row_value(row, map, "unit")),
+        "notBeingBought": nan_to_none(get_row_value(row, map, "notBeingBought")),
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
         "createdAtRemote": get_row_value(row, map, "createdAtRemote"),
     }
@@ -101,6 +102,7 @@ def get_supplier_product_payload(row, map, useMOQ, useLOT, sync_leadTime_supProd
 
     price = float(row["FinalPrice"])
     price = round(price, 2)
+
     lotSize = None
     if useLOT:
         lotSize = get_row_value(row, map, "lotSize")
@@ -129,7 +131,7 @@ def get_supplier_product_payload(row, map, useMOQ, useLOT, sync_leadTime_supProd
         "status": get_row_value(row, map, "status"),
         "eanCode": clean_nan(get_row_value(row, map, "eanCode")),
         "preferred": get_row_value(row, map, "preferred"),
-        "price": price,
+        "price": nan_to_none(price),
         "deliveryTime": deliveryTime,
         "productId": get_row_value(row, map, "productId"),
         "supplierId": get_row_value(row, map, "supplierId"),
@@ -137,7 +139,7 @@ def get_supplier_product_payload(row, map, useMOQ, useLOT, sync_leadTime_supProd
         "minimumPurchaseQuantity": minimumPurchaseQuantity,
         "costPrice": get_row_value(row, map, "costPrice"),
         "discountPrice": get_row_value(row, map, "discountPrice"),
-        "secondaryCurrencyPrice": get_row_value(row, map, "secondPrice"),
+        "secondaryCurrencyPrice": nan_to_none(get_row_value(row, map, "secondPrice")),
         "economicOrderQuantity": get_row_value(row, map, "economicOrderQuantity"),
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
@@ -174,6 +176,7 @@ def get_sell_order_line_payload(row, map):
         "sellOrderId":get_row_value(row, map, "sellOrderId"),
         "productId":get_row_value(row, map, "productId"),
         "subtotalValue": subtotalValue,
+        "placed": nan_to_none(get_row_value(row, map, "placed")),
         "remoteId": get_row_value(row, map, "remoteId")
     }
 
