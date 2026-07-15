@@ -1,8 +1,10 @@
 import json
 from utils.auth import OptiplyAuthenticator
 import os
+
 optiply_base_url = os.environ.get('optiply_base_url', 'https://api.optiply.com/v1')
 print("optiply_base_url: ", optiply_base_url)
+
 # POST RECORDS TO OPTIPLY
 def post_optiply(api_creds, auth, payload, entity):
     #entity_url = entity.lower()
