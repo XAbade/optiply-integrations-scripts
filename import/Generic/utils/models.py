@@ -23,8 +23,9 @@ class ProductCompositions(BaseModel):
     composedProductId: str
     partProductId: str
     partQuantity: int
+    batchQuantity: Optional[int]
     remoteId: Optional[str]
-    remoteDataSyncedToDate: datetime
+    remoteDataSyncedToDate: Optional[datetime]
 
 class Supplier(BaseModel):
     name: str
@@ -33,19 +34,24 @@ class Supplier(BaseModel):
     ignored: Optional[bool]
     deliveryTime: Optional[int]
     fixedCosts: Optional[float] # Round to 2 decimal places
-    remoteDataSyncedToDate: datetime
+    currency: Optional[str]
+    remoteDataSyncedToDate: Optional[datetime]
     userReplenishmentPeriod: Optional[int]
 
 class SupplierProduct(BaseModel):
     name: str
     remoteId: str
     price: Optional[float] # Round to 2 decimal places
+    costPrice: Optional[float]
+    discountPrice: Optional[float]
+    secondaryCurrencyPrice: Optional[float]
     skuCode: Optional[str]
     articleCode: Optional[str]
     status: Optional[str] # enabled or disabled
     eanCode: Optional[str]
     lotSize: Optional[int]
     minimumPurchaseQuantity: Optional[int]
+    economicOrderQuantity: Optional[int]
     deliveryTime: Optional[int]
     productId: str
     supplierId: str
@@ -54,6 +60,7 @@ class SupplierProduct(BaseModel):
     weight: Optional[float] # in grams. Round to 2 decimal places
     volume: Optional[float] # in cubic centimeters. Round to 2 decimal places
     freeStock: Optional[int]
+    availabilityDate: Optional[datetime]
 
 class SellOrderWithLines(BaseModel):
     totalValue: float # Round to 2 decimal places
@@ -74,7 +81,28 @@ class SellOrderLine(BaseModel):
     quantity: int
     subtotalValue: float # Round to 2 decimal places
     productId: str
+    sellOrderId: Optional[str]
+    placed: Optional[datetime]
     remoteId: Optional[str]
+
+class Promotion(BaseModel):
+    name: str
+    startDate: datetime
+    endDate: datetime
+    upliftType: Optional[str]
+    upliftIncrease: Optional[int]
+    enabled: Optional[bool]
+    entireShop: Optional[bool]
+    remoteId: Optional[str]
+    remoteDataSyncedToDate: Optional[datetime]
+
+class PromotionProduct(BaseModel):
+    promotionId: str
+    productId: str
+    specificUpliftType: Optional[str]
+    specificUpliftIncrease: Optional[int]
+    remoteId: Optional[str]
+    remoteDataSyncedToDate: Optional[datetime]
 
 class BuyOrder(BaseModel):
     remoteId: str
