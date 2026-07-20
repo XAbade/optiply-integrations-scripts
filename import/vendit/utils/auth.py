@@ -5,11 +5,15 @@ import backoff
 import json
 import pandas as pd
 import random
+import uuid
 
 optiply_base_url = os.environ.get('optiply_base_url', 'https://api.optiply.com/v1')
 optiply_dashboard_url = os.environ.get('optiply_dashboard_url', 'https://dashboard.optiply.nl/api')
-print("optiply_base_url: ", optiply_base_url)
-print("optiply_dashboard_url: ", optiply_dashboard_url)
+DEFAULT_REQUEST_TIMEOUT = 60
+
+
+class FatalAuthError(Exception):
+    pass
 
 
 class OptiplyAuthenticator:
@@ -49,7 +53,6 @@ class OptiplyAuthenticator:
 
     def get_access(self):
 
-        print(self.config)
         url = f"{optiply_dashboard_url}/auth/oauth/token?grant_type=password"
 
         data = {
@@ -97,21 +100,53 @@ class OptiplyAuthenticator:
         self.get_access()
         return self.config["access_token"]
 
-    @backoff.on_exception(backoff.constant, Exception, max_tries=10,interval = 20)
+    @backoff.on_exception(
+        backoff.constant,
+        Exception,
+        max_tries=10,
+        interval=20,
+        giveup=lambda exc: isinstance(exc, FatalAuthError),
+    )
     def _request(self, method, dummy=False, **kwargs):
-        # Log the request
-        print(f"{method} URL=[{kwargs.get('url')}] Payload=[{kwargs.get('data')}]")
+        return self._request_once_with_refresh(method, dummy=dummy, **kwargs)
+
+    def _request_once_with_refresh(self, method, dummy=False, **kwargs):
+        response = self._send_request(method, dummy=dummy, **kwargs)
+
+        if response.status_code == 401:
+            if (
+                "UserDetailsService returned null, which is an interface contract violation"
+                in response.text
+            ):
+                raise FatalAuthError(
+                    "CREDENTIALS ARE WRONG -- update client_secret and client_id"
+                )
+            if dummy:
+                raise FatalAuthError(response.text)
+            print(f"DEBUG -- refreshing access_token after 401 for {method} {kwargs.get('url')}")
+            self.get_access()
+            response = self._send_request(method, dummy=dummy, **kwargs)
+            if response.status_code == 401:
+                raise FatalAuthError(response.text)
+
+        self._validate_response(response, method, kwargs.get("url"))
+        return response
+
+    def _send_request(self, method, dummy=False, **kwargs):
+        print(f"{method} URL=[{kwargs.get('url')}]")
 
         if self.test and method != "GET":
             # Create the mock response
             response = FakeResponse()
             response.status_code = 200
 
-            # remove remoteDAtaSyncedToDate from payload
+            # remove remoteDataSyncedToDate from payload if present
             payload = kwargs.get("data", None)
-            if payload is not None:
+            if payload is not None and isinstance(payload, str):
                 payload = json.loads(payload)
-                payload["data"]["attributes"].pop("remoteDataSyncedToDate")
+                payload.get("data", {}).get("attributes", {}).pop(
+                    "remoteDataSyncedToDate", None
+                )
 
             # append the url, method and payload to the test_output.csv
             self.requests_table = pd.concat(
@@ -134,69 +169,64 @@ class OptiplyAuthenticator:
             # return the fake response
             return response
 
-        # uptade the headers to use the latest access_token
+        if "timeout" not in kwargs:
+            kwargs["timeout"] = DEFAULT_REQUEST_TIMEOUT
+
+        # update the headers to use the latest access_token
         if not dummy and self.config.get("access_token", None):
-            kwargs.update(
+            headers = dict(kwargs.get("headers") or {})
+            headers.update(
                 {
-                    "headers": {
-                        "Content-Type": "application/vnd.api+json",
-                        "Authorization": f'Bearer {self.config["access_token"]}',
-                        "User-Agent": "hotglue_py_agent"
-                    }
+                    "Content-Type": "application/vnd.api+json",
+                    "Authorization": f'Bearer {self.config["access_token"]}',
+                    "User-Agent": "hotglue_py_agent",
                 }
             )
+            kwargs["headers"] = headers
 
         response = requests.request(method, **kwargs)
-        # Log the response status code
-        print(f"STATUS CODE {response.status_code}")
+        print(f"{method} URL=[{kwargs.get('url')}] STATUS CODE {response.status_code}")
+        return response
 
-        if response.status_code == 401:
-            if (
-                "UserDetailsService returned null, which is an interface contract violation"
-                in response.text
-            ):
-                raise Exception(
-                    "CREDENTIALS ARE WRONG -- update client_secret and client_id"
-                )
-            else:
-                print("DEBUG -- Getting new access_token")
-                self.get_access()
+    def _validate_response(self, response, method, url):
         if (
             response.status_code > 400 or response.status_code < 200
         ) and response.status_code not in [404, 409]:
             response.raise_for_status()
 
-        # If the status of the response is not a success code, we raise an Exception
-        # TODO: Will this cause an issue because of the backoff?
-        if (
-            response.status_code not in [200, 201, 204, 409]
-            # this error is specific for Suppliers and we will retry the POST without the email
-            and not (response.status_code == 400 and "is not a valid address" in response.text)
-            # this error is specific for SuppliersProducts that might already been deleted form the customer in our FE OR if is a sellOrder
-            and not (response.status_code == 404 and method == 'DELETE')
-            and not (response.status_code == 404 and method == 'POST' and ('receiptLines' in kwargs.get("url")))
-            and not (response.status_code == 404 and method == 'PATCH' and ('supplierProducts' in kwargs.get("url")))
-        ):
+        # If the status of the response is not a success/known compatibility code, raise an Exception.
+        if not self._is_compatible_response(response, method, url):
             raise Exception(response.text)
-        return response
 
+    def _is_compatible_response(self, response, method, url):
+        url = url or ""
+        return (
+            response.status_code in [200, 201, 204, 409]
+            # this error is specific for Suppliers and we will retry the POST without the email
+            or (response.status_code == 400 and "is not a valid address" in response.text)
+            # entity-specific compatibility exceptions preserved from the original Generic authenticator
+            or (response.status_code == 404 and method == 'DELETE')
+            or (response.status_code == 404 and method == 'POST' and ('receiptLines' in url))
+            or (response.status_code == 404 and method == 'PATCH' and ('supplierProducts' in url))
+        )
 
     def update_tenant_config(self, access_token):
         # Read data from tenant_config.json
-        json_f = open(self.config_path, "r")
-        data = json.load(json_f)
+        with open(self.config_path, "r") as json_f:
+            data = json.load(json_f)
 
         # Update/Create access_token
         data["apiCredentials"]["access_token"] = access_token
+        self.config["access_token"] = access_token
 
         # Write it on the tenant_config.json
-        json_f = open(self.config_path, "w")
-        json.dump(data, json_f)
+        with open(self.config_path, "w") as json_f:
+            json.dump(data, json_f)
         print("DEBUG -- new access_token written in tenant_config.json")
 
     def check_access(self):
         """Returns True if the token is valid, false if it's not"""
-        # Dummy endpoit to check access
+        # Dummy endpoint to check access
         url = f"{optiply_base_url}/products?page[limit]=1&page[offset]=0"
         response = self._request("GET", url=url)
 
@@ -206,14 +236,19 @@ class OptiplyAuthenticator:
         print("DEBUG -- access_token in tenant_config.json is NOT VALID!")
         return False
 
+    def get_data(self, url, pagination=True, params=None):
+        # Preparing Parameters without mutating caller input
+        parameters = dict(params or {})
 
-    def get_data(self,url):
-        # Preparing Parameters
-        parameters = {
-            "page[limit]" : 100,
-            "page[offset]": 0,
-            "sort": "id"
-        }
+        if not pagination:
+            response = self._request("GET", url=url, params=parameters)
+            if response.status_code == 200:
+                return response.json()['data']
+            raise Exception(response.text)
+
+        parameters.setdefault("page[limit]", 100)
+        parameters.setdefault("page[offset]", 0)
+        parameters.setdefault("sort", "id")
 
         # Array to save the data
         data = []
@@ -222,23 +257,22 @@ class OptiplyAuthenticator:
         paginate = 0
         while paginate is not None:
 
-            # Getting the repsonse from the endpoint
-            # print(parameters) # ancient loop debugging method
-            response = self._request("GET", url=url,params=parameters)
-            paginate += 1 
+            # Getting the response from the endpoint
+            response = self._request("GET", url=url, params=parameters)
+            paginate += 1
 
             if response.status_code == 200:
-                
-                # parsing the repsonse 
+
+                # parsing the response
                 resp = response.json()
                 data += resp['data']
 
                 # Stop paginating if the endpoint returns empty array
-                if len(response.json()['data']) == 0:
+                if len(resp['data']) == 0:
                     paginate = None
                 else:
-                    parameters.update({"page[offset]": (paginate)*parameters['page[limit]']})
-                
+                    parameters.update({"page[offset]": (paginate) * parameters['page[limit]']})
+
             else:
                 raise Exception(response.text)
 
@@ -247,4 +281,5 @@ class OptiplyAuthenticator:
 
 class FakeResponse(requests.Response):
     def json(self, **kwargs):
-        return {"data": {"id": random.randint(0, 1e10)}}
+        response_id = random.randint(0, int(1e10))
+        return {"data": {"id": response_id, "attributes": {"uuid": str(uuid.uuid4())}}}
