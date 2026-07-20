@@ -13,63 +13,6 @@ def get_snaphot(stream,snapshot_dir, converters={}):
 
     return snapshot
 
-
-def get_unit_conversion_units(unit_factors):
-    """Return normalized source units whose configured factor changes quantity."""
-    if not unit_factors:
-        return set()
-
-    conversion_units = set()
-    for mapping in unit_factors:
-        normalized_mapping = {str(key).casefold(): value for key, value in mapping.items()}
-        unit = normalized_mapping.get("unit")
-        try:
-            factor = float(normalized_mapping.get("factor", 1))
-        except (TypeError, ValueError):
-            continue
-
-        if unit is not None and factor != 1:
-            conversion_units.add(str(unit).strip().casefold())
-
-    return conversion_units
-
-
-def apply_exact_lot_size_export_rules(
-    buy_order_lines,
-    use_lot,
-    use_purchase_lot_size,
-    unit_filter,
-    unit_conversion_units,
-):
-    """Keep lot division only for rows with an explicitly converted purchase unit."""
-    if buy_order_lines is None or buy_order_lines.empty:
-        return buy_order_lines
-
-    if not use_lot:
-        buy_order_lines["lot_size"] = 1
-        return buy_order_lines
-
-    if not use_purchase_lot_size:
-        return buy_order_lines
-
-    normalized_conversion_units = {
-        str(unit).strip().casefold() for unit in unit_conversion_units if unit is not None
-    }
-    if not unit_filter or not normalized_conversion_units or "PurchaseUnit" not in buy_order_lines.columns:
-        buy_order_lines["lot_size"] = 1
-        return buy_order_lines
-
-    purchase_units = (
-        buy_order_lines["PurchaseUnit"]
-        .fillna("")
-        .astype(str)
-        .str.strip()
-        .str.casefold()
-    )
-    buy_order_lines.loc[~purchase_units.isin(normalized_conversion_units), "lot_size"] = 1
-    return buy_order_lines
-
-
 def delete_from_snapshot(delete_items,stream,snapshot_dir,pk='id'):
 
     if os.path.isfile(f"{snapshot_dir}/{stream}.snapshot.csv"):
