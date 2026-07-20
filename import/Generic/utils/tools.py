@@ -59,18 +59,6 @@ def _write_snapshot(df, stream, snapshot_dir, file_format):
         df.to_csv(csv_path, index=False)
 
 
-def write_snapshot(dataframe, stream, snapshot_dir, snapshot_format="csv"):
-    """Fully replace/repair a snapshot; unlike snapshot_records, this does not merge rows."""
-    if snapshot_format not in ("csv", "parquet"):
-        raise ValueError("snapshot_format must be 'csv' or 'parquet'")
-
-    file_format = _snapshot_format(stream, snapshot_dir) or snapshot_format
-    snapshot_data = dataframe.copy()
-    _write_snapshot(snapshot_data, stream, snapshot_dir, file_format)
-
-    return snapshot_data.copy()
-
-
 def get_snapshot(stream, snapshot_dir, converters=None):
     parquet_path, csv_path = _snapshot_paths(stream, snapshot_dir)
     if os.path.isfile(parquet_path):
