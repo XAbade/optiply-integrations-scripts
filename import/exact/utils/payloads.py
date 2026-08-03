@@ -18,7 +18,7 @@ def get_product_payload(row, map, use_BOM_to_prodAssembled):
         "unlimitedStock": get_row_value(row, map, "unlimitedStock"),
         "stockLevel": get_row_value(row, map, "stockLevel"),
         "status": get_row_value(row, map, "status"),
-        "eanCode": clean_nan(get_row_value(row, map, "eanCode")),
+        "eanCode": nan_to_none(get_row_value(row, map, "eanCode")),
         "assembled": prod_assembled,
         "stockMeasurementUnit": clean_nan(get_row_value(row, map, "unit")),
         "notBeingBought": nan_to_none(get_row_value(row, map, "notBeingBought")),
