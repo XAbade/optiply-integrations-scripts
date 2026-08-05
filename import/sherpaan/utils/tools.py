@@ -166,6 +166,22 @@ def round_numeric_to_2(value):
         return round(float(value), 2)
 
 ###--------- CUSTOM MAPPINGS ---------###
+'''
+config.json example:
+{
+    "custom_mappings": {
+        "products": {
+            "ProductCode": "ProductCode"
+        },
+        "supplier_products/changed_item_suppliers_with_defaults": {
+            "lotSize": "MinPurchaseQty"
+        },
+        "suppliers": {
+            "SupplierCode": "SupplierCode"
+        }
+    }
+}
+'''
 # Get custom mappings from config.json
 def get_custom_mappings():
     CONFIG_PATH = "./config.json"
