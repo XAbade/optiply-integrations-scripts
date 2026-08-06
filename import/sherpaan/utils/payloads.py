@@ -99,6 +99,7 @@ def get_supplier_product_payload(row):
         "secondaryCurrencyPrice": nan_to_none(row.get('secondPrice', None)),
         "economicOrderQuantity": nan_to_none(row.get('economicOrderQuantity', None)),
         "availabilityDate": nan_to_none(row.get('availabilityDate', None)),
+        "availability": nan_to_none(row.get('availability', None)),
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
     #validating and cleaning the product payload
