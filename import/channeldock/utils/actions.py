@@ -1,5 +1,5 @@
 import os
-optiply_base_url = os.environ.get('optiply_base_url', 'https://api.optiply.com/v1')
+optiply_base_url = os.environ.get('optiply_base_url', 'https://integrations.api.optiply.com/v1')
 
 import json
 from utils.auth import OptiplyAuthenticator
