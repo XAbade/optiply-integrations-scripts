@@ -6,7 +6,7 @@ import json
 import pandas as pd
 import random
 import uuid
-optiply_base_url = os.environ.get('optiply_base_url', 'https://api.optiply.com/v1')
+optiply_base_url = os.environ.get('optiply_base_url', 'https://integrations.api.optiply.com/v1')
 optiply_dashboard_url = os.environ.get('optiply_dashboard_url', 'https://dashboard.optiply.nl/api')
 print("optiply_base_url: ", optiply_base_url)
 print("optiply_dashboard_url: ", optiply_dashboard_url)
