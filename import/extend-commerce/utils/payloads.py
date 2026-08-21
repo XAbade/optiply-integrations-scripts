@@ -59,7 +59,9 @@ def get_supplier_payload(row):
         emails = [email.strip() for email in emails.split(',')]
 
     deliveryTime = row.get('deliveryTime', None)
-    if deliveryTime is not None:
+    if pd.isna(deliveryTime):
+        deliveryTime = None
+    elif deliveryTime is not None:
         deliveryTime = int(float(deliveryTime))
         if deliveryTime > 0:
             deliveryTime = deliveryTime
@@ -86,7 +88,9 @@ def get_supplier_payload(row):
 
 def get_supplier_product_payload(row):
     deliveryTime = row.get('deliveryTime', None)
-    if deliveryTime is not None:
+    if pd.isna(deliveryTime):
+        deliveryTime = None
+    elif deliveryTime is not None:
         deliveryTime = int(float(deliveryTime))
         if deliveryTime > 0:
             deliveryTime = deliveryTime
