@@ -166,8 +166,17 @@ def handle_invalid_dates(date_str, date_format='%Y-%m-%dT%H:%M:%S'):
 
 # Concatenate columns - Used to compare product changes
 def concat_columns(df, columns, sep='|'):
-    # Select the specified columns and convert them to strings
-    selected = df[columns].astype(str)
+    # Select the specified columns and convert them to strings.
+    # Map pandas/NumPy missing scalars to empty string first; nullable
+    # string/object columns can leave pd.NA/NaN values that make sep.join(...)
+    # fail with TypeError. Use applymap for compatibility with pandas<2.1,
+    # where DataFrame.map is not available in the Hotglue ETL environment.
+    selected_df = df[columns]
+    _to_string = lambda x: "" if pd.isna(x) else str(x)
+    if hasattr(selected_df, "map"):
+        selected = selected_df.map(_to_string)
+    else:
+        selected = selected_df.applymap(_to_string)
     
     # Concatenate the selected columns for each row
     concatenated = selected.apply(lambda x: sep.join(x), axis=1)
@@ -216,7 +225,7 @@ def convert_to_bool(val):
 # round numeric values to 0 decimal places except NaN, None, pd.NA
 def round_numeric_to_0(value):
     if pd.isna(value):
-        return value  # leave as is (NaN, None, pd.NA)
+        return None  # normalize missing scalars so pd.NA does not reach float/int conversions
     if not value or not str(value).replace(".", "").replace("-", "").isnumeric():
         return 0
     elif float(value) > 9999999.99:
@@ -228,7 +237,7 @@ def round_numeric_to_0(value):
 # round numeric values to 2 decimal places except NaN, None, pd.NA
 def round_numeric_to_2(value):
     if pd.isna(value):
-        return value  # leave as is (NaN, None, pd.NA)
+        return None  # normalize missing scalars so pd.NA does not reach float conversions
     if not value or not str(value).replace(".", "").replace("-", "").isnumeric():
         return 0
     elif float(value) > 9999999.99:
