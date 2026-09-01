@@ -28,7 +28,12 @@ def _infer_default_snapshot_format(stream, snapshot_dir):
     parquet_count = 0
     stream_prefix = stream.rsplit("_", 1)[0] + "_"
 
-    for file_name in os.listdir(snapshot_dir):
+    try:
+        file_names = os.listdir(snapshot_dir)
+    except OSError:
+        return "csv"
+
+    for file_name in file_names:
         if not file_name.startswith(stream_prefix):
             continue
 
@@ -63,15 +68,31 @@ def _get_snapshot_storage(stream, snapshot_dir):
     return "csv", csv_path
 
 
+def _normalize_product_codes(snapshot):
+    assert isinstance(snapshot, pd.DataFrame)
+    for column in {"skuCode", "eanCode", "articleCode"}.intersection(snapshot.columns):
+        values = snapshot[column]
+        assert isinstance(values, pd.Series)
+        snapshot[column] = values.astype("string").str.replace(r"^(\d+)\.0$", r"\1", regex=True)
+
+    return snapshot
+
+
 def _read_snapshot(snapshot_path, snapshot_format):
     if snapshot_format == "parquet":
-        return pd.read_parquet(snapshot_path, engine=require_parquet_support())
+        snapshot = pd.read_parquet(snapshot_path, engine=require_parquet_support())
+    else:
+        snapshot = pd.read_csv(snapshot_path, dtype="object")
 
-    return pd.read_csv(snapshot_path)
+    return _normalize_product_codes(snapshot)
 
 
 def _write_snapshot(snapshot, snapshot_path, snapshot_format):
-    os.makedirs(os.path.dirname(snapshot_path), exist_ok=True)
+    snapshot = _normalize_product_codes(snapshot.copy())
+    try:
+        os.makedirs(os.path.dirname(snapshot_path), exist_ok=True)
+    except OSError as exc:
+        raise OSError(f"Could not create snapshot directory for {snapshot_path}") from exc
     if snapshot_format == "parquet":
         snapshot.to_parquet(snapshot_path, index=False, engine=require_parquet_support())
         return
@@ -97,7 +118,9 @@ def delete_from_snapshot(delete_items, stream, snapshot_dir, pk="id"):
     snapshot = snapshot.copy()
     delete_items = delete_items.copy()
 
-    snapshot[pk] = snapshot[pk].astype(str)
+    snapshot_pk = snapshot[pk]
+    assert isinstance(snapshot_pk, pd.Series)
+    snapshot[pk] = snapshot_pk.astype(str)
     delete_items[pk] = delete_items[pk].astype(str)
     updated_snapshot = pd.concat([snapshot, delete_items])
     updated_snapshot = updated_snapshot.drop_duplicates(pk, keep=False)
@@ -117,7 +140,9 @@ def snapshot_records(stream_data, stream, snapshot_dir, pk="id", return_full=Fal
     snapshot = get_snapshot(stream, snapshot_dir)
     if snapshot is not None:
         snapshot = snapshot.copy()
-        snapshot[pk] = snapshot[pk].astype(str)
+        snapshot_pk = snapshot[pk]
+        assert isinstance(snapshot_pk, pd.Series)
+        snapshot[pk] = snapshot_pk.astype(str)
 
     if snapshot is not None:
         # If snapshot is present, drop any duplicates from the return data
@@ -137,10 +162,13 @@ def snapshot_records(stream_data, stream, snapshot_dir, pk="id", return_full=Fal
     return return_data
 
 def integer_converter(row):
-    if pd.isna(row):
+    if row is None or row is pd.NA or (isinstance(row, float) and np.isnan(row)):
         return np.nan
     if isinstance(row, float):
-        return str(int(row)).strip().zfill(13).replace("0" * 13, "")
+        try:
+            return str(int(row)).strip().zfill(13).replace("0" * 13, "")
+        except (OverflowError, ValueError):
+            return np.nan
     if isinstance(row, int):
         return str(row).strip().zfill(13).replace("0" * 13, "")
     return (
