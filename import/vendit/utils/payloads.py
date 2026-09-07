@@ -1,10 +1,33 @@
 import datetime
-from utils.models import Product, ProductCompositions, Supplier, SupplierProduct, SellOrderWithLines, SellOrder, SellOrderLine, BuyOrder, BuyOrderLine, ReceiptLine
+from collections.abc import Iterable
+from utils.models import Product, ProductCompositions, Supplier, SupplierProduct, SellOrderWithLines, SellOrder, SellOrderLine, Promotion, PromotionProduct, BuyOrder, BuyOrderLine, ReceiptLine
 from utils.utils import clean_payload#, get_row_value, get_status, str_to_datetime
 from utils.tools import nan_to_none
 
 import pandas as pd
-import datetime
+
+
+def normalize_supplier_emails(value):
+    if value is None or (isinstance(value, float) and pd.isna(value)):
+        return None
+
+    values = []
+    if isinstance(value, str):
+        values = value.split(",")
+    elif isinstance(value, Iterable):
+        for item in value:
+            if item is None or (isinstance(item, float) and pd.isna(item)):
+                continue
+            if isinstance(item, str):
+                values.extend(item.split(","))
+            else:
+                values.append(item)
+    else:
+        values = [value]
+
+    emails = [str(item).strip() for item in values if str(item).strip()]
+    return emails or None
+
 
 def get_product_payload(row):
     # if optiply_id doesn't exist set action="POST"
@@ -44,6 +67,7 @@ def get_product_compositions_payload(row):
         "composedProductId": row.get('composedProductId', None),
         "partProductId": row.get('partProductId', None),
         "partQuantity": row.get('partQuantity', None),
+        "batchQuantity": nan_to_none(row.get('batchQuantity', None)),
         "remoteId": row.get('remoteId', None),
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
@@ -55,18 +79,14 @@ def get_product_compositions_payload(row):
 
 
 def get_supplier_payload(row):
-    emails = []
-    if row.get('emails'):
-        emails.append(row.get('emails', None))
-
     supplier = {
         "name": row.get('name', None),
         "remoteId": row.get('remoteId', None),
-        "emails": row.get('emails', None),
-        "emails": emails if len(emails) else None,
+        "emails": normalize_supplier_emails(row.get('emails', None)),
         "ignored": row.get('ignored', None),
         "deliveryTime": nan_to_none(row.get('deliveryTime', None)),
         "fixedCosts": nan_to_none(row.get('fixedCosts', None)),
+        "currency": row.get('currency', None),
         "userReplenishmentPeriod": nan_to_none(row.get('userReplenishmentPeriod', None)),
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
@@ -87,14 +107,19 @@ def get_supplier_product_payload(row):
         "eanCode": row.get('eanCode', None),
         "preferred": row.get('preferred', None),
         "price": nan_to_none(row.get('price', None)),
+        "costPrice": nan_to_none(row.get('costPrice', None)),
+        "discountPrice": nan_to_none(row.get('discountPrice', None)),
+        "secondaryCurrencyPrice": nan_to_none(row.get('secondaryCurrencyPrice', row.get('secondPrice', None))),
         "deliveryTime": nan_to_none(row.get('deliveryTime', None)),
         "productId": row.get('productId', None),
         "supplierId": row.get('supplierId', None),
         "lotSize": nan_to_none(row.get('lotSize', None)),
         "minimumPurchaseQuantity": nan_to_none(row.get('minimumPurchaseQuantity', None)),
+        "economicOrderQuantity": nan_to_none(row.get('economicOrderQuantity', None)),
         "weight": nan_to_none(row.get('weight', None)),
         "volume": nan_to_none(row.get('volume', None)),
         "freeStock": nan_to_none(row.get('freeStock', None)),
+        "availabilityDate": nan_to_none(row.get('availabilityDate', None)),
         "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
     #validating and cleaning the product payload
@@ -140,6 +165,7 @@ def get_sell_order_line_payload(row):
         "sellOrderId":row.get('sellOrderId', None),
         "productId":row.get('productId', None),
         "subtotalValue": row.get('subtotalValue', None),
+        "placed": nan_to_none(row.get('placed', None)),
         "remoteId": row.get('remoteId', None)
     }
 
@@ -147,6 +173,37 @@ def get_sell_order_line_payload(row):
     sell_order_line = SellOrderLine(**sell_order_line)
     sell_order_line_payload = clean_payload(sell_order_line.dict())
     return sell_order_line_payload
+
+
+def get_promotion_payload(row):
+    promotion = {
+        "name": row.get('name', None),
+        "startDate": nan_to_none(row.get('startDate', None)),
+        "endDate": nan_to_none(row.get('endDate', None)),
+        "upliftType": row.get('upliftType', None),
+        "upliftIncrease": nan_to_none(row.get('upliftIncrease', None)),
+        "enabled": row.get('enabled', None),
+        "entireShop": row.get('entireShop', None),
+        "remoteId": row.get('remoteId', None),
+        "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+
+    promotion = Promotion(**promotion)
+    return clean_payload(promotion.dict())
+
+
+def get_promotion_product_payload(row):
+    promotion_product = {
+        "promotionId": row.get('promotionId', None),
+        "productId": row.get('productId', None),
+        "specificUpliftType": row.get('specificUpliftType', None),
+        "specificUpliftIncrease": nan_to_none(row.get('specificUpliftIncrease', None)),
+        "remoteId": row.get('remoteId', None),
+        "remoteDataSyncedToDate": datetime.datetime.utcnow().strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
+
+    promotion_product = PromotionProduct(**promotion_product)
+    return clean_payload(promotion_product.dict())
 
 
 def get_buy_order_payload(row):
