@@ -2,16 +2,6 @@ import pandas as pd
 from datetime import datetime
 
 
-def get_row_value(row, name):
-    if map.get(name) is None:
-        return None
-    if map[name] not in row.index:
-        return None
-    value = row[map[name]]
-    if pd.isnull(value):
-        return None
-    return value
-
 def clean_null(input):
     if isinstance(input, list):
         return [clean_null(i) for i in input]
@@ -22,6 +12,7 @@ def clean_null(input):
                 output[k] = clean_null(v)
         return output
     return input
+
 
 def clean_payload(item):
     item = clean_dict_items(item)
@@ -39,8 +30,10 @@ def clean_payload(item):
             output[k] = v
     return output
 
+
 def clean_dict_items(dict, value=None):
     return {k: v for k, v in dict.items() if v is not None}
+
 
 def get_row_value(row, map, name):
     if map.get(name) is None:
@@ -51,6 +44,7 @@ def get_row_value(row, map, name):
     if pd.isnull(value):
         return None
     return value
+
 
 def str_to_datetime(str):
     new_date = datetime.strptime(str, '%Y-%m-%dT%H:%M:%S')
