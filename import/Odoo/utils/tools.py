@@ -6,6 +6,16 @@ import numpy as np
 def get_snapshot(stream, snapshot_dir):
     if os.path.isfile(f"{snapshot_dir}/{stream}.snapshot.csv"):
         snapshot = pd.read_csv(f"{snapshot_dir}/{stream}.snapshot.csv")
+        for column in snapshot.columns:
+            if not column.lower().endswith("id"):
+                continue
+            values = snapshot[column]
+            if pd.api.types.is_integer_dtype(values) or pd.api.types.is_float_dtype(values):
+                if values.dropna().mod(1).eq(0).all():
+                    # Object integers prevent left joins with missing IDs from adding .0 again.
+                    snapshot[column] = values.astype("Int64").astype(object).where(values.notna(), np.nan)
+            elif pd.api.types.is_object_dtype(values):
+                snapshot[column] = values.replace(r"^(\d+)\.0+$", r"\1", regex=True)
     else:
         snapshot = None
 
