@@ -11,7 +11,6 @@ import pandas as pd
 HERE = pathlib.Path(__file__).parent
 sys.path.insert(0, str(HERE))
 
-from sales import build_sell_orders
 from utils.auth import OptiplyAuthenticator
 
 
@@ -239,17 +238,15 @@ class SalesUploadRegression(unittest.TestCase):
                 self.assertEqual(first_lines[1]["placed"], "2024-01-01T01:00:00Z")
 
     def test_required_fields_and_selector_are_strict(self):
-        products = pd.DataFrame([{"id": "p1", "skuCode": "sku-1", "eanCode": "ean-1"}])
         rows = pd.DataFrame(
             [{"order_placed": "2024-01-01", "product_sku": "sku-1", "line_quantity": "1"}]
         )
         with self.assertRaisesRegex(ValueError, "order_id"):
-            build_sell_orders(rows, products, "skuCode")
-        with self.assertRaisesRegex(ValueError, "exactly 'skuCode' or 'eanCode'"):
-            build_sell_orders(rows.assign(order_id="o1"), products, "id")
+            self._run_notebook("skuCode", rows)
+        with self.assertRaisesRegex(ValueError, "product_entity_key"):
+            self._run_notebook("id", rows.assign(order_id="o1"))
 
     def test_ean_selector_does_not_fallback_to_sku(self):
-        products = pd.DataFrame([{"id": "p1", "skuCode": "sku-1", "eanCode": "ean-1"}])
         rows = pd.DataFrame(
             [
                 {
@@ -262,11 +259,15 @@ class SalesUploadRegression(unittest.TestCase):
                 }
             ]
         )
-        output = build_sell_orders(rows, products, "eanCode")
-        self.assertEqual(json.loads(output.iloc[0]["line_items"])[0]["productId"], "p1")
+        _, singer_text, _ = self._run_notebook("eanCode", rows)
+        records = [
+            line["record"]
+            for line in map(json.loads, singer_text.splitlines())
+            if line["type"] == "RECORD"
+        ]
+        self.assertEqual(json.loads(records[0]["line_items"])[0]["productId"], "p1")
 
     def test_subtotals_are_rounded_before_total_and_nonfinite_numbers_rejected(self):
-        products = pd.DataFrame([{"id": "p1", "skuCode": "sku-1", "eanCode": "ean-1"}])
         rows = pd.DataFrame(
             [
                 {
@@ -285,18 +286,24 @@ class SalesUploadRegression(unittest.TestCase):
                 },
             ]
         )
-        output = build_sell_orders(rows, products, "skuCode")
+        _, singer_text, _ = self._run_notebook("skuCode", rows)
+        records = [
+            line["record"]
+            for line in map(json.loads, singer_text.splitlines())
+            if line["type"] == "RECORD"
+        ]
+        output = records[0]
         self.assertEqual(
-            [line["subtotalValue"] for line in json.loads(output.iloc[0]["line_items"])],
+            [line["subtotalValue"] for line in json.loads(output["line_items"])],
             [1.24, 2.34],
         )
-        self.assertEqual(output.iloc[0]["totalValue"], 3.58)
+        self.assertEqual(output["totalValue"], 3.58)
 
         for field in ("line_quantity", "line_subtotalvalue"):
             invalid = rows.iloc[[0]].copy()
-            invalid[field] = "NaN"
+            invalid[field] = "Infinity"
             with self.subTest(field=field), self.assertRaisesRegex(ValueError, "must be finite"):
-                build_sell_orders(invalid, products, "skuCode")
+                self._run_notebook("skuCode", invalid)
 
 
 if __name__ == "__main__":
