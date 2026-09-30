@@ -6,7 +6,28 @@ import json
 import pandas as pd
 import random
 import logging
+from concurrent.futures import ThreadPoolExecutor
 logging.getLogger('backoff').setLevel(logging.CRITICAL)
+
+DEFAULT_GET_WORKERS = 1
+MAX_GET_WORKERS = 5
+
+
+def get_workers_from_env():
+    """Number of parallel Optiply GET workers, from env var OPTIPLY_GET_WORKERS (1-5)."""
+    raw = os.environ.get("OPTIPLY_GET_WORKERS")
+    if raw is None or raw.strip() == "":
+        return DEFAULT_GET_WORKERS
+    try:
+        workers = int(raw)
+    except ValueError:
+        print(f"WARNING -- invalid OPTIPLY_GET_WORKERS={raw!r}, using {DEFAULT_GET_WORKERS}")
+        return DEFAULT_GET_WORKERS
+    return max(1, min(workers, MAX_GET_WORKERS))
+
+
+OPTIPLY_GET_WORKERS = get_workers_from_env()
+print("OPTIPLY_GET_WORKERS: ", OPTIPLY_GET_WORKERS)
 
 class OptiplyAuthenticator:
     def __init__(self, credentials, dir_path, output_dir) -> None:
@@ -44,8 +65,6 @@ class OptiplyAuthenticator:
         return False
 
     def get_access(self):
-        print(self.config)
-
         optiply_dashboard_url = os.environ.get('optiply_dashboard_url', 'https://dashboard.optiply.nl/api')
         # for local testing only
         #optiply_dashboard_url = "https://dashboard.acceptance.optiply.com/api"
@@ -198,41 +217,36 @@ class OptiplyAuthenticator:
         return response
 
 
-    def get_data(self,url):
-
-        # Preparing Parameters
+    def _get_page(self, url, offset, limit):
         parameters = {
-            "page[limit]" : 100,
-            "page[offset]": 0,
+            "page[limit]": limit,
+            "page[offset]": offset,
             "sort": "id"
         }
+        response = self._request("GET", url=url, params=parameters)
+        if response.status_code != 200:
+            raise Exception(response.text)
+        return response.json()['data']
 
-        # Array to save the data
-        data = []
+    def get_data(self, url, workers=None):
+        workers = OPTIPLY_GET_WORKERS if workers is None else max(1, workers)
+        limit = 100
 
-        # Looping on pages
-        paginate = 0
-        while paginate is not None:
+        # First page runs alone so a token refresh (401) happens before threads share auth state.
+        page = self._get_page(url, 0, limit)
+        data = list(page)
+        next_page = 1
 
-            # Getting the repsonse from the endpoint
-            # print(parameters) # ancient loop debugging method
-            response = self._request("GET", url=url,params=parameters)
-            paginate += 1 
-
-            if response.status_code == 200:
-                
-                # parsing the repsonse 
-                resp = response.json()
-                data += resp['data']
-
-                # Stop paginating if the endpoint returns empty array
-                if len(response.json()['data']) == 0:
-                    paginate = None
-                else:
-                    parameters.update({"page[offset]": (paginate)*parameters['page[limit]']})
-                
-            else:
-                raise Exception(response.text)
+        # Fetch the remaining pages in ordered waves of `workers`; stop at the first empty page.
+        with ThreadPoolExecutor(max_workers=workers) as executor:
+            while page:
+                offsets = [(next_page + i) * limit for i in range(workers)]
+                pages = executor.map(lambda offset: self._get_page(url, offset, limit), offsets)
+                for page in pages:
+                    if not page:
+                        break
+                    data += page
+                next_page += workers
 
         return data
 
