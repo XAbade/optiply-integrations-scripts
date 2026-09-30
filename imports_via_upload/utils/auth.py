@@ -6,6 +6,7 @@ import json
 import pandas as pd
 import random
 import logging
+import threading
 from concurrent.futures import ThreadPoolExecutor
 logging.getLogger('backoff').setLevel(logging.CRITICAL)
 
@@ -41,6 +42,7 @@ class OptiplyAuthenticator:
         self.requests_table = None
         if self.test:
             self.prepare_testing()
+        self._token_lock = threading.RLock()
 
     def prepare_testing(self) -> None:
         # Create the test_output.csv
@@ -167,6 +169,7 @@ class OptiplyAuthenticator:
 
         # Update headers with authorization token
         kwargs = self._update_auth_headers(kwargs, dummy)
+        sent_token = self.config.get("access_token")
         response = requests.request(method, **kwargs, timeout=60)
         # Log the response status code
         print(f"STATUS CODE {response.status_code}")
@@ -180,10 +183,16 @@ class OptiplyAuthenticator:
                     "CREDENTIALS ARE WRONG -- update client_secret and client_id"
                 )
             else:
-                print("DEBUG -- Getting new access_token")
-                self.get_access()
-                # Patch linkedTargets with the new access token
-                self.patch_linked_targets()
+                # Parallel GET workers can hit the same expiry together: one refreshes, the rest
+                # wait on the lock and reuse its token (RLock: get_access itself goes through _request).
+                with self._token_lock:
+                    if self.config.get("access_token") == sent_token:
+                        print("DEBUG -- Getting new access_token")
+                        self.get_access()
+                        # Patch linkedTargets with the new access token
+                        self.patch_linked_targets()
+                    else:
+                        print("DEBUG -- access_token already refreshed by another request")
                 # Retry the original request with the new token
                 print("DEBUG -- Retrying original request with new token")
                 kwargs = self._update_auth_headers(kwargs, dummy)
