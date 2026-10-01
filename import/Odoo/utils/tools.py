@@ -3,9 +3,9 @@ import pandas as pd
 import numpy as np
 
 
-def get_snapshot(stream, snapshot_dir):
+def get_snapshot(stream, snapshot_dir, converters={}):
     if os.path.isfile(f"{snapshot_dir}/{stream}.snapshot.csv"):
-        snapshot = pd.read_csv(f"{snapshot_dir}/{stream}.snapshot.csv")
+        snapshot = pd.read_csv(f"{snapshot_dir}/{stream}.snapshot.csv", converters=converters, dtype="object")
     else:
         snapshot = None
 
@@ -14,7 +14,7 @@ def get_snapshot(stream, snapshot_dir):
 
 def delete_from_snapshot(delete_items, stream, snapshot_dir, pk="id"):
     if os.path.isfile(f"{snapshot_dir}/{stream}.snapshot.csv"):
-        snapshot = pd.read_csv(f"{snapshot_dir}/{stream}.snapshot.csv")
+        snapshot = pd.read_csv(f"{snapshot_dir}/{stream}.snapshot.csv", dtype="object")
         snapshot[pk] = snapshot[pk].astype(str)
     else:
         return None
@@ -33,7 +33,7 @@ def snapshot_records(stream_data, stream, snapshot_dir, pk="id", return_full=Fal
     return_data = None
 
     if os.path.isfile(f"{snapshot_dir}/{stream}.snapshot.csv"):
-        snapshot = pd.read_csv(f"{snapshot_dir}/{stream}.snapshot.csv")
+        snapshot = pd.read_csv(f"{snapshot_dir}/{stream}.snapshot.csv", dtype="object")
         snapshot[pk] = snapshot[pk].astype(str)
     else:
         snapshot = None
