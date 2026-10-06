@@ -6,6 +6,7 @@ import json
 import pandas as pd
 import random
 import uuid
+import threading
 
 optiply_base_url = os.environ.get('optiply_base_url', 'https://api.optiply.com/v1')
 optiply_dashboard_url = os.environ.get('optiply_dashboard_url', 'https://dashboard.optiply.nl/api')
@@ -26,6 +27,10 @@ class OptiplyAuthenticator:
             credentials.get("hotglue_test", os.environ.get("IS_TEST", False))
         )
         self.requests_table = None
+        # Write requests may run in parallel threads (utils.actions.run_rows):
+        # one token refresh at a time, one test_output.csv write at a time.
+        self._refresh_lock = threading.Lock()
+        self._test_output_lock = threading.Lock()
         if self.test:
             self.prepare_testing()
 
@@ -111,6 +116,7 @@ class OptiplyAuthenticator:
         return self._request_once_with_refresh(method, dummy=dummy, **kwargs)
 
     def _request_once_with_refresh(self, method, dummy=False, **kwargs):
+        token_used = self.config.get("access_token")
         response = self._send_request(method, dummy=dummy, **kwargs)
 
         if response.status_code == 401:
@@ -123,8 +129,11 @@ class OptiplyAuthenticator:
                 )
             if dummy:
                 raise FatalAuthError(response.text)
-            print(f"DEBUG -- refreshing access_token after 401 for {method} {kwargs.get('url')}")
-            self.get_access()
+            with self._refresh_lock:
+                # Another thread may already have refreshed the token this request used.
+                if self.config.get("access_token") == token_used:
+                    print(f"DEBUG -- refreshing access_token after 401 for {method} {kwargs.get('url')}")
+                    self.get_access()
             response = self._send_request(method, dummy=dummy, **kwargs)
             if response.status_code == 401:
                 raise FatalAuthError(response.text)
@@ -149,22 +158,23 @@ class OptiplyAuthenticator:
                 )
 
             # append the url, method and payload to the test_output.csv
-            self.requests_table = pd.concat(
-                [
-                    self.requests_table,
-                    pd.DataFrame.from_dict(
-                        {
-                            "uri": [kwargs.get("url")],
-                            "method": [method],
-                            "payload": [payload],
-                        }
-                    ),
-                ]
-            )
+            with self._test_output_lock:
+                self.requests_table = pd.concat(
+                    [
+                        self.requests_table,
+                        pd.DataFrame.from_dict(
+                            {
+                                "uri": [kwargs.get("url")],
+                                "method": [method],
+                                "payload": [payload],
+                            }
+                        ),
+                    ]
+                )
 
-            # save the output
-            test_dir = f"{self.output_dir}/test_output.csv"
-            self.requests_table.to_csv(test_dir, index=False)
+                # save the output
+                test_dir = f"{self.output_dir}/test_output.csv"
+                self.requests_table.to_csv(test_dir, index=False)
 
             # return the fake response
             return response
