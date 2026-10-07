@@ -132,8 +132,9 @@ class OptiplyAuthenticator:
 
     @backoff.on_exception(backoff.constant, Exception, max_tries=10,interval = 20)
     def _request(self, method, dummy=False, **kwargs):
-        # Log the request
-        print(f"{method} URL=[{kwargs.get('url')}] Payload=[{kwargs.get('data')}]")
+        # Log the request; the token request (dummy) carries credentials, so omit its payload
+        payload = "<redacted>" if dummy else kwargs.get("data")
+        print(f"{method} URL=[{kwargs.get('url')}] Payload=[{payload}]")
 
         if self.test and method != "GET":
             # Create the mock response
@@ -263,10 +264,8 @@ class OptiplyAuthenticator:
         # Read data from tenant_config.json
         json_f = open(self.config_path, "r")
         data = json.load(json_f)
-        print("DEBUG -- data: ", data)
         # Update/Create access_token
         data["importCredentials"]["access_token"] = access_token
-        print("DEBUG -- data: ", data)
         # Write it on the tenant_config.json
         json_f = open(self.config_path, "w")
         json.dump(data, json_f)
@@ -276,11 +275,12 @@ class OptiplyAuthenticator:
         """Patch linkedTargets with the new access token"""
         try:
             tenant_id = os.environ.get('USER_ID', os.environ.get('TENANT'))
-            if not tenant_id:
-                print("WARNING -- No account_id found in config, skipping linkedTargets patch")
+            env_id = os.environ.get('ENV_ID')
+            if not tenant_id or not env_id:
+                print("WARNING -- USER_ID/TENANT or ENV_ID not set, skipping linkedTargets patch")
                 return
-            
-            url = f"https://client-api.hotglue.xyz/production.hotglue.optiply.nl/pf3QPfFOz/{tenant_id}/linkedTargets"
+
+            url = f"https://client-api.hotglue.xyz/{env_id}/pf3QPfFOz/{tenant_id}/linkedTargets"
             
             payload = {
                 "target": "optiply",
