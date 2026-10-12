@@ -61,30 +61,51 @@ def is_enum(value, meta):
         return f"Value must be one of {valid_options}"
     return None
 
+def _strptime_format(fmt):
+    return fmt.replace("YYYY", "%Y").replace("MM", "%m").replace("DD", "%d").replace("HH", "%H").replace("mm", "%M").replace("ss", "%S")
+
+def _declared_formats(meta, default):
+    # A mapping declares one format string or a list of accepted formats.
+    formats = meta.get("error", {}).get("format", default)
+    return [formats] if isinstance(formats, str) else list(formats)
+
+def _format_error(kind, formats):
+    if len(formats) == 1:
+        return f"{kind} must be in format {_strptime_format(formats[0])}"
+    return f"{kind} must be in one of the formats {formats}"
+
 def is_date(value, meta):
-    fmt = meta.get("error", {}).get("format", "YYYY-MM-DD").replace("YYYY", "%Y").replace("MM", "%m").replace("DD", "%d")
-    try:
-        datetime.strptime(value, fmt)
+    formats = _declared_formats(meta, "YYYY-MM-DD")
+    for fmt in formats:
+        try:
+            datetime.strptime(value, _strptime_format(fmt))
+            return None
+        except Exception:
+            pass
+    return _format_error("Date", formats)
+
+def parse_datetime(value, meta):
+    """Return the naive datetime `value` denotes under the field's declared format(s), or None."""
+    if not isinstance(value, str):
         return None
-    except Exception:
-        return f"Date must be in format {fmt}"
+    if value.endswith("Z"):
+        value = value[:-1]
+    candidates = [value]
+    # A bare YYYY-MM-DD also counts as midnight for datetime formats.
+    if re.match(r'^\d{4}-\d{2}-\d{2}$', value):
+        candidates.append(value + "T00:00:00")
+    for fmt in _declared_formats(meta, "YYYY-MM-DDTHH:mm:ssZ"):
+        for candidate in candidates:
+            try:
+                return datetime.strptime(candidate, _strptime_format(fmt).rstrip("Z"))
+            except ValueError:
+                pass
+    return None
 
 def is_datetime(value, meta):
-    fmt = meta.get("error", {}).get("format", "YYYY-MM-DDTHH:mm:ssZ")
-    fmt = fmt.replace("YYYY", "%Y").replace("MM", "%m").replace("DD", "%d").replace("HH", "%H").replace("mm", "%M").replace("ss", "%S").replace("Z", "Z")
-    
-    # If value looks like just a date (YYYY-MM-DD), append time components
-    if isinstance(value, str) and re.match(r'^\d{4}-\d{2}-\d{2}$', value):
-        value = value + "T00:00:00"
-    
-    try:
-        # If Z is present, strip and check manually
-        if value.endswith("Z"):
-            value = value[:-1]
-        datetime.strptime(value, fmt.rstrip("Z"))
+    if parse_datetime(value, meta) is not None:
         return None
-    except Exception:
-        return f"Datetime must be in format {fmt}"
+    return _format_error("Datetime", _declared_formats(meta, "YYYY-MM-DDTHH:mm:ssZ"))
 
 def is_gln(value, meta):
     # GLN is a 13-digit numeric string
