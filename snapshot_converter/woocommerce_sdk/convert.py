@@ -1,12 +1,14 @@
 """Rollback helper: make a WooCommerce tenant's SDK checkpoints readable by the pre-SDK notebook again.
 
-The SDK notebook (import/woocommerce) converts legacy checkpoints itself on its first run. Run this,
-in the tenant's snapshots directory, before redeploying the pre-SDK notebook after SDK runs:
-  products.snapshot.csv  fill `articleCode`, `date_created_gmt`, `date_modified_gmt` on rows the SDK created.
+The SDK notebook (import/woocommerce-optiply-sdk) converts legacy checkpoints itself whenever they are
+in legacy form. Run this, in the tenant's snapshots directory, before redeploying the pre-SDK notebook:
+  products.snapshot.csv  fill `articleCode`, `date_created_gmt`, `date_modified_gmt` on rows the SDK created,
+                         then drop `remoteId` and `concat_attributes`.
   orders.snapshot.csv    add every sell_orders checkpoint row missing from it, and drop orders the SDK
-                         deleted (absent from sell_orders.snapshot.csv).
+                         deleted (absent from sell_orders.snapshot.csv); then sell_orders.snapshot.csv is deleted.
 
-Idempotent; touches only the two files named above.
+Afterwards the checkpoints are fully legacy again, so the next SDK cutover reconverts them, including the
+rows the pre-SDK notebook added meanwhile. Idempotent.
 
 Usage: python3 convert.py <snapshots-dir>
 """
@@ -32,7 +34,7 @@ def reverse(snapshots):
         products["articleCode"] = products["articleCode"].fillna(products["remoteId"])
         if "created_at" in products.columns:
             products["date_created_gmt"] = products["date_created_gmt"].fillna(products["created_at"].str[:19])
-        products.to_csv(products_path, index=False)
+        products.drop(columns=["remoteId", "concat_attributes"], errors="ignore").to_csv(products_path, index=False)
         print(f"products: filled articleCode/date_created_gmt on {len(products)} rows")
 
     orders_path = snapshots / "orders.snapshot.csv"
@@ -46,7 +48,8 @@ def reverse(snapshots):
             orders = orders[orders["id"].isin(current["id"])]
             orders = pd.concat([orders, current[~current["id"].isin(orders["id"])]], ignore_index=True)
         orders.to_csv(orders_path, index=False)
-        print(f"orders: {len(orders)} rows aligned with sell_orders.snapshot.csv")
+        (snapshots / "sell_orders.snapshot.csv").unlink()
+        print(f"orders: {len(orders)} rows aligned with sell_orders.snapshot.csv, which is removed")
 
 
 if __name__ == "__main__":
