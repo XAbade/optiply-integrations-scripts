@@ -1,0 +1,6 @@
+snapshots
+sync-output
+etl-output
+export/snapshots/
+state.json
+config.json
