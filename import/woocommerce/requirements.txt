@@ -1,0 +1,1 @@
+optiply-etl[notebook] @ git+https://github.com/Optiply/optiply-sdk.git@96ba65c77d5fb612156098eefab0a880755fdf9d
