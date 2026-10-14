@@ -1,1 +1,8 @@
-optiply-etl[notebook] @ git+https://github.com/Optiply/optiply-sdk.git@96ba65c77d5fb612156098eefab0a880755fdf9d
+# Runtime dependencies of Optiply/optiply-sdk at SDK_COMMIT (its pyproject.toml, with the notebook extra).
+# The SDK itself is cloned by the notebook's first cell, not installed from here.
+pandas==2.3.3
+pydantic==2.12.5
+requests==2.32.5
+backoff==2.2.1
+pyarrow==25.0.0
+gluestick==2.1.5
