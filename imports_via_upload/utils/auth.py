@@ -6,7 +6,29 @@ import json
 import pandas as pd
 import random
 import logging
+import threading
+from concurrent.futures import ThreadPoolExecutor
 logging.getLogger('backoff').setLevel(logging.CRITICAL)
+
+DEFAULT_GET_WORKERS = 1
+MAX_GET_WORKERS = 5
+
+
+def get_workers_from_env():
+    """Number of parallel Optiply GET workers, from env var OPTIPLY_GET_WORKERS (1-5)."""
+    raw = os.environ.get("OPTIPLY_GET_WORKERS")
+    if raw is None or raw.strip() == "":
+        return DEFAULT_GET_WORKERS
+    try:
+        workers = int(raw)
+    except ValueError:
+        print(f"WARNING -- invalid OPTIPLY_GET_WORKERS={raw!r}, using {DEFAULT_GET_WORKERS}")
+        return DEFAULT_GET_WORKERS
+    return max(1, min(workers, MAX_GET_WORKERS))
+
+
+OPTIPLY_GET_WORKERS = get_workers_from_env()
+print("OPTIPLY_GET_WORKERS: ", OPTIPLY_GET_WORKERS)
 
 class OptiplyAuthenticator:
     def __init__(self, credentials, dir_path, output_dir) -> None:
@@ -20,6 +42,7 @@ class OptiplyAuthenticator:
         self.requests_table = None
         if self.test:
             self.prepare_testing()
+        self._token_lock = threading.RLock()
 
     def prepare_testing(self) -> None:
         # Create the test_output.csv
@@ -44,8 +67,6 @@ class OptiplyAuthenticator:
         return False
 
     def get_access(self):
-        print(self.config)
-
         optiply_dashboard_url = os.environ.get('optiply_dashboard_url', 'https://dashboard.optiply.nl/api')
         # for local testing only
         #optiply_dashboard_url = "https://dashboard.acceptance.optiply.com/api"
@@ -111,8 +132,9 @@ class OptiplyAuthenticator:
 
     @backoff.on_exception(backoff.constant, Exception, max_tries=10,interval = 20)
     def _request(self, method, dummy=False, **kwargs):
-        # Log the request
-        print(f"{method} URL=[{kwargs.get('url')}] Payload=[{kwargs.get('data')}]")
+        # Log the request; the token request (dummy) carries credentials, so omit its payload
+        payload = "<redacted>" if dummy else kwargs.get("data")
+        print(f"{method} URL=[{kwargs.get('url')}] Payload=[{payload}]")
 
         if self.test and method != "GET":
             # Create the mock response
@@ -148,6 +170,7 @@ class OptiplyAuthenticator:
 
         # Update headers with authorization token
         kwargs = self._update_auth_headers(kwargs, dummy)
+        sent_token = self.config.get("access_token")
         response = requests.request(method, **kwargs, timeout=60)
         # Log the response status code
         print(f"STATUS CODE {response.status_code}")
@@ -161,10 +184,16 @@ class OptiplyAuthenticator:
                     "CREDENTIALS ARE WRONG -- update client_secret and client_id"
                 )
             else:
-                print("DEBUG -- Getting new access_token")
-                self.get_access()
-                # Patch linkedTargets with the new access token
-                self.patch_linked_targets()
+                # Parallel GET workers can hit the same expiry together: one refreshes, the rest
+                # wait on the lock and reuse its token (RLock: get_access itself goes through _request).
+                with self._token_lock:
+                    if self.config.get("access_token") == sent_token:
+                        print("DEBUG -- Getting new access_token")
+                        self.get_access()
+                        # Patch linkedTargets with the new access token
+                        self.patch_linked_targets()
+                    else:
+                        print("DEBUG -- access_token already refreshed by another request")
                 # Retry the original request with the new token
                 print("DEBUG -- Retrying original request with new token")
                 kwargs = self._update_auth_headers(kwargs, dummy)
@@ -198,41 +227,36 @@ class OptiplyAuthenticator:
         return response
 
 
-    def get_data(self,url):
-
-        # Preparing Parameters
+    def _get_page(self, url, offset, limit):
         parameters = {
-            "page[limit]" : 100,
-            "page[offset]": 0,
+            "page[limit]": limit,
+            "page[offset]": offset,
             "sort": "id"
         }
+        response = self._request("GET", url=url, params=parameters)
+        if response.status_code != 200:
+            raise Exception(response.text)
+        return response.json()['data']
 
-        # Array to save the data
-        data = []
+    def get_data(self, url, workers=None):
+        workers = OPTIPLY_GET_WORKERS if workers is None else max(1, workers)
+        limit = 100
 
-        # Looping on pages
-        paginate = 0
-        while paginate is not None:
+        # First page runs alone so a token refresh (401) happens before threads share auth state.
+        page = self._get_page(url, 0, limit)
+        data = list(page)
+        next_page = 1
 
-            # Getting the repsonse from the endpoint
-            # print(parameters) # ancient loop debugging method
-            response = self._request("GET", url=url,params=parameters)
-            paginate += 1 
-
-            if response.status_code == 200:
-                
-                # parsing the repsonse 
-                resp = response.json()
-                data += resp['data']
-
-                # Stop paginating if the endpoint returns empty array
-                if len(response.json()['data']) == 0:
-                    paginate = None
-                else:
-                    parameters.update({"page[offset]": (paginate)*parameters['page[limit]']})
-                
-            else:
-                raise Exception(response.text)
+        # Fetch the remaining pages in ordered waves of `workers`; stop at the first empty page.
+        with ThreadPoolExecutor(max_workers=workers) as executor:
+            while page:
+                offsets = [(next_page + i) * limit for i in range(workers)]
+                pages = executor.map(lambda offset: self._get_page(url, offset, limit), offsets)
+                for page in pages:
+                    if not page:
+                        break
+                    data += page
+                next_page += workers
 
         return data
 
@@ -240,10 +264,8 @@ class OptiplyAuthenticator:
         # Read data from tenant_config.json
         json_f = open(self.config_path, "r")
         data = json.load(json_f)
-        print("DEBUG -- data: ", data)
         # Update/Create access_token
         data["importCredentials"]["access_token"] = access_token
-        print("DEBUG -- data: ", data)
         # Write it on the tenant_config.json
         json_f = open(self.config_path, "w")
         json.dump(data, json_f)
@@ -253,11 +275,12 @@ class OptiplyAuthenticator:
         """Patch linkedTargets with the new access token"""
         try:
             tenant_id = os.environ.get('USER_ID', os.environ.get('TENANT'))
-            if not tenant_id:
-                print("WARNING -- No account_id found in config, skipping linkedTargets patch")
+            env_id = os.environ.get('ENV_ID')
+            if not tenant_id or not env_id:
+                print("WARNING -- USER_ID/TENANT or ENV_ID not set, skipping linkedTargets patch")
                 return
-            
-            url = f"https://client-api.hotglue.xyz/production.hotglue.optiply.nl/pf3QPfFOz/{tenant_id}/linkedTargets"
+
+            url = f"https://client-api.hotglue.xyz/{env_id}/pf3QPfFOz/{tenant_id}/linkedTargets"
             
             payload = {
                 "target": "optiply",
