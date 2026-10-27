@@ -6,9 +6,10 @@ Why it exists: the two notebooks keep the same checkpoints under different keys.
   SDK (import/woocommerce-optiply-sdk)    products.snapshot.csv keyed by `remoteId` (+ `concat_attributes`),
                                           sell_orders.snapshot.csv keyed by `remoteId`.
 A notebook that cannot find a known row by its own key POSTs it again, duplicating the tenant's data.
-The SDK notebook refuses to run on unconverted checkpoints.
+The SDK notebook runs the forward conversion itself at the start of every job (`woo_convert_legacy_checkpoints`,
+first custom zone), before any ETL logic, so a cutover needs no manual step.
 
-Forward (cutover, default): run on the tenant's snapshots directory before its first SDK job.
+Forward (default): the same conversion as the notebook's, for running by hand on a snapshots directory.
   products.snapshot.csv  fill `remoteId` from `articleCode` on every row that lacks it; add an empty
                          `concat_attributes` column when absent (the first SDK run PATCHes known products once).
   orders.snapshot.csv    when sell_orders.snapshot.csv does not exist yet, create it from orders.snapshot.csv
