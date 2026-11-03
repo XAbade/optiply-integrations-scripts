@@ -12,8 +12,9 @@ Read-only daily check that the Tilroy purchase orders of a tenant are mirrored i
    - `delivered`: the buy order must exist and be `completed`; no line comparison.
    - `open` / `backorder` / `draft`: line id sets and counts must match; each buy order line `quantity` must equal the ETL fork's ordered quantity (ordered for open/backorder/draft/delivered lines, 0 for cancelled lines, allocation share for distributed lines, decimals kept); the sum of receipt lines per buy order line must equal the line's `qty.delivered` whatever its status (the 1384 fork creates receipts for every line; share capped by delivered for distributed lines).
    - any other status, ambiguous mappings, missing fields: `unknown`.
+5. When any line is missing in Optiply, lists the account's products once (`fields[products]=remoteIdMap`, ~20k records, adds ~5 min) and reports how many missing lines reference a Tilroy SKU that is not an Optiply product — the usual reason the ETL drops a line.
 
-Exit codes: `0` healthy, `1` mismatches, `2` unknown/incomplete coverage or runner failure. The report is always printed, title first, so the runner can post stdout as-is; the failure path prints `FAILED - coverage unknown` plus the error.
+Exit codes: `0` healthy, `1` mismatches, `2` unknown/incomplete coverage or runner failure. The report is Slack-oriented Markdown (the Hermes runner converts it): bold title and verdict with UTC and Lisbon time, a Coverage block, then problems grouped by type with per-order `affected/total` line counts sorted by severity; the retained JSON keeps every line id and quantity. The failure path prints the title, `Monitor failed - coverage unknown` and the error.
 
 ## Run
 

@@ -53,6 +53,7 @@ ORDERED_LINE_STATUSES = ("open", "backorder", "draft", "delivered")
 
 EXIT_HEALTHY, EXIT_MISMATCH, EXIT_INCOMPLETE = 0, 1, 2
 MAX_LISTED = 25
+LOCAL_TZ = "Europe/Lisbon"  # second clock in the report header
 
 
 class MonitorError(Exception):
@@ -339,6 +340,7 @@ class ExpectedLine:
     status: str
     ordered: Decimal  # quantity the ETL puts on the buy order line
     receipt: Optional[Decimal]  # quantity the ETL puts on the receipt (None = no receipt expected)
+    sku: str = ""  # Tilroy sku id, the product remoteId in Optiply
 
 
 def scope_of_order(order: dict[str, Any], shop_numbers: set[int], shop_ids: set[str]) -> tuple[bool, str]:
@@ -401,7 +403,8 @@ def expected_lines(order: dict[str, Any], shop_ids: set[str]) -> tuple[dict[str,
         if line_id in result:
             problems.append(f"line id {line_id} repeated")
             continue
-        result[line_id] = ExpectedLine(line_id, status, expected_ordered, receipt)
+        sku = str((line.get("sku") or {}).get("tilroyId") or "")
+        result[line_id] = ExpectedLine(line_id, status, expected_ordered, receipt, sku)
     return result, problems
 
 
@@ -429,6 +432,8 @@ class OrderResult:
     issues: dict[str, int] = field(default_factory=dict)  # ISSUE_KINDS key -> affected lines (or 1)
     lines_source: int = 0
     lines_optiply: int = 0
+    missing_skus: list[str] = field(default_factory=list)  # sku per missing line ("" when the line has none)
+    missing_unknown_sku: int = 0  # missing lines whose sku is not an Optiply product
 
     def issue(self, kind: str, text: str, count: int = 1) -> None:
         self.findings.append(text)
@@ -491,6 +496,7 @@ def check_open(
         result.findings.append(f"lines: Tilroy {len(expected)} vs Optiply {len(bols)}")
     if missing:
         result.issue("missing_lines", "missing in Optiply: " + ", ".join(missing[:5]) + (f" +{len(missing) - 5}" if len(missing) > 5 else ""), len(missing))
+        result.missing_skus = [expected[line_id].sku for line_id in missing]
     if extra:
         result.issue("extra_lines", "extra in Optiply: " + ", ".join(extra[:5]) + (f" +{len(extra) - 5}" if len(extra) > 5 else ""), len(extra))
     ambiguous = [rid for rid, lst in by_remote.items() if len(lst) > 1]
@@ -587,7 +593,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             continue
         matches = bo_by_remote.get(tilroy_id, [])
         if status in CANCELLED_STATUSES:
-            exclusions["cancelled"] = exclusions.get("cancelled", 0) + 1
+            exclusions["cancelled in Tilroy"] = exclusions.get("cancelled in Tilroy", 0) + 1
             cancelled_with_bo += 1 if matches else 0
             continue
         deadline.check(f"order {number}")
@@ -601,6 +607,19 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             result = OrderResult(tilroy_id, number, status, "unsupported")
             result.issue("unchecked", f"unsupported status {status!r}")
         results.append(result)
+
+    # Missing lines are usually lines whose sku is not an Optiply product (the ETL drops them);
+    # list the products once to say so. Only paid for on runs that have missing lines.
+    missing_skus = {sku for r in results for sku in r.missing_skus}
+    report["products"] = None
+    if missing_skus:
+        deadline.check("products")
+        products = optiply.list_all("/products", {"fields[products]": "remoteIdMap"}, lambda r: "remoteIdMap" in (r.get("attributes") or {}))
+        known = {rid for p in products for rid in remote_ids(p, coupling)}
+        for r in results:
+            r.missing_unknown_sku = sum(1 for sku in r.missing_skus if sku not in known)
+        unknown = sorted(sku for sku in missing_skus if sku not in known)
+        report["products"] = {"count": len(products), "unknown_skus": unknown}
 
     counts = {"checked": len(results), "closed": 0, "open": 0, "ok": 0, "mismatch": 0, "unknown": 0}
     for result in results:
@@ -622,6 +641,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             "linesOptiply": r.lines_optiply,
             "findings": r.findings,
             "issues": r.issues,
+            "missingUnknownSku": r.missing_unknown_sku,
         }
         for r in results
     ]
@@ -632,11 +652,28 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
 
 def _when(report: dict[str, Any]) -> str:
     stamp = report.get("finished") or report["started"]
-    return stamp.replace("T", " ").replace("Z", " UTC")
+    utc = datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    text = utc.strftime("%Y-%m-%d %H:%M UTC")
+    try:
+        from zoneinfo import ZoneInfo
+
+        text += f" ({utc.astimezone(ZoneInfo(LOCAL_TZ)).strftime('%H:%M')} {LOCAL_TZ.split('/')[-1]})"
+    except Exception:  # no tz database on this host: UTC only
+        pass
+    return text
+
+
+def _n(count: int, noun: str) -> str:
+    return f"{count:,} {noun}" + ("" if count == 1 else "s")
+
+
+def _rows(labels: list[str], per_row: int = 6) -> list[str]:
+    """Quote-block rows that never split an item across Slack's wrapping."""
+    return ["> " + " \u00b7 ".join(labels[i : i + per_row]) for i in range(0, len(labels), per_row)]
 
 
 def render(report: dict[str, Any]) -> str:
-    """Slack mrkdwn: bold verdict first, coverage bullets, then problems grouped by type."""
+    """Slack text (Markdown, converted by the runner): bold verdict, coverage bullets, problems grouped by type."""
     lines = [f"**{report['title']}**"]
     status = report.get("status", "failed")
     if status == "failed":
@@ -662,8 +699,8 @@ def render(report: dict[str, Any]) -> str:
     lines.append("")
     lines.append("**Coverage**")
     lines.append(
-        f"\u2022 Read everything: {source['records']:,} Tilroy purchase orders ({source['pages']} pages), "
-        f"{optiply['buy_orders']:,} Optiply buy orders, {optiply['receipt_lines']:,} receipt lines"
+        f"\u2022 Read everything: {_n(source['records'], 'Tilroy purchase order')} ({_n(source['pages'], 'page')}), "
+        f"{_n(optiply['buy_orders'], 'Optiply buy order')}, {_n(optiply['receipt_lines'], 'receipt line')}"
     )
     skipped = [f"{n} {reason}" for reason, n in sorted(report["exclusions"].items())]
     if skipped:
@@ -681,19 +718,26 @@ def render(report: dict[str, Any]) -> str:
         orders = by_kind.get(kind)
         if not orders:
             continue
+        orders = sorted(orders, key=lambda o: (-o["issues"][kind], o["number"]))
         total = sum(o["issues"][kind] for o in orders)
-        lines.append(f"\u2022 **{heading}** \u2014 {len(orders)} order(s)" + (f", {total} line(s)" if per_line else ""))
-        shown = []
+        head = f"\u2022 **{heading}** \u2014 {_n(len(orders), 'order')}" + (f", {_n(total, 'line')}" if per_line else "")
+        if kind == "missing_lines" and report.get("products"):
+            unknown = sum(o.get("missingUnknownSku", 0) for o in orders)
+            head += f"; {'all' if unknown == total else unknown} of them reference SKUs that are not Optiply products ({_n(len(report['products']['unknown_skus']), 'SKU')})"
+        lines.append(head)
+        labels = []
         for o in orders[:MAX_LISTED]:
             label = f"`{o['number'] or o['tilroyId']}`"
             if per_line and o["linesSource"]:
-                label += f" {o['issues'][kind]} of {o['linesSource']}"
+                label += f" {o['issues'][kind]}/{o['linesSource']}"
             elif kind == "unchecked":
                 label += f" {o['findings'][0]}"
-            shown.append(label)
-        lines.append("> " + " \u00b7 ".join(shown) + (f" \u00b7 _+{len(orders) - MAX_LISTED} more_" if len(orders) > MAX_LISTED else ""))
+            labels.append(label)
+        if len(orders) > MAX_LISTED:
+            labels.append(f"_+{len(orders) - MAX_LISTED} more_")
+        lines.extend(_rows(labels))
     if by_kind:
-        lines.append("_Line-level details (Tilroy line ids, buy order line ids, quantities) are in the retained JSON report._")
+        lines.append("_n/m = affected lines / order lines. Line ids, buy order line ids and quantities are in the retained JSON report._")
     return "\n".join(lines)
 
 
