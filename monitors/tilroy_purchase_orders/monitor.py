@@ -637,10 +637,10 @@ def _when(report: dict[str, Any]) -> str:
 
 def render(report: dict[str, Any]) -> str:
     """Slack mrkdwn: bold verdict first, coverage bullets, then problems grouped by type."""
-    lines = [f"*{report['title']}*"]
+    lines = [f"**{report['title']}**"]
     status = report.get("status", "failed")
     if status == "failed":
-        lines.append(f"\u274c *Monitor failed - coverage unknown* \u00b7 {_when(report)}")
+        lines.append(f"\u274c **Monitor failed - coverage unknown** \u00b7 {_when(report)}")
         lines.append(f"> `{report.get('error')}`")
         source = (report.get("coverage") or {}).get("source")
         if source:
@@ -650,17 +650,17 @@ def render(report: dict[str, Any]) -> str:
     checked = counts["checked"]
     problems = counts["mismatch"] + counts["unknown"]
     if status == "healthy":
-        lines.append(f"\u2705 *All {checked} purchase orders in sync* \u00b7 {_when(report)}")
+        lines.append(f"\u2705 **All {checked} purchase orders in sync** \u00b7 {_when(report)}")
     elif status == "mismatch":
-        lines.append(f"\u26a0\ufe0f *{problems} of {checked} purchase orders out of sync* \u00b7 {_when(report)}")
+        lines.append(f"\u26a0\ufe0f **{problems} of {checked} purchase orders out of sync** \u00b7 {_when(report)}")
     else:
-        lines.append(f"\u2753 *{counts['unknown']} of {checked} purchase orders could not be checked*, {counts['mismatch']} out of sync \u00b7 {_when(report)}")
+        lines.append(f"\u2753 **{counts['unknown']} of {checked} purchase orders could not be checked**, {counts['mismatch']} out of sync \u00b7 {_when(report)}")
     source = report["coverage"]["source"]
     optiply = report["coverage"]["optiply"]
     closed_bad = sum(1 for o in report["orders"] if o["kind"] == "closed" and o["verdict"] != "ok")
     open_bad = sum(1 for o in report["orders"] if o["kind"] == "open" and o["verdict"] != "ok")
     lines.append("")
-    lines.append("*Coverage*")
+    lines.append("**Coverage**")
     lines.append(
         f"\u2022 Read everything: {source['records']:,} Tilroy purchase orders ({source['pages']} pages), "
         f"{optiply['buy_orders']:,} Optiply buy orders, {optiply['receipt_lines']:,} receipt lines"
@@ -676,13 +676,13 @@ def render(report: dict[str, Any]) -> str:
             by_kind.setdefault(kind, []).append(order)
     if by_kind:
         lines.append("")
-        lines.append("*What is wrong*")
+        lines.append("**What is wrong**")
     for kind, (heading, per_line) in ISSUE_KINDS.items():
         orders = by_kind.get(kind)
         if not orders:
             continue
         total = sum(o["issues"][kind] for o in orders)
-        lines.append(f"\u2022 *{heading}* \u2014 {len(orders)} order(s)" + (f", {total} line(s)" if per_line else ""))
+        lines.append(f"\u2022 **{heading}** \u2014 {len(orders)} order(s)" + (f", {total} line(s)" if per_line else ""))
         shown = []
         for o in orders[:MAX_LISTED]:
             label = f"`{o['number'] or o['tilroyId']}`"

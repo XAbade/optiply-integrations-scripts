@@ -28,5 +28,5 @@ case "$report" in
 esac
 
 # No report: alert with the title and fail the run so Hermes also raises its error notification.
-printf '*%s*\n❌ *Monitor failed - coverage unknown* · %s\n> monitor exit %s, no report produced; see %s.err\n' "$TITLE" "$stamp" "$rc" "$base"
+printf '**%s**\n❌ **Monitor failed - coverage unknown** · %s\n> monitor exit %s, no report produced; see %s.err\n' "$TITLE" "$stamp" "$rc" "$base"
 exit 1

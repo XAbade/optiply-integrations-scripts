@@ -111,7 +111,7 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(m.exit_code({"status": "mismatch"}), 1)
         self.assertEqual(m.exit_code({"status": "incomplete"}), 2)
         text = m.render({"title": "T", "started": "2026-01-01T07:00:00Z", "status": "failed", "error": "boom", "coverage": {"source": {"records": 3, "expected": 9}}})
-        self.assertEqual(text.splitlines(), ["*T*", "\u274c *Monitor failed - coverage unknown* \u00b7 2026-01-01 07:00:00 UTC", "> `boom`", "3 of 9 Tilroy purchase orders were read before the failure."])
+        self.assertEqual(text.splitlines(), ["**T**", "\u274c **Monitor failed - coverage unknown** \u00b7 2026-01-01 07:00:00 UTC", "> `boom`", "3 of 9 Tilroy purchase orders were read before the failure."])
         self.assertEqual(m.exit_code({"status": "failed"}), 2)
 
     def test_grouped_summary(self):
@@ -136,23 +136,23 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(
             m.render(report).splitlines(),
             [
-                "*T*",
-                "\u2753 *1 of 5 purchase orders could not be checked*, 3 out of sync \u00b7 2026-01-01 07:05:00 UTC",
+                "**T**",
+                "\u2753 **1 of 5 purchase orders could not be checked**, 3 out of sync \u00b7 2026-01-01 07:05:00 UTC",
                 "",
-                "*Coverage*",
+                "**Coverage**",
                 "\u2022 Read everything: 1,200 Tilroy purchase orders (12 pages), 900 Optiply buy orders, 15,464 receipt lines",
                 "\u2022 Not compared: 95 cancelled, 1 for warehouse 199 (not a configured shop)",
                 "\u2022 Delivered orders: 2 \u2192 1 completed in Optiply \u2705, 1 not \u274c",
                 "\u2022 Open orders: 3 \u2192 0 in sync \u2705, 3 not \u274c",
                 "",
-                "*What is wrong*",
-                "\u2022 *Delivered in Tilroy but not completed in Optiply* \u2014 1 order(s)",
+                "**What is wrong**",
+                "\u2022 **Delivered in Tilroy but not completed in Optiply** \u2014 1 order(s)",
                 "> `PO-2`",
-                "\u2022 *Tilroy order lines missing in Optiply* \u2014 2 order(s), 12 line(s)",
+                "\u2022 **Tilroy order lines missing in Optiply** \u2014 2 order(s), 12 line(s)",
                 "> `PO-3` 10 of 12 \u00b7 `PO-4` 2 of 2",
-                "\u2022 *Received quantity differs from Optiply receipts* \u2014 1 order(s), 1 line(s)",
+                "\u2022 **Received quantity differs from Optiply receipts** \u2014 1 order(s), 1 line(s)",
                 "> `PO-3` 1 of 12",
-                "\u2022 *Could not be checked (ambiguous or incomplete data)* \u2014 1 order(s)",
+                "\u2022 **Could not be checked (ambiguous or incomplete data)** \u2014 1 order(s)",
                 "> `PO-5` unsupported status 'weird'",
                 "_Line-level details (Tilroy line ids, buy order line ids, quantities) are in the retained JSON report._",
             ],
@@ -160,7 +160,7 @@ class ReportTests(unittest.TestCase):
 
     def test_healthy_summary_has_no_problem_section(self):
         report = {"title": "T", "finished": "2026-01-01T07:05:00Z", "status": "healthy", "coverage": {"source": {"records": 3, "expected": 3, "pages": 1}, "optiply": {"buy_orders": 3, "receipt_lines": 0}}, "exclusions": {}, "counts": {"checked": 3, "closed": 3, "open": 0, "ok": 3, "mismatch": 0, "unknown": 0}, "orders": []}
-        self.assertEqual(m.render(report).splitlines()[1], "\u2705 *All 3 purchase orders in sync* \u00b7 2026-01-01 07:05:00 UTC")
+        self.assertEqual(m.render(report).splitlines()[1], "\u2705 **All 3 purchase orders in sync** \u00b7 2026-01-01 07:05:00 UTC")
         self.assertNotIn("What is wrong", m.render(report))
 
 
