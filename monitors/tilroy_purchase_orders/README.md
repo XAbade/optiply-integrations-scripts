@@ -1,0 +1,35 @@
+# Tilroy purchase-order monitor
+
+Read-only daily check that the Tilroy purchase orders of a tenant are mirrored in Optiply (buy orders, buy order lines, receipt lines). First use: TwiceAsNice, Hotglue tenant / Optiply account 1384, coupling 1651.
+
+## What it checks
+
+1. Enumerates every Tilroy purchase order (`GET /purchaseapi/production/purchaseorders`, every page, count verified against `X-Paging-ItemCount`).
+2. Applies the import ETL's scope: header warehouse in the configured shops (`shop_ids` ∪ `shop_numbers`, resolved through `/shopapi/production/shops`); a distributed order stays only when a non-cancelled line allocates a positive share to a configured shop. Everything else is listed under `Excluded:` with its reason.
+3. Loads all Optiply buy orders and receipt lines of the account (`page[limit]=100`, count verified against `totalResourceCount`) and matches `tilroyId` / line `id` through `remoteIdMap[<coupling>]`.
+4. Per order:
+   - `cancelled`: counted as an exclusion, never compared.
+   - `delivered`: the buy order must exist and be `completed`; no line comparison.
+   - `open` / `backorder` / `draft`: line id sets and counts must match; each buy order line `quantity` must equal the ETL fork's ordered quantity (ordered for open/backorder/draft/delivered lines, 0 for cancelled lines, allocation share for distributed lines, decimals kept); the sum of receipt lines per buy order line must equal the line's `qty.delivered` whatever its status (the 1384 fork creates receipts for every line; share capped by delivered for distributed lines).
+   - any other status, ambiguous mappings, missing fields: `unknown`.
+
+Exit codes: `0` healthy, `1` mismatches, `2` unknown/incomplete coverage or runner failure. The report is always printed, title first, so the runner can post stdout as-is; the failure path prints `FAILED - coverage unknown` plus the error.
+
+## Run
+
+```sh
+python3 monitors/tilroy_purchase_orders/monitor.py \
+  --tenant 1384 --coupling 1651 \
+  --title 'TwiceAsNice-1384 | Monitor buyOrder&receipts' \
+  --json-out /path/outside/git/tilroy-1384-$(date -u +%Y%m%d).json
+```
+
+Standard library only (Python 3.9+). Credentials are read at run time from Hotglue with `HOTGLUE_API_KEY` in the environment: the linked tilroy source config (`api_url`, API keys, shop lists) and the tenant config (`apiCredentials`: token, account, coupling). When the stored Optiply token is rejected the script performs one password grant in memory, exactly as the ETL does, and stores nothing. `--case <dir>` takes the same two files from a `hotglue fetch` case instead (local dry runs). Nothing is written except `--json-out`.
+
+Options: `--page-size` (default 100, the only page size Tilroy served in ~7 s per page for 1384), `--max-pages` (1000), `--time-budget` seconds (1500), `--env prod|dev`, `--flow` (import flow `p6BFCREDz`).
+
+Tests: `cd monitors/tilroy_purchase_orders && python3 -m unittest test_monitor`.
+
+## Scheduling
+
+The monitor runs on the Optiply agent host under Morph's cron (`no_agent` job: stdout is posted to the Slack channel). Target for 1384: `0 7 * * *` UTC, channel `C06HED9FXQS`, title `TwiceAsNice-1384 | Monitor buyOrder&receipts`. Installing or changing that job is a Morph scheduler change and needs the operator's approval; the script itself never posts.
