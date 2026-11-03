@@ -21,7 +21,7 @@ rc=$?
 printf '%s\n' "$report" >"$base.txt"
 
 case "$report" in
-  "$TITLE"*|"*$TITLE*"*)
+  "$TITLE"*|"**$TITLE**"*)
     printf '%s\n' "$report"
     exit 0
     ;;
