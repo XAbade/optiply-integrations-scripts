@@ -31,7 +31,7 @@ def bol(bol_id, remote, quantity, bo_id="1"):
 
 class ScopeTests(unittest.TestCase):
     def test_warehouse_outside_configuration_is_excluded(self):
-        self.assertEqual(m.scope_of_order(order("1", "open", [], warehouse=199), SHOP_NUMBERS, SHOP_IDS), (False, "warehouse 199 not configured"))
+        self.assertEqual(m.scope_of_order(order("1", "open", [], warehouse=199), SHOP_NUMBERS, SHOP_IDS), (False, "for warehouse 199 (not a configured shop)"))
 
     def test_distributed_order_needs_share_for_configured_shop(self):
         shared = order("1", "open", [line("a", "open", 10, proposal=[{"shop": {"tilroyId": "1672"}, "qty": 4}])])
@@ -93,6 +93,7 @@ class OpenTests(unittest.TestCase):
         result = self.run_open([line("a", "open", 1), line("b", "open", 1)], [bol(11, "a", 1), bol(13, "c", 1), bol(14, None, 1)], {})
         self.assertEqual(result.verdict, "mismatch")
         self.assertEqual(result.findings, ["1 BOL(s) without remoteId for coupling 1651", "lines: Tilroy 2 vs Optiply 3", "missing in Optiply: b", "extra in Optiply: c"])
+        self.assertEqual(result.issues, {"extra_lines": 2, "missing_lines": 1})
 
     def test_ambiguous_mapping_is_unknown(self):
         result = self.run_open([line("a", "open", 1)], [bol(11, "a", 1), bol(12, "a", 1)], {})
@@ -109,9 +110,55 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(m.exit_code({"status": "healthy"}), 0)
         self.assertEqual(m.exit_code({"status": "mismatch"}), 1)
         self.assertEqual(m.exit_code({"status": "incomplete"}), 2)
-        text = m.render({"title": "T", "started": "s", "status": "failed", "error": "boom", "coverage": {"source": {"records": 3, "expected": 9}}})
-        self.assertEqual(text.splitlines(), ["T", "s - FAILED - coverage unknown", "Error: boom", "Source: 3/9 Tilroy POs enumerated before the failure"])
+        text = m.render({"title": "T", "started": "2026-01-01T07:00:00Z", "status": "failed", "error": "boom", "coverage": {"source": {"records": 3, "expected": 9}}})
+        self.assertEqual(text.splitlines(), ["T", "\u274c Monitor failed - coverage unknown (2026-01-01 07:00:00 UTC)", "Error: boom", "3 of 9 Tilroy purchase orders were read before the failure."])
         self.assertEqual(m.exit_code({"status": "failed"}), 2)
+
+    def test_grouped_summary(self):
+        def row(number, kind, verdict, issues, lines_source=0, findings=()):
+            return {"tilroyId": "t" + number, "number": number, "status": "open", "kind": kind, "verdict": verdict, "buyOrderId": "1", "linesSource": lines_source, "linesOptiply": 0, "findings": list(findings), "issues": issues}
+
+        report = {
+            "title": "T",
+            "finished": "2026-01-01T07:05:00Z",
+            "status": "incomplete",
+            "coverage": {"source": {"records": 1200, "expected": 1200, "pages": 12}, "optiply": {"buy_orders": 900, "receipt_lines": 15464}},
+            "exclusions": {"cancelled": 95, "for warehouse 199 (not a configured shop)": 1},
+            "counts": {"checked": 5, "closed": 2, "open": 3, "ok": 1, "mismatch": 3, "unknown": 1},
+            "orders": [
+                row("PO-1", "closed", "ok", {}),
+                row("PO-2", "closed", "mismatch", {"not_completed": 1}),
+                row("PO-3", "open", "mismatch", {"missing_lines": 10, "received_qty": 1}, 12),
+                row("PO-4", "open", "mismatch", {"missing_lines": 2}, 2),
+                row("PO-5", "open", "unknown", {"unchecked": 1}, 0, ["unsupported status 'weird'"]),
+            ],
+        }
+        self.assertEqual(
+            m.render(report).splitlines(),
+            [
+                "T",
+                "\u2753 1 of 5 purchase orders could not be checked, 3 out of sync (2026-01-01 07:05:00 UTC)",
+                "Read everything: 1,200 Tilroy purchase orders (12 pages), 900 Optiply buy orders, 15,464 receipt lines.",
+                "Not compared: 95 cancelled, 1 for warehouse 199 (not a configured shop).",
+                "Delivered orders: 2, 1 completed in Optiply, 1 not. Open orders: 3, 0 in sync, 3 not.",
+                "",
+                "What is wrong:",
+                "\u2022 Delivered in Tilroy but not completed in Optiply - 1 order(s)",
+                "  PO-2",
+                "\u2022 Tilroy order lines missing in Optiply - 2 order(s), 12 line(s)",
+                "  PO-3 (10 of 12), PO-4 (2 of 2)",
+                "\u2022 Received quantity differs from Optiply receipts - 1 order(s), 1 line(s)",
+                "  PO-3 (1 of 12)",
+                "\u2022 Could not be checked (ambiguous or incomplete data) - 1 order(s)",
+                "  PO-5 (unsupported status 'weird')",
+                "Line-level details (Tilroy line ids, buy order line ids, quantities) are in the retained JSON report.",
+            ],
+        )
+
+    def test_healthy_summary_has_no_problem_section(self):
+        report = {"title": "T", "finished": "2026-01-01T07:05:00Z", "status": "healthy", "coverage": {"source": {"records": 3, "expected": 3, "pages": 1}, "optiply": {"buy_orders": 3, "receipt_lines": 0}}, "exclusions": {}, "counts": {"checked": 3, "closed": 3, "open": 0, "ok": 3, "mismatch": 0, "unknown": 0}, "orders": []}
+        self.assertEqual(m.render(report).splitlines()[1], "\u2705 All 3 purchase orders in sync (2026-01-01 07:05:00 UTC)")
+        self.assertNotIn("What is wrong", m.render(report))
 
 
 if __name__ == "__main__":

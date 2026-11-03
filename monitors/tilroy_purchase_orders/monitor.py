@@ -349,7 +349,7 @@ def scope_of_order(order: dict[str, Any], shop_numbers: set[int], shop_ids: set[
     except (TypeError, ValueError):
         return False, "no warehouse number"
     if number not in shop_numbers:
-        return False, f"warehouse {number} not configured"
+        return False, f"for warehouse {number} (not a configured shop)"
     lines = order.get("lines") or []
     if not any(line.get("distributionProposal") for line in lines):
         return True, "warehouse"
@@ -405,6 +405,18 @@ def expected_lines(order: dict[str, Any], shop_ids: set[str]) -> tuple[dict[str,
     return result, problems
 
 
+# Issue categories, in the order the report lists them. Values: (heading, counts lines?)
+ISSUE_KINDS = {
+    "no_buy_order": ("Tilroy orders with no Optiply buy order", False),
+    "not_completed": ("Delivered in Tilroy but not completed in Optiply", False),
+    "missing_lines": ("Tilroy order lines missing in Optiply", True),
+    "extra_lines": ("Optiply lines that are not in the Tilroy order", True),
+    "ordered_qty": ("Ordered quantity differs", True),
+    "received_qty": ("Received quantity differs from Optiply receipts", True),
+    "unchecked": ("Could not be checked (ambiguous or incomplete data)", False),
+}
+
+
 @dataclass
 class OrderResult:
     tilroy_id: str
@@ -413,21 +425,30 @@ class OrderResult:
     kind: str  # closed | open | cancelled | unsupported
     verdict: str = "ok"  # ok | mismatch | unknown
     buy_order_id: Optional[str] = None
-    findings: list[str] = field(default_factory=list)
+    findings: list[str] = field(default_factory=list)  # line-level detail, kept in the JSON report
+    issues: dict[str, int] = field(default_factory=dict)  # ISSUE_KINDS key -> affected lines (or 1)
     lines_source: int = 0
     lines_optiply: int = 0
 
+    def issue(self, kind: str, text: str, count: int = 1) -> None:
+        self.findings.append(text)
+        self.issues[kind] = self.issues.get(kind, 0) + count
+        if kind == "unchecked":
+            self.verdict = "unknown"
+        elif self.verdict == "ok":
+            self.verdict = "mismatch"
+
 
 def check_closed(order: dict[str, Any], result: OrderResult, matches: list[dict[str, Any]]) -> None:
-    if len(matches) != 1:
-        result.verdict = "mismatch" if not matches else "unknown"
-        result.findings.append("no Optiply buy order" if not matches else f"{len(matches)} Optiply buy orders share this remoteId")
+    if not matches:
+        result.issue("no_buy_order", "no Optiply buy order")
+        return
+    if len(matches) > 1:
+        result.issue("unchecked", f"{len(matches)} Optiply buy orders share this remoteId")
         return
     result.buy_order_id = str(matches[0]["id"])
     if not (matches[0].get("attributes") or {}).get("completed"):
-        result.verdict = "mismatch"
-        result.findings.append(f"BO {result.buy_order_id} not completed")
-
+        result.issue("not_completed", f"BO {result.buy_order_id} not completed")
 
 def check_open(
     order: dict[str, Any],
@@ -441,12 +462,14 @@ def check_open(
     expected, problems = expected_lines(order, shop_ids)
     result.lines_source = len(expected)
     if problems:
-        result.verdict = "unknown"
-        result.findings.extend(problems[:5])
+        for problem in problems[:5]:
+            result.issue("unchecked", problem)
         return
-    if len(matches) != 1:
-        result.verdict = "mismatch" if not matches else "unknown"
-        result.findings.append("no Optiply buy order" if not matches else f"{len(matches)} Optiply buy orders share this remoteId")
+    if not matches:
+        result.issue("no_buy_order", "no Optiply buy order")
+        return
+    if len(matches) > 1:
+        result.issue("unchecked", f"{len(matches)} Optiply buy orders share this remoteId")
         return
     buy_order = matches[0]
     result.buy_order_id = str(buy_order["id"])
@@ -460,21 +483,19 @@ def check_open(
             unmapped += 1
         for rid in ids:
             by_remote.setdefault(rid, []).append(bol)
-    findings = result.findings
     if unmapped:
-        findings.append(f"{unmapped} BOL(s) without remoteId for coupling {coupling}")
+        result.issue("extra_lines", f"{unmapped} BOL(s) without remoteId for coupling {coupling}", unmapped)
     missing = sorted(set(expected) - set(by_remote))
     extra = sorted(set(by_remote) - set(expected))
     if len(bols) != len(expected) or missing or extra:
-        findings.append(f"lines: Tilroy {len(expected)} vs Optiply {len(bols)}")
+        result.findings.append(f"lines: Tilroy {len(expected)} vs Optiply {len(bols)}")
     if missing:
-        findings.append("missing in Optiply: " + ", ".join(missing[:5]) + (f" +{len(missing) - 5}" if len(missing) > 5 else ""))
+        result.issue("missing_lines", "missing in Optiply: " + ", ".join(missing[:5]) + (f" +{len(missing) - 5}" if len(missing) > 5 else ""), len(missing))
     if extra:
-        findings.append("extra in Optiply: " + ", ".join(extra[:5]) + (f" +{len(extra) - 5}" if len(extra) > 5 else ""))
+        result.issue("extra_lines", "extra in Optiply: " + ", ".join(extra[:5]) + (f" +{len(extra) - 5}" if len(extra) > 5 else ""), len(extra))
     ambiguous = [rid for rid, lst in by_remote.items() if len(lst) > 1]
     if ambiguous:
-        result.verdict = "unknown"
-        findings.append(f"{len(ambiguous)} line remoteId(s) map to several BOLs")
+        result.issue("unchecked", f"{len(ambiguous)} line remoteId(s) map to several BOLs")
         return
     for line_id, exp in expected.items():
         bol = (by_remote.get(line_id) or [None])[0]
@@ -482,17 +503,14 @@ def check_open(
             continue
         quantity = dec((bol.get("attributes") or {}).get("quantity"))
         if quantity is None:
-            result.verdict = "unknown"
-            findings.append(f"BOL {bol['id']} has no quantity")
+            result.issue("unchecked", f"BOL {bol['id']} has no quantity")
             continue
         if quantity != exp.ordered:
-            findings.append(f"ordered {line_id}: Tilroy {fmt(exp.ordered)} ({exp.status}) vs BOL {bol['id']} {fmt(quantity)}")
+            result.issue("ordered_qty", f"ordered {line_id}: Tilroy {fmt(exp.ordered)} ({exp.status}) vs BOL {bol['id']} {fmt(quantity)}")
         received = sum(receipts_by_line.get(str(bol["id"]), []), Decimal(0))
         expected_receipt = exp.receipt if exp.receipt is not None else Decimal(0)
         if received != expected_receipt:
-            findings.append(f"delivered {line_id}: Tilroy {fmt(expected_receipt)} ({exp.status}) vs receipts {fmt(received)} on BOL {bol['id']}")
-    if findings and result.verdict == "ok":
-        result.verdict = "mismatch"
+            result.issue("received_qty", f"delivered {line_id}: Tilroy {fmt(expected_receipt)} ({exp.status}) vs receipts {fmt(received)} on BOL {bol['id']}")
 
 
 # --- orchestration -----------------------------------------------------------
@@ -580,7 +598,8 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             result = OrderResult(tilroy_id, number, status, "open")
             check_open(order, result, matches, creds.shop_ids, coupling, fetch_lines, receipts_by_line)
         else:
-            result = OrderResult(tilroy_id, number, status, "unsupported", "unknown", findings=[f"unsupported status {status!r}"])
+            result = OrderResult(tilroy_id, number, status, "unsupported")
+            result.issue("unchecked", f"unsupported status {status!r}")
         results.append(result)
 
     counts = {"checked": len(results), "closed": 0, "open": 0, "ok": 0, "mismatch": 0, "unknown": 0}
@@ -602,6 +621,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             "linesSource": r.lines_source,
             "linesOptiply": r.lines_optiply,
             "findings": r.findings,
+            "issues": r.issues,
         }
         for r in results
     ]
@@ -610,41 +630,70 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     return report
 
 
+def _when(report: dict[str, Any]) -> str:
+    stamp = report.get("finished") or report["started"]
+    return stamp.replace("T", " ").replace("Z", " UTC")
+
+
 def render(report: dict[str, Any]) -> str:
+    """Slack-friendly text: verdict first, plain-language coverage, then problems grouped by type."""
     lines = [report["title"]]
     status = report.get("status", "failed")
-    label = {"healthy": "HEALTHY", "mismatch": "MISMATCHES FOUND", "incomplete": "INCOMPLETE - coverage unknown", "failed": "FAILED - coverage unknown"}[status]
-    lines.append(f"{report.get('finished') or report['started']} - {label}")
     if status == "failed":
+        lines.append(f"\u274c Monitor failed - coverage unknown ({_when(report)})")
         lines.append(f"Error: {report.get('error')}")
-        coverage = report.get("coverage") or {}
-        if coverage.get("source"):
-            source = coverage["source"]
-            lines.append(f"Source: {source['records']}/{source['expected']} Tilroy POs enumerated before the failure")
+        source = (report.get("coverage") or {}).get("source")
+        if source:
+            lines.append(f"{source['records']} of {source['expected']} Tilroy purchase orders were read before the failure.")
         return "\n".join(lines)
-    source = report["coverage"]["source"]
-    shops = report["coverage"]["configured_shops"]
-    optiply = report["coverage"]["optiply"]
     counts = report["counts"]
-    exclusions = report["exclusions"]
-    lines.append(f"Source: {source['records']}/{source['expected']} Tilroy POs, {source['pages']} page(s) x {source['page_size']} - complete")
-    lines.append(f"Scope: {shops['shop_ids']} configured shops ({len(shops['warehouse_numbers'])} warehouse numbers); coupling {report['coupling']}")
-    lines.append(f"Optiply: {optiply['buy_orders']} buy orders, {optiply['receipt_lines']} receipt lines - complete")
-    excluded = ", ".join(f"{reason} {n}" for reason, n in sorted(exclusions.items())) or "none"
-    lines.append(f"Excluded: {excluded}" + (f" (cancelled with a buy order: {report['cancelled_with_buy_order']})" if report.get("cancelled_with_buy_order") else ""))
+    checked = counts["checked"]
+    problems = counts["mismatch"] + counts["unknown"]
+    if status == "healthy":
+        lines.append(f"\u2705 All {checked} purchase orders in sync ({_when(report)})")
+    elif status == "mismatch":
+        lines.append(f"\u26a0\ufe0f {problems} of {checked} purchase orders out of sync ({_when(report)})")
+    else:
+        lines.append(f"\u2753 {counts['unknown']} of {checked} purchase orders could not be checked, {counts['mismatch']} out of sync ({_when(report)})")
+    source = report["coverage"]["source"]
+    optiply = report["coverage"]["optiply"]
     lines.append(
-        f"Checked {counts['checked']}: closed {counts['closed']}, open {counts['open']} -> ok {counts['ok']}, mismatch {counts['mismatch']}, unknown {counts['unknown']}"
+        f"Read everything: {source['records']:,} Tilroy purchase orders ({source['pages']} pages), "
+        f"{optiply['buy_orders']:,} Optiply buy orders, {optiply['receipt_lines']:,} receipt lines."
     )
-    for verdict, heading in (("mismatch", "Mismatches"), ("unknown", "Unknown")):
-        selected = [o for o in report["orders"] if o["verdict"] == verdict]
-        if not selected:
+    skipped = [f"{n} {reason}" for reason, n in sorted(report["exclusions"].items())]
+    if skipped:
+        lines.append("Not compared: " + ", ".join(skipped) + ".")
+    by_kind: dict[str, list[dict[str, Any]]] = {}
+    for order in report["orders"]:
+        for kind in order.get("issues") or {}:
+            by_kind.setdefault(kind, []).append(order)
+    closed_bad = sum(1 for o in report["orders"] if o["kind"] == "closed" and o["verdict"] != "ok")
+    open_bad = sum(1 for o in report["orders"] if o["kind"] == "open" and o["verdict"] != "ok")
+    lines.append(
+        f"Delivered orders: {counts['closed']}, {counts['closed'] - closed_bad} completed in Optiply, {closed_bad} not. "
+        f"Open orders: {counts['open']}, {counts['open'] - open_bad} in sync, {open_bad} not."
+    )
+    if by_kind:
+        lines.append("")
+        lines.append("What is wrong:")
+    for kind, (heading, per_line) in ISSUE_KINDS.items():
+        orders = by_kind.get(kind)
+        if not orders:
             continue
-        lines.append(f"{heading} ({len(selected)}):")
-        for order in selected[:MAX_LISTED]:
-            target = f"BO {order['buyOrderId']}" if order["buyOrderId"] else "no BO"
-            lines.append(f"- {order['number'] or order['tilroyId']} [{order['status']}] (tilroyId {order['tilroyId']}, {target}): " + "; ".join(order["findings"]))
-        if len(selected) > MAX_LISTED:
-            lines.append(f"- ... {len(selected) - MAX_LISTED} more in the retained report")
+        total = sum(o["issues"][kind] for o in orders)
+        lines.append(f"\u2022 {heading} - {len(orders)} order(s)" + (f", {total} line(s)" if per_line else ""))
+        shown = []
+        for o in orders[:MAX_LISTED]:
+            label = o["number"] or o["tilroyId"]
+            if per_line and o["linesSource"]:
+                label += f" ({o['issues'][kind]} of {o['linesSource']})"
+            elif kind == "unchecked":
+                label += f" ({o['findings'][0]})"
+            shown.append(label)
+        lines.append("  " + ", ".join(shown) + (f" +{len(orders) - MAX_LISTED} more" if len(orders) > MAX_LISTED else ""))
+    if by_kind:
+        lines.append("Line-level details (Tilroy line ids, buy order line ids, quantities) are in the retained JSON report.")
     return "\n".join(lines)
 
 
