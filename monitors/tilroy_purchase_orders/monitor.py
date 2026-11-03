@@ -636,12 +636,12 @@ def _when(report: dict[str, Any]) -> str:
 
 
 def render(report: dict[str, Any]) -> str:
-    """Slack-friendly text: verdict first, plain-language coverage, then problems grouped by type."""
-    lines = [report["title"]]
+    """Slack mrkdwn: bold verdict first, coverage bullets, then problems grouped by type."""
+    lines = [f"*{report['title']}*"]
     status = report.get("status", "failed")
     if status == "failed":
-        lines.append(f"\u274c Monitor failed - coverage unknown ({_when(report)})")
-        lines.append(f"Error: {report.get('error')}")
+        lines.append(f"\u274c *Monitor failed - coverage unknown* \u00b7 {_when(report)}")
+        lines.append(f"> `{report.get('error')}`")
         source = (report.get("coverage") or {}).get("source")
         if source:
             lines.append(f"{source['records']} of {source['expected']} Tilroy purchase orders were read before the failure.")
@@ -650,50 +650,50 @@ def render(report: dict[str, Any]) -> str:
     checked = counts["checked"]
     problems = counts["mismatch"] + counts["unknown"]
     if status == "healthy":
-        lines.append(f"\u2705 All {checked} purchase orders in sync ({_when(report)})")
+        lines.append(f"\u2705 *All {checked} purchase orders in sync* \u00b7 {_when(report)}")
     elif status == "mismatch":
-        lines.append(f"\u26a0\ufe0f {problems} of {checked} purchase orders out of sync ({_when(report)})")
+        lines.append(f"\u26a0\ufe0f *{problems} of {checked} purchase orders out of sync* \u00b7 {_when(report)}")
     else:
-        lines.append(f"\u2753 {counts['unknown']} of {checked} purchase orders could not be checked, {counts['mismatch']} out of sync ({_when(report)})")
+        lines.append(f"\u2753 *{counts['unknown']} of {checked} purchase orders could not be checked*, {counts['mismatch']} out of sync \u00b7 {_when(report)}")
     source = report["coverage"]["source"]
     optiply = report["coverage"]["optiply"]
+    closed_bad = sum(1 for o in report["orders"] if o["kind"] == "closed" and o["verdict"] != "ok")
+    open_bad = sum(1 for o in report["orders"] if o["kind"] == "open" and o["verdict"] != "ok")
+    lines.append("")
+    lines.append("*Coverage*")
     lines.append(
-        f"Read everything: {source['records']:,} Tilroy purchase orders ({source['pages']} pages), "
-        f"{optiply['buy_orders']:,} Optiply buy orders, {optiply['receipt_lines']:,} receipt lines."
+        f"\u2022 Read everything: {source['records']:,} Tilroy purchase orders ({source['pages']} pages), "
+        f"{optiply['buy_orders']:,} Optiply buy orders, {optiply['receipt_lines']:,} receipt lines"
     )
     skipped = [f"{n} {reason}" for reason, n in sorted(report["exclusions"].items())]
     if skipped:
-        lines.append("Not compared: " + ", ".join(skipped) + ".")
+        lines.append("\u2022 Not compared: " + ", ".join(skipped))
+    lines.append(f"\u2022 Delivered orders: {counts['closed']} \u2192 {counts['closed'] - closed_bad} completed in Optiply \u2705" + (f", {closed_bad} not \u274c" if closed_bad else ""))
+    lines.append(f"\u2022 Open orders: {counts['open']} \u2192 {counts['open'] - open_bad} in sync \u2705" + (f", {open_bad} not \u274c" if open_bad else ""))
     by_kind: dict[str, list[dict[str, Any]]] = {}
     for order in report["orders"]:
         for kind in order.get("issues") or {}:
             by_kind.setdefault(kind, []).append(order)
-    closed_bad = sum(1 for o in report["orders"] if o["kind"] == "closed" and o["verdict"] != "ok")
-    open_bad = sum(1 for o in report["orders"] if o["kind"] == "open" and o["verdict"] != "ok")
-    lines.append(
-        f"Delivered orders: {counts['closed']}, {counts['closed'] - closed_bad} completed in Optiply, {closed_bad} not. "
-        f"Open orders: {counts['open']}, {counts['open'] - open_bad} in sync, {open_bad} not."
-    )
     if by_kind:
         lines.append("")
-        lines.append("What is wrong:")
+        lines.append("*What is wrong*")
     for kind, (heading, per_line) in ISSUE_KINDS.items():
         orders = by_kind.get(kind)
         if not orders:
             continue
         total = sum(o["issues"][kind] for o in orders)
-        lines.append(f"\u2022 {heading} - {len(orders)} order(s)" + (f", {total} line(s)" if per_line else ""))
+        lines.append(f"\u2022 *{heading}* \u2014 {len(orders)} order(s)" + (f", {total} line(s)" if per_line else ""))
         shown = []
         for o in orders[:MAX_LISTED]:
-            label = o["number"] or o["tilroyId"]
+            label = f"`{o['number'] or o['tilroyId']}`"
             if per_line and o["linesSource"]:
-                label += f" ({o['issues'][kind]} of {o['linesSource']})"
+                label += f" {o['issues'][kind]} of {o['linesSource']}"
             elif kind == "unchecked":
-                label += f" ({o['findings'][0]})"
+                label += f" {o['findings'][0]}"
             shown.append(label)
-        lines.append("  " + ", ".join(shown) + (f" +{len(orders) - MAX_LISTED} more" if len(orders) > MAX_LISTED else ""))
+        lines.append("> " + " \u00b7 ".join(shown) + (f" \u00b7 _+{len(orders) - MAX_LISTED} more_" if len(orders) > MAX_LISTED else ""))
     if by_kind:
-        lines.append("Line-level details (Tilroy line ids, buy order line ids, quantities) are in the retained JSON report.")
+        lines.append("_Line-level details (Tilroy line ids, buy order line ids, quantities) are in the retained JSON report._")
     return "\n".join(lines)
 
 
