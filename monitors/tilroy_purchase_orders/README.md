@@ -21,7 +21,7 @@ Exit codes: `0` healthy, `1` mismatches, `2` unknown/incomplete coverage or runn
 ```sh
 python3 monitors/tilroy_purchase_orders/monitor.py \
   --tenant 1384 --coupling 1651 \
-  --title 'TwiceAsNice-1384 | Monitor buyOrder&receipts' \
+  --title 'Monitor Bos&Receipts Tilroy | TwiceAsNice-1384' \
   --json-out /path/outside/git/tilroy-1384-$(date -u +%Y%m%d).json
 ```
 
@@ -33,6 +33,6 @@ Tests: `cd monitors/tilroy_purchase_orders && python3 -m unittest test_monitor`.
 
 ## Scheduling
 
-The monitor runs on the Optiply agent host under Morph's Hermes cron (`no_agent` job: stdout is posted to the Slack channel). Target for 1384: `0 7 * * *` UTC, channel `C06HED9FXQS`, title `TwiceAsNice-1384 | Monitor buyOrder&receipts`. Installing or changing that job is a Morph scheduler change and needs the operator's approval; the script itself never posts.
+The monitor runs on the Optiply agent host under Morph's Hermes cron (`no_agent` job: stdout is posted to the Slack channel). Target for 1384: `0 7 * * *` Europe/Lisbon, channel `C06HED9FXQS`, title `Monitor Bos&Receipts Tilroy | TwiceAsNice-1384`. Installing or changing that job is a Morph scheduler change and needs the operator's approval; the script itself never posts.
 
 Hermes delivers stdout only for exit 0 and turns non-zero exits into a bounded error notification, so the job must not exec the monitor directly: `hermes-adapter.sh` runs it, retains `report.txt`/`.json`/`.err` under `MONITOR_OUT_DIR` (default `~/.local/share/optiply/monitors`, outside git), prints the full report and exits 0 whenever a report starting with the title was produced, and otherwise prints `<title> / FAILED - coverage unknown` and exits 1. Morph's maintained wrapper (`morph-v2/scripts/`) and the production-profile shim exec this adapter; `HOTGLUE_API_KEY` comes from the production morph profile's `.env`. Host checkout: `/Users/optiply/Dev/optiply/ETLs/optiply-scripts` (origin `gitlab.com/hotglue/optiply-scripts`, no automatic pull), so deployment is an approved update of that checkout to the reviewed revision. Known profile-wide settings to decide with the job: host timezone is Europe/Lisbon (cron hour is not UTC year-round) and `cron.wrap_response` prefixes a "Cronjob Response" line before the title.

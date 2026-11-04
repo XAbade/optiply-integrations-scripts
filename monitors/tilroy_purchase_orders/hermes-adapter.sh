@@ -9,7 +9,7 @@ set -u
 ROOT="${OPTIPLY_SCRIPTS_ROOT:-/Users/optiply/Dev/optiply/ETLs/optiply-scripts}"
 PYTHON="${MONITOR_PYTHON:-/opt/homebrew/bin/python3}"
 OUT_DIR="${MONITOR_OUT_DIR:-$HOME/.local/share/optiply/monitors}"
-TITLE='TwiceAsNice-1384 | Monitor buyOrder&receipts'
+TITLE='Monitor Bos&Receipts Tilroy | TwiceAsNice-1384'
 
 mkdir -p "$OUT_DIR"
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
