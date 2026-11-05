@@ -40,8 +40,7 @@ def select_sdk(root_dir: Path, *, test: bool, offline: bool) -> str | None:
         sdk_commit = _git("rev-parse", "--verify", "HEAD^{commit}")
     else:
         git_env = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
-        # Hotglue environments define the token under this lowercase name only.
-        token = os.environ.get("github_token_optiply_sdk", "")
+        token = os.environ.get("GITHUB_TOKEN_OPTIPLY_SDK", "")
         if token:
             # Keep the token out of URLs, argv, logs and persistent Git config.
             index = int(git_env.get("GIT_CONFIG_COUNT", "0"))

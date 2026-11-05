@@ -1,1 +1,1 @@
-optiply-etl[notebook] @ git+https://x-access-token:${github_token_optiply_sdk}@github.com/Optiply/optiply-integrations-sdk.git@main
+optiply-etl[notebook] @ git+https://x-access-token:${GITHUB_TOKEN_OPTIPLY_SDK}@github.com/Optiply/optiply-integrations-sdk.git@main
