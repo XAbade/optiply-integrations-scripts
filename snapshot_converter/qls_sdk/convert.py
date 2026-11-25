@@ -23,8 +23,8 @@ Forward (default): the same conversion as the notebook's, for running by hand on
   Other legacy files and columns stay.
 
 Reverse (`--reverse`, rollback): run before redeploying the pre-SDK notebook.
-  products              `articleCode`, `price_cost` and `createdAtRemote` filled on rows the SDK wrote; the legacy
-                        fingerprint is back in `concat_attributes`.
+  products              `articleCode`, `price_store`, `price_cost` and `createdAtRemote` filled on rows the SDK
+                        wrote; the legacy fingerprint is back in `concat_attributes`.
   suppliers             `id` filled on rows the SDK wrote.
   supplier_products     `supprod_id` and the three `*_OP_id` columns filled on rows the SDK wrote; `productId` and
                         `supplierId` hold the QLS ids again.
@@ -223,6 +223,8 @@ def reverse(directory):
     if "remoteId" in header("products"):
         products = load("products")
         fill(products, "articleCode", products["remoteId"])
+        # The pre-SDK notebook sends `price_store` as the price of a product that arrives with a stock change only.
+        fill(products, "price_store", products["price"])
         fill(products, "price_cost", products["remoteId"].map(costs))
         if "created_at" in products.columns:
             fill(products, "createdAtRemote", products["created_at"])
