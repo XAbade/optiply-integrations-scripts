@@ -215,3 +215,40 @@ def validate_row(row_dict, field_configs):
             pass
 
     return errors
+
+
+def promotion_uplift_errors(row_dict, operation):
+    # Optiply API (promotionProducts): unless the type is close_out, type and increase are both filled
+    # or both empty (empty = no specific uplift), and a filled increase is not 0. A PATCH may send one
+    # of the two when the other already exists in Optiply, which only the API can check.
+    # Valid values are written back in the form the target sends (lowercase type, numeric increase).
+    def is_blank(value):
+        return value is None or (isinstance(value, str) and not value.strip()) or (not isinstance(value, str) and pd.isna(value))
+
+    uplift_type = row_dict.get("specificUpliftType")
+    increase = row_dict.get("specificUpliftIncrease")
+    errors = {}
+    if not is_blank(uplift_type):
+        uplift_type = normalize_enum_value(str(uplift_type))
+        if uplift_type in ("relative", "absolute", "close_out"):
+            row_dict["specificUpliftType"] = uplift_type
+        else:
+            errors["specificUpliftType"] = "specificUpliftType must be relative, absolute, close_out or empty"
+    if not is_blank(increase):
+        try:
+            increase = float(str(increase).replace(",", "."))
+            row_dict["specificUpliftIncrease"] = increase
+        except ValueError:
+            errors["specificUpliftIncrease"] = "specificUpliftIncrease must be a number or empty"
+    if errors or uplift_type == "close_out":
+        return errors
+
+    if not is_blank(increase) and increase == 0:
+        errors["specificUpliftIncrease"] = (
+            "specificUpliftIncrease must not be 0 unless specificUpliftType is close_out; leave both empty for no uplift"
+        )
+    elif is_blank(uplift_type) != is_blank(increase) and operation != "patch":
+        errors["specificUpliftIncrease"] = (
+            "specificUpliftType and specificUpliftIncrease must both be filled or both be empty"
+        )
+    return errors
