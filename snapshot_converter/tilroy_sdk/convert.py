@@ -23,7 +23,8 @@ Forward (default): the same conversion as the notebook's, for running by hand on
 Reverse (`--reverse`, rollback): run before redeploying the pre-SDK notebook.
   The `Remote_*` columns get their `Tilroy_*` names back. Supplier products get their pre-SDK fingerprint back
   where the SDK did not rewrite the row; a row the SDK rewrote keeps the SDK fingerprint and is PATCHed once by
-  the pre-SDK notebook. `concat_attributes` is dropped from buy_orders and buy_order_lines.
+  the pre-SDK notebook (every row, when the checkpoint was first written by the SDK notebook).
+  `concat_attributes` is dropped from buy_orders and buy_order_lines.
 
 Both directions are idempotent (a second run writes nothing) and touch only supplier_products.snapshot.csv,
 buy_orders.snapshot.csv and buy_order_lines.snapshot.csv.
@@ -50,7 +51,8 @@ def move(state, source, target):
     return state
 
 
-def forward(state, columns):
+def forward(stream, state):
+    columns = LEGACY_COLUMNS[stream]
     if not set(columns) & set(state.columns):
         return None
     for legacy, current in columns.items():
@@ -63,7 +65,8 @@ def forward(state, columns):
     return state
 
 
-def reverse(state, columns):
+def reverse(stream, state):
+    columns = LEGACY_COLUMNS[stream]
     if not set(columns.values()) & set(state.columns):
         return None
     for legacy, current in columns.items():
@@ -72,7 +75,8 @@ def reverse(state, columns):
         # The SDK clears this column on every row it writes, so where it is still set the row is unchanged.
         state["concat_attributes"] = state["Tilroy_concat_attributes"].combine_first(state["concat_attributes"])
         state = state.drop(columns=["Tilroy_concat_attributes"])
-    elif "concat_attributes" in state.columns:
+    elif "concat_attributes" in state.columns and stream != "supplier_products":
+        # Orders and lines had no fingerprint before the SDK; the pre-SDK notebook reads the supplier products' one.
         state = state.drop(columns=["concat_attributes"])
     return state
 
@@ -85,11 +89,11 @@ if __name__ == "__main__":
     if not directory.is_dir():
         sys.exit(f"Not a directory: {directory}")
     convert = reverse if len(args) == 2 else forward
-    for stream, columns in LEGACY_COLUMNS.items():
+    for stream in LEGACY_COLUMNS:
         path = directory / f"{stream}.snapshot.csv"
         if not path.is_file():
             continue
-        state = convert(pd.read_csv(path, dtype=object), columns)
+        state = convert(stream, pd.read_csv(path, dtype=object))
         if state is not None:
             state.to_csv(path, index=False)
             print(f"{stream}: {len(state)} rows converted")
