@@ -144,6 +144,7 @@ class OptiplyAuthenticator:
                     "headers": {
                         "Content-Type": "application/vnd.api+json",
                         "Authorization": f'Bearer {self.config["access_token"]}',
+                        "User-Agent": "hotglue_py_agent"
                     }
                 }
             )
