@@ -105,6 +105,49 @@ class OpenTests(unittest.TestCase):
         self.assertEqual((result.verdict, result.findings), ("mismatch", ["no Optiply buy order"]))
 
 
+class FakeOptiply:
+    """Optiply products API: `fail` is raised on every request, `ignore_filter` drops filter[remoteId] like the API does for unknown filters."""
+
+    def __init__(self, products, fail=None, ignore_filter=False):
+        self.products, self.fail, self.ignore_filter, self.requests = products, fail, ignore_filter, []
+
+    def get(self, path, params):
+        self.requests.append((path, params))
+        if self.fail:
+            raise self.fail
+        sku = params["filter[remoteId]"]
+        return {"data": [p for p in self.products if self.ignore_filter or any(sku in ids for ids in p["attributes"]["remoteIdMap"].values())]}
+
+    def list_all(self, path, params, check):
+        self.requests.append((path, params))
+        return list(self.products)
+
+
+def product(product_id, remote, coupling=COUPLING):
+    return {"id": str(product_id), "attributes": {"remoteIdMap": {coupling: [remote]}}}
+
+
+class MissingSkuTests(unittest.TestCase):
+    def test_few_skus_are_looked_up_one_by_one(self):
+        optiply = FakeOptiply([product(1, "a"), product(2, "b", coupling="9")])
+        result = m.check_missing_skus(optiply, {"a", "b", "c", ""}, COUPLING)
+        self.assertEqual(result, {"lookup": "per sku", "unknown_skus": ["", "b", "c"]})  # b belongs to another coupling
+        self.assertEqual(len(optiply.requests), 3)  # no request for a line without sku
+
+    def test_many_skus_list_every_product_once(self):
+        skus = {f"s{i}" for i in range(m.PRODUCT_LOOKUP_MAX + 1)}
+        optiply = FakeOptiply([product(1, "s0")])
+        result = m.check_missing_skus(optiply, skus, COUPLING)
+        self.assertEqual((result["lookup"], result["count"], len(result["unknown_skus"]), len(optiply.requests)), ("all products", 1, m.PRODUCT_LOOKUP_MAX, 1))
+
+    def test_exhausted_budget_or_ignored_filter_is_reported_not_raised(self):
+        budget = FakeOptiply([], fail=m.MonitorError("time budget exhausted during request /v1/products"))
+        self.assertEqual(m.check_missing_skus(budget, {"a"}, COUPLING), {"error": "MonitorError: time budget exhausted during request /v1/products"})
+        ignored = FakeOptiply([product(1, "a"), product(2, "x")], ignore_filter=True)
+        self.assertEqual(m.check_missing_skus(ignored, {"a"}, COUPLING), {"error": "MonitorError: /products ignored filter[remoteId]=a"})
+
+
+
 class ReportTests(unittest.TestCase):
     def test_exit_codes_and_failed_render(self):
         self.assertEqual(m.exit_code({"status": "healthy"}), 0)
@@ -158,6 +201,13 @@ class ReportTests(unittest.TestCase):
                 "_n/m = affected lines / order lines. Line ids, buy order line ids and quantities are in the retained JSON report._",
             ],
         )
+
+    def test_unchecked_skus_keep_the_order_verdicts(self):
+        orders = [{"tilroyId": "t1", "number": "PO-1", "status": "open", "kind": "open", "verdict": "mismatch", "buyOrderId": "1", "linesSource": 4, "linesOptiply": 1, "findings": [], "issues": {"missing_lines": 3}, "missingUnknownSku": 0}]
+        report = {"title": "T", "finished": "2026-01-01T07:25:00Z", "status": "mismatch", "coverage": {"source": {"records": 1, "expected": 1, "pages": 1}, "optiply": {"buy_orders": 1, "receipt_lines": 0}}, "exclusions": {}, "counts": {"checked": 1, "closed": 0, "open": 1, "ok": 0, "mismatch": 1, "unknown": 0}, "products": {"error": "MonitorError: time budget exhausted during request /v1/products"}, "orders": orders}
+        lines = m.render(report).splitlines()
+        self.assertEqual(lines[1], "\u26a0\ufe0f **1 of 1 purchase orders out of sync** \u00b7 2026-01-01 07:25 UTC (07:25 Lisbon)")
+        self.assertIn("\u2022 **Tilroy order lines missing in Optiply** \u2014 1 order, 3 lines; could not check whether their SKUs are Optiply products (`MonitorError: time budget exhausted during request /v1/products`)", lines)
 
     def test_healthy_summary_has_no_problem_section(self):
         report = {"title": "T", "finished": "2026-01-01T07:05:00Z", "status": "healthy", "coverage": {"source": {"records": 3, "expected": 3, "pages": 1}, "optiply": {"buy_orders": 3, "receipt_lines": 0}}, "exclusions": {}, "counts": {"checked": 3, "closed": 3, "open": 0, "ok": 3, "mismatch": 0, "unknown": 0}, "orders": []}

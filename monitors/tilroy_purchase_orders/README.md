@@ -12,7 +12,7 @@ Read-only daily check that the Tilroy purchase orders of a tenant are mirrored i
    - `delivered`: the buy order must exist and be `completed`; no line comparison.
    - `open` / `backorder` / `draft`: line id sets and counts must match; each buy order line `quantity` must equal the ETL fork's ordered quantity (ordered for open/backorder/draft/delivered lines, 0 for cancelled lines, allocation share for distributed lines, decimals kept); the sum of receipt lines per buy order line must equal the line's `qty.delivered` whatever its status (the 1384 fork creates receipts for every line; share capped by delivered for distributed lines).
    - any other status, ambiguous mappings, missing fields: `unknown`.
-5. When any line is missing in Optiply, lists the account's products once (`fields[products]=remoteIdMap`, ~20k records, adds ~5 min) and reports how many missing lines reference a Tilroy SKU that is not an Optiply product — the usual reason the ETL drops a line.
+5. When any line is missing in Optiply, reports how many missing lines reference a Tilroy SKU that is not an Optiply product — the usual reason the ETL drops a line. Up to 200 distinct SKUs are looked up one by one (`filter[remoteId]=<sku>`, every returned record checked, since the API ignores unknown filters); more SKUs list the account's products once (`fields[products]=remoteIdMap`, ~20k records, ~200 requests). This check only explains missing lines: when it fails or the time budget runs out, the report keeps every order verdict and says the SKU check was not done.
 
 Exit codes: `0` healthy, `1` mismatches, `2` unknown/incomplete coverage or runner failure. The report is Slack-oriented Markdown (the Hermes runner converts it): bold title and verdict with UTC and Lisbon time, a Coverage block, then problems grouped by type with per-order `affected/total` line counts sorted by severity; the retained JSON keeps every line id and quantity. The failure path prints the title, `Monitor failed - coverage unknown` and the error.
 
@@ -27,7 +27,7 @@ python3 monitors/tilroy_purchase_orders/monitor.py \
 
 Standard library only (Python 3.9+). Credentials are read at run time from Hotglue with `HOTGLUE_API_KEY` in the environment: the linked tilroy source config (`api_url`, API keys, shop lists) and the tenant config (`apiCredentials`: token, account, coupling). When the stored Optiply token is rejected the script performs one password grant in memory, exactly as the ETL does, and stores nothing. `--case <dir>` takes the same two files from a `hotglue fetch` case instead (local dry runs). Nothing is written except `--json-out`.
 
-Options: `--page-size` (default 100, the only page size Tilroy served in ~7 s per page for 1384), `--max-pages` (1000), `--time-budget` seconds (1500), `--env prod|dev`, `--flow` (import flow `p6BFCREDz`).
+Options: `--page-size` (default 100, the only page size Tilroy served in ~7 s per page for 1384), `--max-pages` (1000), `--time-budget` seconds (1700, under the 1800 s Morph gives an on-demand run), `--env prod|dev`, `--flow` (import flow `p6BFCREDz`).
 
 Tests: `cd monitors/tilroy_purchase_orders && python3 -m unittest test_monitor`.
 

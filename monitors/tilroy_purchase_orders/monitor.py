@@ -44,6 +44,8 @@ IMPORT_FLOW = "p6BFCREDz"
 OPTIPLY_API = "https://integrations.api.optiply.com/v1"
 OPTIPLY_DASHBOARD = "https://dashboard.optiply.nl/api"
 OPTIPLY_PAGE_LIMIT = 100  # the API rejects anything larger
+# Up to this many missing-line SKUs, one filtered GET each beats listing every product (~20k = ~200 pages).
+PRODUCT_LOOKUP_MAX = 200
 
 OPEN_STATUSES = ("open", "backorder", "draft")
 CLOSED_STATUSES = ("delivered",)
@@ -308,6 +310,34 @@ class OptiplyClient:
         if total is not None and len(records) != total:
             raise MonitorError(f"{path} listed {len(records)} records but the API counts {total}")
         return records
+
+
+def product_known(optiply: OptiplyClient, sku: str, coupling: str) -> bool:
+    """Whether `sku` is the remoteId of an Optiply product of this coupling, in one filtered GET."""
+    body = optiply.get("/products", {"filter[remoteId]": sku, "fields[products]": "remoteIdMap", "page[limit]": OPTIPLY_PAGE_LIMIT})
+    records = body.get("data") or []
+    for record in records:
+        # The API ignores unknown filters silently: a record without this remoteId means the filter was not applied.
+        mapping = (record.get("attributes") or {}).get("remoteIdMap") or {}
+        if not any(sku in [str(r) for r in ids or []] for ids in mapping.values()):
+            raise MonitorError(f"/products ignored filter[remoteId]={sku}")
+    return any(sku in remote_ids(r, coupling) for r in records)
+
+
+def check_missing_skus(optiply: OptiplyClient, skus: set[str], coupling: str) -> dict[str, Any]:
+    """Which missing-line SKUs are not Optiply products. Only explains missing lines, so a failure is reported, never raised."""
+    try:
+        if len(skus) <= PRODUCT_LOOKUP_MAX:
+            known = {sku for sku in sorted(skus) if sku and product_known(optiply, sku, coupling)}
+            result: dict[str, Any] = {"lookup": "per sku"}
+        else:
+            products = optiply.list_all("/products", {"fields[products]": "remoteIdMap"}, lambda r: "remoteIdMap" in (r.get("attributes") or {}))
+            known = {rid for p in products for rid in remote_ids(p, coupling)}
+            result = {"lookup": "all products", "count": len(products)}
+    except (MonitorError, urllib.error.URLError, OSError) as error:
+        return {"error": f"{type(error).__name__}: {error}"}
+    result["unknown_skus"] = sorted(sku for sku in skus if sku not in known)
+    return result
 
 
 # --- comparison (pure) -------------------------------------------------------
@@ -609,17 +639,13 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         results.append(result)
 
     # Missing lines are usually lines whose sku is not an Optiply product (the ETL drops them);
-    # list the products once to say so. Only paid for on runs that have missing lines.
+    # say so when the check fits the time budget, without losing the order verdicts when it does not.
     missing_skus = {sku for r in results for sku in r.missing_skus}
-    report["products"] = None
-    if missing_skus:
-        deadline.check("products")
-        products = optiply.list_all("/products", {"fields[products]": "remoteIdMap"}, lambda r: "remoteIdMap" in (r.get("attributes") or {}))
-        known = {rid for p in products for rid in remote_ids(p, coupling)}
+    report["products"] = check_missing_skus(optiply, missing_skus, coupling) if missing_skus else None
+    if report["products"] and "error" not in report["products"]:
+        unknown = set(report["products"]["unknown_skus"])
         for r in results:
-            r.missing_unknown_sku = sum(1 for sku in r.missing_skus if sku not in known)
-        unknown = sorted(sku for sku in missing_skus if sku not in known)
-        report["products"] = {"count": len(products), "unknown_skus": unknown}
+            r.missing_unknown_sku = sum(1 for sku in r.missing_skus if sku in unknown)
 
     counts = {"checked": len(results), "closed": 0, "open": 0, "ok": 0, "mismatch": 0, "unknown": 0}
     for result in results:
@@ -721,9 +747,12 @@ def render(report: dict[str, Any]) -> str:
         orders = sorted(orders, key=lambda o: (-o["issues"][kind], o["number"]))
         total = sum(o["issues"][kind] for o in orders)
         head = f"\u2022 **{heading}** \u2014 {_n(len(orders), 'order')}" + (f", {_n(total, 'line')}" if per_line else "")
-        if kind == "missing_lines" and report.get("products"):
+        products = report.get("products")
+        if kind == "missing_lines" and products and "error" in products:
+            head += f"; could not check whether their SKUs are Optiply products (`{products['error']}`)"
+        elif kind == "missing_lines" and products:
             unknown = sum(o.get("missingUnknownSku", 0) for o in orders)
-            head += f"; {'all' if unknown == total else unknown} of them reference SKUs that are not Optiply products ({_n(len(report['products']['unknown_skus']), 'SKU')})"
+            head += f"; {'all' if unknown == total else unknown} of them reference SKUs that are not Optiply products ({_n(len(products['unknown_skus']), 'SKU')})"
         lines.append(head)
         labels = []
         for o in orders[:MAX_LISTED]:
@@ -755,7 +784,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     parser.add_argument("--flow", default=IMPORT_FLOW)
     parser.add_argument("--page-size", type=int, default=100)
     parser.add_argument("--max-pages", type=int, default=1000)
-    parser.add_argument("--time-budget", type=float, default=1500.0, help="seconds for the whole run")
+    # Stays under the 1800 s Morph gives an on-demand run (config/integration-monitors.json timeout_seconds).
+    parser.add_argument("--time-budget", type=float, default=1700.0, help="seconds for the whole run")
     parser.add_argument("--json-out", help="write the full report (JSON) to this path")
     args = parser.parse_args(argv)
 
