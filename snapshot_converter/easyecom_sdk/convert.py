@@ -10,8 +10,9 @@ Both directions are idempotent and keep every legacy column. Only three checkpoi
   PATCHed once when EasyEcom next sends it (the pre-SDK notebook PATCHed it on every run).
 - buy_order_lines: the same, plus `Remote_buyOrderId` (the pre-SDK `BQ_buyOrderId`).
 - product_compositions: the pre-SDK notebook kept one row per kit, keyed by the kit's cp_id; the SDK keeps one
-  row per part, keyed `<kit cp_id>_<part cp_id>`. Reverse keeps one row per kit (the oldest in Optiply); the
-  other parts stay in Optiply but are no longer tracked by the pre-SDK notebook.
+  row per part, keyed `<kit cp_id>_<part cp_id>`. Reverse keeps one row per kit (the one the pre-SDK notebook
+  wrote, else the oldest in Optiply); the other parts stay in Optiply but are no longer tracked by the pre-SDK
+  notebook.
 """
 import sys
 from pathlib import Path
@@ -60,12 +61,15 @@ def reverse(directory):
         return frame.drop(columns=["Remote_buyOrderId", "concat_attributes"], errors="ignore")
 
     def product_compositions(frame):
+        # The row the pre-SDK notebook wrote still has its BQ_ columns; the SDK's own rows do not.
+        order = pd.DataFrame({
+            "sdk": frame["BQ_composedProductId"].isna(), "id": pd.to_numeric(frame["optiply_id"], errors="coerce"),
+        }).sort_values(["sdk", "id"], kind="stable").index
         frame = frame.copy()
         for legacy, sdk in (("BQ_composedProductId", "Remote_composedProductId"), ("BQ_partProductId", "Remote_partProductId")):
             if sdk in frame.columns:
                 frame[legacy] = frame[legacy].fillna(frame[sdk])
-        oldest = pd.to_numeric(frame["optiply_id"], errors="coerce").sort_values(kind="stable").index
-        frame = frame.loc[oldest].drop_duplicates("BQ_composedProductId").sort_index().reset_index(drop=True)
+        frame = frame.loc[order].drop_duplicates("BQ_composedProductId").sort_index().reset_index(drop=True)
         kit = frame["BQ_composedProductId"]
         return frame.assign(remoteId=kit, concat_ids=kit + "_" + kit + "_" + frame["BQ_partProductId"])
 
